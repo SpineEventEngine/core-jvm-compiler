@@ -10,7 +10,7 @@ all modules and does not describe the project structure per-subproject.
  -->
 <groupId>io.spine.tools</groupId>
 <artifactId>core-jvm-compiler</artifactId>
-<version>2.0.0-SNAPSHOT.120</version>
+<version>2.0.0-SNAPSHOT.121</version>
 
 <inceptionYear>2015</inceptionYear>
 
@@ -74,13 +74,13 @@ all modules and does not describe the project structure per-subproject.
   <dependency>
     <groupId>io.spine</groupId>
     <artifactId>spine-annotations</artifactId>
-    <version>2.0.0-SNAPSHOT.466</version>
+    <version>2.0.0-SNAPSHOT.467</version>
     <scope>compile</scope>
   </dependency>
   <dependency>
     <groupId>io.spine</groupId>
     <artifactId>spine-base</artifactId>
-    <version>2.0.0-SNAPSHOT.466</version>
+    <version>2.0.0-SNAPSHOT.467</version>
     <scope>compile</scope>
   </dependency>
   <dependency>
@@ -98,7 +98,7 @@ all modules and does not describe the project structure per-subproject.
   <dependency>
     <groupId>io.spine</groupId>
     <artifactId>spine-server</artifactId>
-    <version>2.0.0-SNAPSHOT.781</version>
+    <version>2.0.0-SNAPSHOT.840</version>
     <scope>compile</scope>
   </dependency>
   <dependency>
@@ -122,31 +122,31 @@ all modules and does not describe the project structure per-subproject.
   <dependency>
     <groupId>io.spine.tools</groupId>
     <artifactId>compiler-api</artifactId>
-    <version>2.0.0-SNAPSHOT.085</version>
+    <version>2.0.0-SNAPSHOT.087</version>
     <scope>compile</scope>
   </dependency>
   <dependency>
     <groupId>io.spine.tools</groupId>
     <artifactId>compiler-gradle-api</artifactId>
-    <version>2.0.0-SNAPSHOT.085</version>
+    <version>2.0.0-SNAPSHOT.087</version>
     <scope>compile</scope>
   </dependency>
   <dependency>
     <groupId>io.spine.tools</groupId>
     <artifactId>compiler-gradle-plugin</artifactId>
-    <version>2.0.0-SNAPSHOT.085</version>
+    <version>2.0.0-SNAPSHOT.087</version>
     <scope>compile</scope>
   </dependency>
   <dependency>
     <groupId>io.spine.tools</groupId>
     <artifactId>compiler-jvm</artifactId>
-    <version>2.0.0-SNAPSHOT.085</version>
+    <version>2.0.0-SNAPSHOT.087</version>
     <scope>compile</scope>
   </dependency>
   <dependency>
     <groupId>io.spine.tools</groupId>
     <artifactId>compiler-params</artifactId>
-    <version>2.0.0-SNAPSHOT.085</version>
+    <version>2.0.0-SNAPSHOT.087</version>
     <scope>compile</scope>
   </dependency>
   <dependency>
@@ -290,7 +290,7 @@ all modules and does not describe the project structure per-subproject.
   <dependency>
     <groupId>io.spine.tools</groupId>
     <artifactId>compiler-testlib</artifactId>
-    <version>2.0.0-SNAPSHOT.085</version>
+    <version>2.0.0-SNAPSHOT.087</version>
     <scope>test</scope>
   </dependency>
   <dependency>
@@ -314,7 +314,7 @@ all modules and does not describe the project structure per-subproject.
   <dependency>
     <groupId>io.spine.tools</groupId>
     <artifactId>server-testlib</artifactId>
-    <version>2.0.0-SNAPSHOT.781</version>
+    <version>2.0.0-SNAPSHOT.840</version>
     <scope>test</scope>
   </dependency>
   <dependency>
@@ -436,7 +436,7 @@ all modules and does not describe the project structure per-subproject.
   <dependency>
     <groupId>io.spine</groupId>
     <artifactId>spine-client</artifactId>
-    <version>2.0.0-SNAPSHOT.781</version>
+    <version>2.0.0-SNAPSHOT.840</version>
   </dependency>
   <dependency>
     <groupId>io.spine</groupId>
@@ -451,22 +451,22 @@ all modules and does not describe the project structure per-subproject.
   <dependency>
     <groupId>io.spine.tools</groupId>
     <artifactId>compiler-cli-all</artifactId>
-    <version>2.0.0-SNAPSHOT.085</version>
+    <version>2.0.0-SNAPSHOT.087</version>
   </dependency>
   <dependency>
     <groupId>io.spine.tools</groupId>
     <artifactId>compiler-protoc-plugin</artifactId>
-    <version>2.0.0-SNAPSHOT.085</version>
+    <version>2.0.0-SNAPSHOT.087</version>
   </dependency>
   <dependency>
     <groupId>io.spine.tools</groupId>
     <artifactId>core-jvm-gradle-plugin</artifactId>
-    <version>2.0.0-SNAPSHOT.112</version>
+    <version>2.0.0-SNAPSHOT.120</version>
   </dependency>
   <dependency>
     <groupId>io.spine.tools</groupId>
     <artifactId>core-jvm-plugins</artifactId>
-    <version>2.0.0-SNAPSHOT.112</version>
+    <version>2.0.0-SNAPSHOT.120</version>
   </dependency>
   <dependency>
     <groupId>io.spine.tools</groupId>
