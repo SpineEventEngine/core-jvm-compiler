@@ -26,7 +26,6 @@
 
 package io.spine.tools.core.annotation
 
-import io.spine.core.External
 import io.spine.core.Subscribe
 import io.spine.tools.compiler.ast.ServiceName
 import io.spine.tools.compiler.ast.event.ServiceOptionDiscovered
@@ -46,7 +45,7 @@ internal class ServiceAnnotationsView :
     View<ServiceName, ServiceAnnotations, ServiceAnnotations.Builder>() {
 
     @Subscribe
-    fun on(@External e: ServiceOptionDiscovered) = alter {
+    fun on(e: ServiceOptionDiscovered) = alter {
         file = e.file
         // If the option was defined at the file level, overwrite it.
         optionBuilderList.find { it.name == e.option.name }?.let {

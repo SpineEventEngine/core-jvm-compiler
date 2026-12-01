@@ -26,7 +26,6 @@
 
 package io.spine.tools.core.jvm.marker
 
-import io.spine.core.External
 import io.spine.core.Subscribe
 import io.spine.tools.compiler.ast.File
 import io.spine.tools.compiler.ast.event.TypeDiscovered
@@ -45,7 +44,7 @@ internal class EveryIsMessagesView : View<File, EveryIsMessages, EveryIsMessages
     }
 
     @Subscribe
-    fun on(@External e: TypeDiscovered) {
+    fun on(e: TypeDiscovered) {
         val state = state()
         if (state.hasOption() && state.hasHeader()) {
             alter {

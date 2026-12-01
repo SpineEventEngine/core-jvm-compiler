@@ -14,7 +14,6 @@
 
 package io.spine.tools.core.jvm.entity
 
-import io.spine.core.External
 import io.spine.server.event.React
 import io.spine.tools.compiler.Compilation
 import io.spine.tools.compiler.ast.MessageType
@@ -57,7 +56,7 @@ internal class EntityDiscovery : Reaction<TypeDiscovered>(), EntityPluginCompone
     }
 
     @React
-    override fun whenever(@External event: TypeDiscovered): Iterable<EntityStateDiscovered> {
+    override fun whenever(event: TypeDiscovered): Iterable<EntityStateDiscovered> {
         val option = event.type.findEntityOption(settings)
             ?: return listOf()
         checkTopLevel(event.type, option)

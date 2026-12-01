@@ -26,7 +26,6 @@
 
 package io.spine.tools.core.jvm.marker
 
-import io.spine.core.External
 import io.spine.option.EveryIsOption
 import io.spine.server.event.NoReaction
 import io.spine.server.event.React
@@ -46,7 +45,7 @@ internal class EveryIsOptionDiscovery : Reaction<FileEntered>() {
 
     @React
     override fun whenever(
-        @External event: FileEntered
+        event: FileEntered
     ): EitherOf2<EveryIsOptionDiscovered, NoReaction> {
         val found = event.header.optionList.find<EveryIsOption>()
         return if (found != null) {

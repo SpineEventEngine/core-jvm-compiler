@@ -26,7 +26,6 @@
 
 package io.spine.tools.core.jvm.annotation
 
-import io.spine.core.External
 import io.spine.tools.compiler.ast.File
 import io.spine.tools.compiler.ast.event.FileEntered
 import io.spine.tools.compiler.jvm.javaMultipleFiles
@@ -48,7 +47,7 @@ internal class OuterClassAnnotationDiscovery:
     ProcessManager<File, OuterClassAnnotations, OuterClassAnnotations.Builder>() {
 
     @React
-    fun on(@External e: FileEntered): NoReaction {
+    fun on(e: FileEntered): NoReaction {
         // The check here is a safety net. We should get only events for proto
         // files with `java_multiple_files` set to `false`, for which a single
         // outer class is generated. See `Repository.setupEventRouting`.

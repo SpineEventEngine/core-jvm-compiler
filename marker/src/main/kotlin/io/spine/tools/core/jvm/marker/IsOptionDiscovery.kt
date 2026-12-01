@@ -26,7 +26,6 @@
 
 package io.spine.tools.core.jvm.marker
 
-import io.spine.core.External
 import io.spine.option.IsOption
 import io.spine.server.event.NoReaction
 import io.spine.server.event.React
@@ -46,7 +45,7 @@ internal class IsOptionDiscovery : Reaction<TypeDiscovered>() {
 
     @React
     override fun whenever(
-        @External event: TypeDiscovered
+        event: TypeDiscovered
     ): EitherOf2<IsOptionDiscovered, NoReaction> {
         val found = event.type.optionList.find<IsOption>()
         return if (found != null) {
