@@ -26,7 +26,6 @@
 
 package io.spine.tools.core.annotation
 
-import io.spine.core.External
 import io.spine.core.Subscribe
 import io.spine.tools.compiler.ast.TypeName
 import io.spine.tools.compiler.ast.event.EnumOptionDiscovered
@@ -50,7 +49,7 @@ internal class EnumAnnotationsView : View<TypeName, EnumAnnotations, EnumAnnotat
     }
 
     @Subscribe
-    fun on(@External e: EnumOptionDiscovered) = alter {
+    fun on(e: EnumOptionDiscovered) = alter {
         file = e.file
         // If the option was defined at the file level, overwrite it.
         optionBuilderList.find { it.name == e.option.name }?.let {

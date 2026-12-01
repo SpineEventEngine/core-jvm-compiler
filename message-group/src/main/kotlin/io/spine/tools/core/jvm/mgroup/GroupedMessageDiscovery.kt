@@ -26,7 +26,6 @@
 
 package io.spine.tools.core.jvm.mgroup
 
-import io.spine.core.External
 import io.spine.server.event.NoReaction
 import io.spine.server.event.React
 import io.spine.server.event.asA
@@ -54,7 +53,7 @@ internal class GroupedMessageDiscovery : Reaction<TypeDiscovered>(), MessageGrou
 
     @React
     override fun whenever(
-        @External event: TypeDiscovered
+        event: TypeDiscovered
     ): EitherOf2<GroupedMessageDiscovered, NoReaction> {
         val type = event.type
         val matchingGroups = settings.groupList.filter {

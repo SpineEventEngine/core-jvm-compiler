@@ -27,7 +27,6 @@
 package io.spine.tools.core.jvm.signal
 
 import io.spine.annotation.VisibleForTesting
-import io.spine.core.External
 import io.spine.server.event.NoReaction
 import io.spine.server.event.React
 import io.spine.server.tuple.EitherOf2
@@ -69,7 +68,7 @@ internal class CommandTargetReaction : RequiredIdReaction(), SignalPluginCompone
     @React
     @Suppress("ReturnCount") // Prefer sooner exit and precise conditions.
     override fun whenever(
-        @External event: TypeDiscovered
+        event: TypeDiscovered
     ): EitherOf2<RequiredFieldDiscovered, NoReaction> {
         if (filePatterns.isEmpty()) {
             return ignore()

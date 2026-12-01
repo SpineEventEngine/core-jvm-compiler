@@ -30,7 +30,6 @@ import com.google.protobuf.Descriptors.FieldDescriptor
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
-import io.spine.core.External
 import io.spine.server.event.NoReaction
 import io.spine.server.event.React
 import io.spine.server.tuple.EitherOf2
@@ -172,7 +171,7 @@ private class TestReaction : RequiredIdReaction() {
 
     @React
     override fun whenever(
-        @External event: TypeDiscovered
+        event: TypeDiscovered
     ): EitherOf2<RequiredFieldDiscovered, NoReaction> = ignore()
 
     fun test(

@@ -27,7 +27,6 @@
 package io.spine.tools.core.jvm.signal
 
 import io.spine.annotation.VisibleForTesting
-import io.spine.core.External
 import io.spine.server.event.NoReaction
 import io.spine.server.event.React
 import io.spine.server.tuple.EitherOf4
@@ -67,7 +66,7 @@ internal class SignalDiscovery : Reaction<TypeDiscovered>(), SignalPluginCompone
     private val rejections: Signals by lazy { settings.rejections }
 
     @React
-    override fun whenever(@External event: TypeDiscovered):
+    override fun whenever(event: TypeDiscovered):
             EitherOf4<CommandDiscovered, EventDiscovered, RejectionDiscovered, NoReaction> {
         val msg = event.type
         if (msg.isNested) {

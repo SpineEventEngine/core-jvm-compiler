@@ -26,7 +26,6 @@
 
 package io.spine.tools.core.annotation
 
-import io.spine.core.External
 import io.spine.core.Subscribe
 import io.spine.tools.compiler.ast.TypeName
 import io.spine.tools.compiler.ast.event.FieldOptionDiscovered
@@ -42,7 +41,7 @@ internal class MessageFieldAnnotationsView:
     View<TypeName, MessageFieldAnnotations, MessageFieldAnnotations.Builder>()  {
 
     @Subscribe
-    fun on(@External e: FieldOptionDiscovered) = alter {
+    fun on(e: FieldOptionDiscovered) = alter {
         file = e.file
         val fieldName = e.subject.name
         val fieldOptions = fieldOptionsBuilderList.find { it.field == fieldName }

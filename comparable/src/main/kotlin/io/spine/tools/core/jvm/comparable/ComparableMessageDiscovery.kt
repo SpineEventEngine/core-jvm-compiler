@@ -26,7 +26,6 @@
 
 package io.spine.tools.core.jvm.comparable
 
-import io.spine.core.External
 import io.spine.option.CompareByOption
 import io.spine.server.event.NoReaction
 import io.spine.server.event.React
@@ -50,7 +49,7 @@ internal class ComparableMessageDiscovery : Reaction<TypeDiscovered>(), Comparab
 
     @React
     override fun whenever(
-        @External event: TypeDiscovered
+        event: TypeDiscovered
     ): EitherOf2<ComparableMessageDiscovered, NoReaction> {
         val options = event.type.optionList
         val compareBy = options.find<CompareByOption>()

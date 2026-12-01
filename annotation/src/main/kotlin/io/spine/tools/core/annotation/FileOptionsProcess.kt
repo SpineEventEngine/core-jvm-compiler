@@ -28,7 +28,6 @@
 
 package io.spine.tools.core.annotation
 
-import io.spine.core.External
 import io.spine.tools.compiler.ast.File
 import io.spine.tools.compiler.ast.Option
 import io.spine.tools.compiler.ast.ProtobufSourceFile
@@ -52,7 +51,7 @@ import io.spine.tools.core.annotation.event.fileOptionMatched
 internal class FileOptionsProcess : ProcessManager<File, FileOptions, FileOptions.Builder>() {
 
     @React
-    fun on(@External e: FileOptionDiscovered): NoReaction {
+    fun on(e: FileOptionDiscovered): NoReaction {
         val isApiLevelOption = findMatching(e.option) != null
         val optionValue = e.option.value
         if (isApiLevelOption && optionValue.isTrue()) {
@@ -65,7 +64,7 @@ internal class FileOptionsProcess : ProcessManager<File, FileOptions, FileOption
     }
 
     @React
-    fun on(@External e: FileExited): Iterable<FileOptionMatched> {
+    fun on(e: FileExited): Iterable<FileOptionMatched> {
         if (state.optionList.isEmpty()) {
             // There are no API-related options in this file.
             return emptyList()

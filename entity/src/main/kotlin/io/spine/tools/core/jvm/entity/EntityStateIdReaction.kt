@@ -27,7 +27,6 @@
 package io.spine.tools.core.jvm.entity
 
 import io.spine.annotation.VisibleForTesting
-import io.spine.core.External
 import io.spine.server.event.NoReaction
 import io.spine.server.event.React
 import io.spine.server.tuple.EitherOf2
@@ -57,7 +56,7 @@ internal class EntityStateIdReaction : RequiredIdReaction(), EntityPluginCompone
     @React
     @Suppress("ReturnCount") // Prefer sooner exit and precise conditions.
     override fun whenever(
-        @External event: TypeDiscovered
+        event: TypeDiscovered
     ): EitherOf2<RequiredFieldDiscovered, NoReaction> {
         if (settings.optionList.isEmpty()) {
             return ignore()

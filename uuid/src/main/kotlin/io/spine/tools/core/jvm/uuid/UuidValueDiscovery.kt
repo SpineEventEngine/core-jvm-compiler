@@ -26,7 +26,6 @@
 
 package io.spine.tools.core.jvm.uuid
 
-import io.spine.core.External
 import io.spine.server.event.NoReaction
 import io.spine.server.event.React
 import io.spine.server.event.asA
@@ -52,7 +51,7 @@ internal class UuidValueDiscovery : Reaction<TypeDiscovered>(), UuidPluginCompon
 
     @React
     override fun whenever(
-        @External event: TypeDiscovered
+        event: TypeDiscovered
     ): EitherOf2<UuidValueDiscovered, NoReaction> {
         val type = event.type
         return if (type.isUuidValue()) {

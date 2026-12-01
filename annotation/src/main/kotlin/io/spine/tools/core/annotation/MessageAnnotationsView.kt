@@ -26,7 +26,6 @@
 
 package io.spine.tools.core.annotation
 
-import io.spine.core.External
 import io.spine.core.Subscribe
 import io.spine.tools.compiler.ast.TypeName
 import io.spine.tools.compiler.ast.event.FieldOptionDiscovered
@@ -49,7 +48,7 @@ internal class MessageAnnotationsView :
     View<TypeName, MessageAnnotations, MessageAnnotations.Builder>() {
 
     @Subscribe
-    fun on(@External e: MessageOptionDiscovered) = alter {
+    fun on(e: MessageOptionDiscovered) = alter {
         file = e.file
         // If the option was defined at the file level, overwrite it.
         optionBuilderList.find { it.name == e.option.name }?.let {
