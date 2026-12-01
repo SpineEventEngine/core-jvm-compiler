@@ -30,9 +30,12 @@ while the registry serves one, is poisoned. Re-resolve with
 `./gradlew --refresh-dependencies <task>`; do not delete cache directories
 by hand. The license-report tasks stay `UP-TO-DATE` through the refresh,
 so `docs/dependencies/dependencies.md` keeps the poisoned entries (extra
-`checker-qual` and `error_prone_type_annotations` sections). Regenerate it
-with `./gradlew generateLicenseReport --rerun mergeAllLicenseReports --rerun`
-before committing. Fat JARs (`compiler-cli-all`, `core-jvm-plugins`,
+`checker-qual` and `error_prone_type_annotations` sections). Invalidate
+them with `./gradlew generateLicenseReport --rerun mergeAllLicenseReports
+--rerun`, then run `./gradlew build` and commit the report *it* writes. The
+standalone run alone is not enough: it covers fewer configurations than a
+full build and drops legitimate entries (old `kotlin-stdlib`, coroutines).
+Fat JARs (`compiler-cli-all`, `core-jvm-plugins`,
 `core-jvm-gradle-plugin`) and the repackaged `intellij-platform*` artifacts
 legitimately ship without a `.module`.
 
