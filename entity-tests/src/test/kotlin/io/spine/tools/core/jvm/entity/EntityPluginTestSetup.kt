@@ -30,6 +30,8 @@ import io.spine.tools.core.jvm.entity.given.reserved.Board
 import io.spine.tools.core.jvm.entity.given.reserved.Form
 import io.spine.tools.core.jvm.entity.given.reserved.QueryBuilder
 import io.spine.tools.core.jvm.entity.given.reserved.Report
+import io.spine.tools.core.jvm.entity.given.visibility.DeprecatedVisibilityInternalAllProto
+import io.spine.tools.core.jvm.entity.given.visibility.DeprecatedVisibilityProto
 import io.spine.tools.core.jvm.gradle.settings.EntitySettings
 import io.spine.tools.core.jvm.placeOf
 import io.spine.tools.core.jvm.settings.Entities
@@ -88,6 +90,11 @@ abstract class EntityPluginTestSetup : PluginTestSetup<Entities>(
      * [Board], [Report], [QueryBuilder], and [Form] break the rule on the reserved names, and are
      * tested in `ReservedMessageNameErrorSpec`, `ReservedEnumNameErrorSpec`,
      * `ReservedStateNameErrorSpec`, and `ReservedFieldNameErrorSpec`.
+     *
+     * The files of [DeprecatedVisibilityProto] and [DeprecatedVisibilityInternalAllProto]
+     * declare entity states with the deprecated `(entity).visibility` option. They compile,
+     * but each pipeline run would print the warnings about them. They are tested in
+     * `DeprecatedVisibilitySpec`, which captures the warnings.
      */
     override fun defaultExclusions(): List<GenericDescriptor> =
         listOf(
@@ -101,6 +108,8 @@ abstract class EntityPluginTestSetup : PluginTestSetup<Entities>(
             Report.getDescriptor(),
             QueryBuilder.getDescriptor(),
             Form.getDescriptor(),
+            DeprecatedVisibilityProto.getDescriptor(),
+            DeprecatedVisibilityInternalAllProto.getDescriptor(),
         )
 }
 

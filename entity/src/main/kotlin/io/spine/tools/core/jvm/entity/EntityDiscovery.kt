@@ -43,6 +43,9 @@ import io.spine.tools.core.jvm.settings.Entities
  *  1. The type is nested in another message.
  *  2. The file declaring the type does not set the `java_multiple_files` option to `true`.
  *
+ * The reaction also prints a build warning if the entity state sets the deprecated
+ * `(entity).visibility` option. See [warnIfDeprecatedVisibility] for details.
+ *
  * @see Entities
  * @see EntityStateDiscovered
  */
@@ -61,6 +64,7 @@ internal class EntityDiscovery : Reaction<TypeDiscovered>(), EntityPluginCompone
             ?: return listOf()
         checkTopLevel(event.type, option)
         checkMultipleFiles(event.type, option)
+        event.type.warnIfDeprecatedVisibility(typeSystem)
         return listOf(entityStateDiscovered {
             name = event.type.name
             file = event.file

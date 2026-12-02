@@ -1,0 +1,81 @@
+/*
+ * Copyright 2026 CodeMatters, Lda.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file
+ * except in compliance with the License. You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under
+ * the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
+ * either express or implied. See the License for the specific language governing permissions
+ * and limitations under the License.
+ */
+
+syntax = "proto3";
+
+package given.entities.visibility;
+
+import "spine/options.proto";
+
+option (type_url_prefix) = "type.spine.io";
+option java_package = "io.spine.tools.core.jvm.entity.given.visibility";
+option java_outer_classname = "DeprecatedVisibilityProto";
+option java_multiple_files = true;
+
+// The entity states in this file set the deprecated `(entity).visibility` option.
+//
+// The file does not set the `(internal_all)` option. It is excluded from regular pipeline
+// runs (see `EntityPluginTestSetup.defaultExclusions`) and exercised by
+// `DeprecatedVisibilitySpec`.
+
+// An internal entity state.
+message NoneVisibility {
+    option (entity) = { kind: AGGREGATE visibility: NONE };
+    string id = 1;
+}
+
+// An entity state that is not internal.
+message SubscribeVisibility {
+    option (entity) = { kind: PROCESS_MANAGER visibility: SUBSCRIBE };
+    string id = 1;
+}
+
+// An entity state that is not internal.
+message QueryVisibility {
+    option (entity) = { kind: ENTITY visibility: QUERY };
+    string id = 1;
+}
+
+// An entity state that is not internal.
+//
+// The visibility is set via a field of the option, so the option has no source location.
+//
+message FullVisibilityViaField {
+    option (entity).kind = PROJECTION;
+    option (entity).visibility = FULL;
+    string id = 1;
+}
+
+// An internal entity state, as `(internal_type)` takes precedence over the visibility.
+message FullVisibilityOfInternalType {
+    option (entity) = { kind: PROJECTION visibility: FULL };
+    option (internal_type) = true;
+    string id = 1;
+}
+
+// An internal entity state, as `(internal_type)` takes precedence over the visibility.
+message SubscribeVisibilityOfInternalType {
+    option (entity) = { kind: PROJECTION visibility: SUBSCRIBE };
+    option (internal_type) = true;
+    string id = 1;
+}
+
+// An entity state that is not internal.
+//
+// `DEFAULT` cannot be told apart from an absent value, and it has no effect.
+//
+message DefaultVisibility {
+    option (entity) = { kind: PROJECTION visibility: DEFAULT };
+    string id = 1;
+}
