@@ -66,10 +66,12 @@ it keeps the internal status of the state.
 - [x] Bump CoreJvm to the version with SpineEventEngine/core-jvm#1769: `.870`, published to
       Maven Local by the core-jvm session from commit `5816c83d25b` (fine while the PR is
       a draft). Replace it with the released version before the merge.
-- [ ] Bump Compiler to a version whose CLI bundles core-jvm with SpineEventEngine/core-jvm#1769.
+- [x] Bump Compiler to a version whose CLI bundles core-jvm with SpineEventEngine/core-jvm#1769.
       The plugins run on the core-jvm inside the CLI (`providedByCli`), not on `CoreJvm.version`.
-      A separate session is building such a Compiler and publishing it to Maven Local.
-- [ ] Then drop `visibility: FULL` from `annotation/.../outer_class_annotations.proto`. Not before:
+      Done with `.088`, published to Maven Local by a separate session from commit `d55787835dc`
+      of the Compiler; its CLI bundles core-jvm `.870` and Base `.470`. Replace it with
+      the released version before the merge.
+- [x] Then drop `visibility: FULL` from `annotation/.../outer_class_annotations.proto`. Not before:
     `ProtoAnnotator` queries `OuterClassAnnotations` through `Stand`. With core-jvm `.840` in the
     CLI of Compiler `.087`, a process manager state without `FULL` is not queryable: with CoreJvm
     `.870`, the in-process `annotation-tests` pass, but the nested builds of the `annotation` and
@@ -91,3 +93,6 @@ it keeps the internal status of the state.
 - 2026-12-02 — CoreJvm bumped to `.870` from Maven Local; 528 tests green. Dropping `FULL` failed
   the nested builds, which run on the CLI's core-jvm `.840`; reverted. A separate session
   builds a Compiler with core-jvm `.870` in its CLI.
+- 2026-12-02 — Compiler bumped to `.088` (Maven Local); `visibility: FULL` dropped from
+  `outer_class_annotations.proto`. `clean build dokkaGenerate` green with 528 tests and
+  `integrationTests`; the nested builds run the `.088` CLI.
