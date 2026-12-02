@@ -61,9 +61,11 @@ it keeps the internal status of the state.
 - [x] Bump `version.gradle.kts` to `.122` (version gate; not committed); copyright headers.
 - [x] `./gradlew build` and `dokkaGenerate`; `kotlin-engineer`, `spine-code-review`, and
       `review-docs` reviews.
-- [ ] Later, before the merge: bump Base to `.470` and CoreJvm to the release with
-      SpineEventEngine/core-jvm#1769; add `@Suppress("DEPRECATION")` with a reason.
-  - Then drop `visibility: FULL` from `annotation/.../outer_class_annotations.proto`. Not before:
+- [x] Bump Base to `.470`; add `@Suppress("DEPRECATION")` with a reason where the plugin reads
+      the `Visibility` values.
+- [ ] Bump CoreJvm to the version with SpineEventEngine/core-jvm#1769. While the PR is a draft,
+      a version published to Maven Local by the core-jvm session is acceptable.
+- [ ] Then drop `visibility: FULL` from `annotation/.../outer_class_annotations.proto`. Not before:
     `ProtoAnnotator` queries `OuterClassAnnotations` through `Stand`, and with the current
     runtime a process manager state without `FULL` is not queryable (`annotation-tests` fail
     with `UnsupportedRequestException`).
@@ -78,3 +80,6 @@ it keeps the internal status of the state.
   header, Compiler's `Option.boolValue`; `SUBSCRIBE` in an `(internal_all)` file covered; the
   fixture files added to `defaultExclusions` so other specs don't print the warnings.
 - 2026-12-02 — `clean build dokkaGenerate` green (528 tests); committed, not yet pushed.
+- 2026-12-02 — draft PR #142 opened. Base bumped to `.470` (the remote artifact: a cached miss had
+  first resolved a stale Maven Local copy); 528 tests green. Waiting for the core-jvm session
+  to publish its version locally.

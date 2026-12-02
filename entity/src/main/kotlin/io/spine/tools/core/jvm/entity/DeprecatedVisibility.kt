@@ -17,12 +17,6 @@ package io.spine.tools.core.jvm.entity
 import com.google.protobuf.GeneratedMessage.GeneratedExtension
 import io.spine.option.EntityOption
 import io.spine.option.EntityOption.Visibility
-import io.spine.option.EntityOption.Visibility.DEFAULT
-import io.spine.option.EntityOption.Visibility.FULL
-import io.spine.option.EntityOption.Visibility.NONE
-import io.spine.option.EntityOption.Visibility.QUERY
-import io.spine.option.EntityOption.Visibility.SUBSCRIBE
-import io.spine.option.EntityOption.Visibility.UNRECOGNIZED
 import io.spine.option.OptionsProto
 import io.spine.protobuf.isNotDefault
 import io.spine.tools.compiler.Compilation
@@ -62,13 +56,14 @@ import io.spine.tools.compiler.type.TypeSystem
  * @param typeSystem The type system for finding the options of the file declaring the message.
  * @throws IllegalStateException if the [typeSystem] does not know this message.
  */
+@Suppress("DEPRECATION") // Reason: Detects the deprecated option to suggest its replacement.
 internal fun MessageType.warnIfDeprecatedVisibility(typeSystem: TypeSystem) {
     val option = findOption<EntityOption>() ?: return
     val visibility = option.unpack<EntityOption>().visibility
     val internalByVisibility = when (visibility) {
-        NONE -> true
-        SUBSCRIBE, QUERY, FULL -> false
-        DEFAULT, UNRECOGNIZED -> return
+        Visibility.NONE -> true
+        Visibility.SUBSCRIBE, Visibility.QUERY, Visibility.FULL -> false
+        Visibility.DEFAULT, Visibility.UNRECOGNIZED -> return
     }
     val header = checkNotNull(typeSystem.findMessage(name)) {
         "The type system does not know the message `$qualifiedName`."
@@ -106,6 +101,7 @@ private fun List<Option>.findBool(extension: GeneratedExtension<*, Boolean>): Bo
  * @property internalType The value of the `(internal_type)` option of the message, if set.
  * @property internalAll The value of the `(internal_all)` option of the file, if set.
  */
+@Suppress("DEPRECATION") // Reason: Advises how to replace the deprecated option.
 private class VisibilityStatus(
     val visibility: Visibility,
     val internalByVisibility: Boolean,
@@ -161,7 +157,7 @@ private class VisibilityStatus(
      * and the message is not internal.
      */
     private fun readingNote(): String =
-        if (!internal && (visibility == SUBSCRIBE || visibility == QUERY)) {
+        if (!internal && (visibility == Visibility.SUBSCRIBE || visibility == Visibility.QUERY)) {
             " An entity state that is not internal can be both subscribed to and queried."
         } else {
             ""
