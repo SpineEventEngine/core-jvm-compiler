@@ -63,12 +63,17 @@ it keeps the internal status of the state.
       `review-docs` reviews.
 - [x] Bump Base to `.470`; add `@Suppress("DEPRECATION")` with a reason where the plugin reads
       the `Visibility` values.
-- [ ] Bump CoreJvm to the version with SpineEventEngine/core-jvm#1769. While the PR is a draft,
-      a version published to Maven Local by the core-jvm session is acceptable.
+- [x] Bump CoreJvm to the version with SpineEventEngine/core-jvm#1769: `.870`, published to
+      Maven Local by the core-jvm session from commit `5816c83d25b` (fine while the PR is
+      a draft). Replace it with the released version before the merge.
+- [ ] Bump Compiler to a version whose CLI bundles core-jvm with SpineEventEngine/core-jvm#1769.
+      The plugins run on the core-jvm inside the CLI (`providedByCli`), not on `CoreJvm.version`.
+      A separate session is building such a Compiler and publishing it to Maven Local.
 - [ ] Then drop `visibility: FULL` from `annotation/.../outer_class_annotations.proto`. Not before:
-    `ProtoAnnotator` queries `OuterClassAnnotations` through `Stand`, and with the current
-    runtime a process manager state without `FULL` is not queryable (`annotation-tests` fail
-    with `UnsupportedRequestException`).
+    `ProtoAnnotator` queries `OuterClassAnnotations` through `Stand`. With core-jvm `.840` in the
+    CLI of Compiler `.087`, a process manager state without `FULL` is not queryable: with CoreJvm
+    `.870`, the in-process `annotation-tests` pass, but the nested builds of the `annotation` and
+    `signal` tests fail with `UnsupportedRequestException`.
 
 ## Log
 
@@ -83,3 +88,6 @@ it keeps the internal status of the state.
 - 2026-12-02 — draft PR #142 opened. Base bumped to `.470` (the remote artifact: a cached miss had
   first resolved a stale Maven Local copy); 528 tests green. Waiting for the core-jvm session
   to publish its version locally.
+- 2026-12-02 — CoreJvm bumped to `.870` from Maven Local; 528 tests green. Dropping `FULL` failed
+  the nested builds, which run on the CLI's core-jvm `.840`; reverted. A separate session
+  builds a Compiler with core-jvm `.870` in its CLI.
