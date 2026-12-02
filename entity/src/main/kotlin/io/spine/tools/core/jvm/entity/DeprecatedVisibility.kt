@@ -24,10 +24,10 @@ import io.spine.option.EntityOption.Visibility.QUERY
 import io.spine.option.EntityOption.Visibility.SUBSCRIBE
 import io.spine.option.EntityOption.Visibility.UNRECOGNIZED
 import io.spine.option.OptionsProto
+import io.spine.protobuf.isNotDefault
 import io.spine.tools.compiler.Compilation
 import io.spine.tools.compiler.ast.MessageType
 import io.spine.tools.compiler.ast.Option
-import io.spine.tools.compiler.ast.Span
 import io.spine.tools.compiler.ast.boolValue
 import io.spine.tools.compiler.ast.findOption
 import io.spine.tools.compiler.ast.qualifiedName
@@ -79,7 +79,7 @@ internal fun MessageType.warnIfDeprecatedVisibility(typeSystem: TypeSystem) {
         internalType = optionList.findBool(OptionsProto.internalType),
         internalAll = header.optionList.findBool(OptionsProto.internalAll)
     )
-    val location = if (option.span != Span.getDefaultInstance()) option.span else span
+    val location = option.span.takeIf { it.isNotDefault() } ?: span
     Compilation.warning(file, location) {
         status.warningFor(qualifiedName)
     }
@@ -154,8 +154,11 @@ private class VisibilityStatus(
     }
 
     /**
-     * Tells that a message which is not internal can be both subscribed to and queried,
-     * if the [visibility] suggests only one of the two.
+     * Returns a note that a message which is not internal can be both subscribed to
+     * and queried, or an empty string.
+     *
+     * The note is returned only if the [visibility] is `SUBSCRIBE` or `QUERY`,
+     * and the message is not internal.
      */
     private fun readingNote(): String =
         if (!internal && (visibility == SUBSCRIBE || visibility == QUERY)) {
