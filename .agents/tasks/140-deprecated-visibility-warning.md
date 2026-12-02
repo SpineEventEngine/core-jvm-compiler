@@ -68,7 +68,7 @@ it keeps the internal status of the state.
       a draft). Replace it with the released version before the merge.
 - [x] Bump Compiler to a version whose CLI bundles core-jvm with SpineEventEngine/core-jvm#1769.
       The plugins run on the core-jvm inside the CLI (`providedByCli`), not on `CoreJvm.version`.
-      Done with `.088`, published to Maven Local by a separate session from commit `d55787835dc`
+      Done with `.088`, published to Maven Local by a separate session from commit `60c7e299a24`
       of the Compiler; its CLI bundles core-jvm `.870` and Base `.470`. Replace it with
       the released version before the merge.
 - [x] Then drop `visibility: FULL` from `annotation/.../outer_class_annotations.proto`. Not before:
@@ -96,3 +96,6 @@ it keeps the internal status of the state.
 - 2026-12-02 — Compiler bumped to `.088` (Maven Local); `visibility: FULL` dropped from
   `outer_class_annotations.proto`. `clean build dokkaGenerate` green with 528 tests and
   `integrationTests`; the nested builds run the `.088` CLI.
+- 2026-12-02 — the Compiler session dropped `(entity).visibility` from its test protos and
+  republished `.088` from `60c7e299a24` (no class changes); `clean build dokkaGenerate` green
+  with 528 tests and `integrationTests`.
