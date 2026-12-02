@@ -89,12 +89,14 @@ internal fun MessageType.warnIfDeprecatedVisibility(typeSystem: TypeSystem) {
  * Obtains the value of the Boolean option defined by the given [extension],
  * or `null` if this list does not have the option.
  *
+ * The option is found by its number, which no other option of the same options message,
+ * such as `MessageOptions` or `FileOptions`, may have.
+ *
  * An explicit `false` is returned as such because it overrides the lower-priority
  * rules listed in [warnIfDeprecatedVisibility].
  */
 private fun List<Option>.findBool(extension: GeneratedExtension<*, Boolean>): Boolean? =
-    find { it.name == extension.descriptor.name && it.number == extension.number }
-        ?.boolValue
+    find { it.number == extension.number }?.boolValue
 
 /**
  * The options of an entity state that decide whether it is internal.
