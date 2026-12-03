@@ -1,26 +1,19 @@
 /*
- * Copyright 2022, TeamDev. All rights reserved.
+ * Copyright 2026 CodeMatters, Lda.
  *
- * Redistribution and use in source and/or binary forms, with or without
- * modification, must retain the above copyright notice and the following
- * disclaimer.
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file
+ * except in compliance with the License. You may obtain a copy of the License at
  *
- * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
- * "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
- * LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
- * A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
- * OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
- * SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
- * LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
- * DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
- * THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
- * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
- * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under
+ * the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
+ * either express or implied. See the License for the specific language governing permissions
+ * and limitations under the License.
  */
 
 package io.spine.query.given;
 
-import com.google.protobuf.FieldMask;
 import io.spine.query.Either;
 import io.spine.tools.query.ProjectId;
 import io.spine.tools.query.ProjectView;
@@ -30,7 +23,6 @@ import static io.spine.query.given.Lifecycle.DELETED;
 import static io.spine.tools.query.Project.Status.DONE;
 import static io.spine.tools.query.ProjectView.Column.daysSinceStarted;
 import static io.spine.tools.query.ProjectView.Column.projectName;
-import static io.spine.tools.query.ProjectView.Column.status;
 
 /**
  * Test values for {@link io.spine.query.EntityQueryTest}.
@@ -50,7 +42,6 @@ public final class EntityQueryTestEnv {
         Either<ProjectView.QueryBuilder> isDone = b -> b.status()
                                                         .is(DONE);
         Either<ProjectView.QueryBuilder> isDeleted = b -> b.where(DELETED.column(), true);
-        var nameAndStatus = maskNameAndStatus();
         var query = ProjectView.query()
                            .projectId()
                            .in(ProjectId.generate(), ProjectId.generate())
@@ -59,16 +50,7 @@ public final class EntityQueryTestEnv {
                            .sortAscendingBy(projectName())
                            .sortDescendingBy(daysSinceStarted())
                            .limit(10)
-                           .withMask(nameAndStatus)
                            .build();
         return query;
-    }
-
-    private static FieldMask maskNameAndStatus() {
-        var mask = FieldMask.newBuilder()
-                .addPaths(projectName().name().value())
-                .addPaths(status().name().value())
-                .build();
-        return mask;
     }
 }
