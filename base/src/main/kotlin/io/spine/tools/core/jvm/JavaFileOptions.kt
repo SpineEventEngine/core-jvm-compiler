@@ -20,6 +20,6 @@ package io.spine.tools.core.jvm
  * The name of the `java_multiple_files` Protobuf file option.
  *
  * Plugins of the CoreJvm Compiler use the name to find the option in a file header
- * and to name it in error messages when a file sets the option to a wrong value.
+ * and to name it in error messages when a file does not set the option as required.
  */
 public const val JAVA_MULTIPLE_FILES: String = "java_multiple_files"
