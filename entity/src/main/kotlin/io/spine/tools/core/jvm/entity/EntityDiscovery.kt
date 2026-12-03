@@ -25,6 +25,7 @@ import io.spine.tools.compiler.check
 import io.spine.tools.compiler.jvm.javaClassName
 import io.spine.tools.compiler.plugin.Reaction
 import io.spine.tools.compiler.settings.loadSettings
+import io.spine.tools.core.jvm.JAVA_MULTIPLE_FILES
 import io.spine.tools.core.jvm.entity.event.EntityStateDiscovered
 import io.spine.tools.core.jvm.entity.event.entityStateDiscovered
 import io.spine.tools.core.jvm.settings.Entities
@@ -95,10 +96,10 @@ internal class EntityDiscovery : Reaction<TypeDiscovered>(), EntityPluginCompone
         ) {
             "The `(${option.name})` option cannot be applied to" +
                     " the message `${type.qualifiedName}` because the file does not set" +
-                    " the `java_multiple_files` option to `true`, so the Java class of" +
+                    " the `$JAVA_MULTIPLE_FILES` option to `true`, so the Java class of" +
                     " the message is nested in the outer class of the file." +
                     " The Java class of an entity state must be a top-level class." +
-                    " Please set `java_multiple_files` to `true` in the file."
+                    " Please set `$JAVA_MULTIPLE_FILES` to `true` in the file."
         }
 }
 

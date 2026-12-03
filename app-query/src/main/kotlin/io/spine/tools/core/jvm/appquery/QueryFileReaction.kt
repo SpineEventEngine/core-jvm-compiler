@@ -24,12 +24,8 @@ import io.spine.tools.compiler.ast.matches
 import io.spine.tools.compiler.jvm.javaMultipleFiles
 import io.spine.tools.compiler.plugin.Reaction
 import io.spine.tools.compiler.settings.loadSettings
+import io.spine.tools.core.jvm.JAVA_MULTIPLE_FILES
 import io.spine.tools.core.jvm.settings.AppQueries
-
-/**
- * The name of the `java_multiple_files` Protobuf file option.
- */
-private const val JAVA_MULTIPLE_FILES = "java_multiple_files"
 
 /**
  * Reports a compilation error if a file of Application Queries does not set
