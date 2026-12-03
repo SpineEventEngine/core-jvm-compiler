@@ -68,9 +68,9 @@ it keeps the internal status of the state.
       It replaces `.870`, which was only in Maven Local.
 - [x] Bump Compiler to a version whose CLI bundles core-jvm with SpineEventEngine/core-jvm#1769.
       The plugins run on the core-jvm inside the CLI (`providedByCli`), not on `CoreJvm.version`.
-      Done with `.088`, published to Maven Local by a separate session from commit `1135adb8be`
-      of SpineEventEngine/compiler#106; its CLI bundles core-jvm `.881` and Base `.470`.
-      Replace it with the released version before the merge.
+      Done with `.088`, published to the Spine snapshot repository from Compiler `master` after
+      SpineEventEngine/compiler#106 was merged (2026-12-03); its CLI bundles core-jvm `.881`
+      and Base `.470`.
 - [x] Then drop `visibility: FULL` from `annotation/.../outer_class_annotations.proto`. Not before:
     `ProtoAnnotator` queries `OuterClassAnnotations` through `Stand`. With core-jvm `.840` in the
     CLI of Compiler `.087`, a process manager state without `FULL` is not queryable: with CoreJvm
@@ -102,3 +102,5 @@ it keeps the internal status of the state.
 - 2026-12-03 — SpineEventEngine/core-jvm#1769 merged; core-jvm `.881` is in the remote
   repository. The Compiler session moved to it and republished `.088` from `1135adb8be`.
   CoreJvm bumped to `.881`.
+- 2026-12-03 — SpineEventEngine/compiler#106 merged; Compiler `.088` is in the remote
+  repository, so every pinned dependency is released.
