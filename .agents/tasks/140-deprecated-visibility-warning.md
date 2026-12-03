@@ -63,14 +63,14 @@ it keeps the internal status of the state.
       `review-docs` reviews.
 - [x] Bump Base to `.470`; add `@Suppress("DEPRECATION")` with a reason where the plugin reads
       the `Visibility` values.
-- [x] Bump CoreJvm to the version with SpineEventEngine/core-jvm#1769: `.870`, published to
-      Maven Local by the core-jvm session from commit `5816c83d25b` (fine while the PR is
-      a draft). Replace it with the released version before the merge.
+- [x] Bump CoreJvm to the version with SpineEventEngine/core-jvm#1769: `.881`, published to
+      the Spine snapshot repository from core-jvm `master` after #1769 was merged (2026-12-03).
+      It replaces `.870`, which was only in Maven Local.
 - [x] Bump Compiler to a version whose CLI bundles core-jvm with SpineEventEngine/core-jvm#1769.
       The plugins run on the core-jvm inside the CLI (`providedByCli`), not on `CoreJvm.version`.
-      Done with `.088`, published to Maven Local by a separate session from commit `60c7e299a24`
-      of the Compiler; its CLI bundles core-jvm `.870` and Base `.470`. Replace it with
-      the released version before the merge.
+      Done with `.088`, published to Maven Local by a separate session from commit `1135adb8be`
+      of SpineEventEngine/compiler#106; its CLI bundles core-jvm `.881` and Base `.470`.
+      Replace it with the released version before the merge.
 - [x] Then drop `visibility: FULL` from `annotation/.../outer_class_annotations.proto`. Not before:
     `ProtoAnnotator` queries `OuterClassAnnotations` through `Stand`. With core-jvm `.840` in the
     CLI of Compiler `.087`, a process manager state without `FULL` is not queryable: with CoreJvm
@@ -99,3 +99,6 @@ it keeps the internal status of the state.
 - 2026-12-02 — the Compiler session dropped `(entity).visibility` from its test protos and
   republished `.088` from `60c7e299a24` (no class changes); `clean build dokkaGenerate` green
   with 528 tests and `integrationTests`.
+- 2026-12-03 — SpineEventEngine/core-jvm#1769 merged; core-jvm `.881` is in the remote
+  repository. The Compiler session moved to it and republished `.088` from `1135adb8be`.
+  CoreJvm bumped to `.881`.
