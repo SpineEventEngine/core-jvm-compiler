@@ -71,6 +71,15 @@ message SubscribeVisibilityOfInternalType {
     string id = 1;
 }
 
+// An entity state that is not internal, as `(internal_type)` takes precedence
+// over the visibility.
+//
+message QueryVisibilityOfPublicType {
+    option (entity) = { kind: PROJECTION visibility: QUERY };
+    option (internal_type) = false;
+    string id = 1;
+}
+
 // An entity state that is not internal.
 //
 // `DEFAULT` cannot be told apart from an absent value, and it has no effect.

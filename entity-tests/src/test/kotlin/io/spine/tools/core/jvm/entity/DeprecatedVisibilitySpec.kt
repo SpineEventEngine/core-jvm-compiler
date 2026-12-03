@@ -29,6 +29,7 @@ import io.spine.tools.core.jvm.entity.given.visibility.NoneVisibility
 import io.spine.tools.core.jvm.entity.given.visibility.NoneVisibilityInInternalFile
 import io.spine.tools.core.jvm.entity.given.visibility.NoneVisibilityOfPublicType
 import io.spine.tools.core.jvm.entity.given.visibility.QueryVisibility
+import io.spine.tools.core.jvm.entity.given.visibility.QueryVisibilityOfPublicType
 import io.spine.tools.core.jvm.entity.given.visibility.SubscribeVisibility
 import io.spine.tools.core.jvm.entity.given.visibility.SubscribeVisibilityInInternalFile
 import io.spine.tools.core.jvm.entity.given.visibility.SubscribeVisibilityOfInternalType
@@ -86,6 +87,7 @@ internal class DeprecatedVisibilitySpec {
             FullVisibilityViaField.getDescriptor(),
             FullVisibilityOfInternalType.getDescriptor(),
             SubscribeVisibilityOfInternalType.getDescriptor(),
+            QueryVisibilityOfPublicType.getDescriptor(),
             NoneVisibilityInInternalFile.getDescriptor(),
             FullVisibilityInInternalFile.getDescriptor(),
             SubscribeVisibilityInInternalFile.getDescriptor(),
@@ -155,6 +157,16 @@ internal class DeprecatedVisibilitySpec {
                 warning shouldNotContain "add `option (internal_type)"
                 warning shouldNotContain "subscribed to and queried"
             }
+        }
+    }
+
+    @Test
+    fun `tell that a state made public by '(internal_type)' can be subscribed to and queried`() {
+        warningFor(QueryVisibilityOfPublicType.getDescriptor()).let {
+            it shouldContain "sets the `(entity).visibility` option to `QUERY`"
+            it shouldContain "remove `visibility` from the `(entity)` option:" +
+                    " it has no effect because the message sets the `(internal_type)` option"
+            it shouldContain "can be both subscribed to and queried"
         }
     }
 

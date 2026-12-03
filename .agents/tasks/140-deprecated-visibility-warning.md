@@ -104,3 +104,5 @@ it keeps the internal status of the state.
   CoreJvm bumped to `.881`.
 - 2026-12-03 — SpineEventEngine/compiler#106 merged; Compiler `.088` is in the remote
   repository, so every pinned dependency is released.
+- 2026-12-03 — review: a `QUERY` state with `(internal_type) = false` added to the fixtures, so
+  a test checks the subscribe-and-query note when `(internal_type)` keeps a state public.
