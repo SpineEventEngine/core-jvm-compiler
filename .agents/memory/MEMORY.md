@@ -23,6 +23,7 @@ See [README.md](README.md) for the format and routing rules.
 - [copyright-header-migration](project/copyright-header-migration.md) — Headers migrating `TeamDev` -> `CodeMatters, Lda.`; `config` first, other repos via `summit` waves — intentional, don't flag or revert.
 - [spine-json-needs-task-action-classloader](project/spine-json-needs-task-action-classloader.md) — `toJson()` fails in input providers (Gradle's context class loader can't see `desc.ref`); keep inputs as protos, render JSON in the task action.
 - [one-pipeline-run-per-spec-class](project/one-pipeline-run-per-spec-class.md) — A `PluginTestSetup` spec can call `runPipeline` only once per class; the backend broker closes after a run, so a second call throws "FilterChain is already closed".
+- [tool-classpath-carries-upstream-base](project/tool-classpath-carries-upstream-base.md) — Gradle and Compiler plugins run with the Base of upstream tools, not `Base.kt`; name newer Base API by string at tool time and cover new plugins with an IgTest.
 - [which-fixer applied](which-fixer-applied.md) — bulk sweep done; skill now runs in incremental mode.
 
 ## Reference (external systems)

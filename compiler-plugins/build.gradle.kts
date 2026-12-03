@@ -69,7 +69,8 @@ dependencies {
         ":marker",
         ":message-group",
         ":uuid",
-        ":comparable"
+        ":comparable",
+        ":app-query"
     ).forEach {
         implementation(project(it)) {
             excludeJetBrainsAnnotations()

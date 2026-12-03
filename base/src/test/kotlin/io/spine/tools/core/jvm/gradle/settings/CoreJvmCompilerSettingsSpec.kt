@@ -100,6 +100,13 @@ internal class CoreJvmCompilerSettingsSpec {
         }
 
         @Test
+        fun `for Application Queries`() {
+            var configured = false
+            settings.forAppQueries { configured = true }
+            configured.shouldBeTrue()
+        }
+
+        @Test
         fun `for messages selected by a file pattern`() {
             settings.forMessages(settings.by().suffix("ids.proto")) {
                 it.useAction(ACTION)
@@ -139,9 +146,12 @@ internal class CoreJvmCompilerSettingsSpec {
         proto.hasEntities().shouldBeTrue()
         proto.hasUuids().shouldBeTrue()
         proto.hasComparables().shouldBeTrue()
+        proto.hasAppQueries().shouldBeTrue()
         proto.groupSettings.groupList shouldHaveSize 1
         proto.entities.actions.actionMap shouldContainKey
                 "io.spine.tools.core.jvm.entity.ImplementEntityState"
+        proto.appQueries.actions.actionMap shouldContainKey
+                "io.spine.tools.core.jvm.appquery.ImplementAppQuery"
     }
 
     @Test
