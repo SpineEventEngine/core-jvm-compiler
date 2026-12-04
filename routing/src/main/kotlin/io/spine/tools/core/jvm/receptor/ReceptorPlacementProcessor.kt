@@ -23,6 +23,7 @@ import com.google.devtools.ksp.symbol.KSAnnotated
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import io.spine.server.model.HandlerKind
+import io.spine.server.model.unreadReceptor
 
 /**
  * Reports receptors that the runtime would never call because of where they are declared.
@@ -32,7 +33,8 @@ import io.spine.server.model.HandlerKind
  * The texts of the errors are provided by [HandlerKind]:
  *
  *  1. A function annotated with one of [HandlerKind.receptorAnnotations] is declared
- *     in a class of a kind that does not [read][HandlerKind.reads] the annotation.
+ *     in a class of a kind whose [receptors][HandlerKind.receptors] do not include
+ *     the annotation.
  *     For example, process managers do not subscribe to events, so a function annotated
  *     with [Subscribe][io.spine.core.Subscribe] in a process manager is never called.
  *     The error is reported at the function, whether its class is abstract or not.

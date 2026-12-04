@@ -20,6 +20,8 @@ import com.google.devtools.ksp.processing.Resolver
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import io.spine.server.model.HandlerKind
+import io.spine.server.model.inheritedReceptor
+import io.spine.server.model.unreadReceptor
 import io.spine.tools.core.jvm.ksp.processor.diagRef
 
 /**
@@ -74,7 +76,7 @@ internal class InheritedReceptors(
             return
         }
         val superclasses = cls.superclasses()
-            .takeWhile { it.qualifiedName?.asString() != kind.baseClass.canonicalName }
+            .takeWhile { it.qualifiedName?.asString() != kind.baseClassName }
             .toList()
         val interfaces = (listOf(cls) + superclasses).interfaces()
         checkUnread(cls = cls, kind = kind, interfaces = interfaces)
@@ -118,13 +120,14 @@ internal class InheritedReceptors(
         kind: HandlerKind,
         supertypes: List<KSClassDeclaration>
     ) {
+        val receptors = kind.receptorClasses
         val ownFunctions = cls.getDeclaredFunctions().toList()
         val candidates = supertypes
             .flatMap { it.getDeclaredFunctions() }
-            .filter { function -> kind.receptors.any { function.hasAnnotation(it) } }
+            .filter { function -> receptors.any { function.hasAnnotation(it) } }
         candidates.filterNot { it.isSuppressed() }.forEach { candidate ->
             val otherCandidates = candidates.filter { it !== candidate }
-            kind.receptors
+            receptors
                 .filter { candidate.hasAnnotation(it) }
                 .filterNot { otherCandidates.overrides(candidate, it) }
                 .filterNot { ownFunctions.overrides(candidate, it) }

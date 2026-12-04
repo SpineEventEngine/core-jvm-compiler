@@ -34,14 +34,18 @@ in core-jvm, shared with the runtime check, so both report the same text.
   and aggregates (`bebb647539`). The owner chose to widen it to all handler
   kinds, through the API shared with core-jvm.
 - The runtime counterpart (`MisplacedReceptorError`) and `HandlerKind` are added
-  in core-jvm by a separate session. The agreed `HandlerKind`:
-  - an enum of `AGGREGATE`, `PROCESS_MANAGER`, `PROJECTION`, `EVENT_REACTOR`,
-    `EVENT_SUBSCRIBER`, `COMMAND_ASSIGNEE`, `COMMANDER`, with `baseClass`
-    and `receptors`. The kinds are disjoint: no base class derives from another;
-  - `reads(annotation)`, `unreadReceptor(method, annotation, noun)`,
+  in core-jvm (SpineEventEngine/core-jvm#1780). The final `HandlerKind`, after
+  the owner redesigned it from an enum:
+  - an annotation class that each model class carries, with `name`, `baseClass`
+    (a `KClass`) and `receptors` (an `Array<KClass>`). `HandlerKind.all` lists
+    the seven kinds; it loads the model classes without initializing them.
+    The kinds are disjoint: no base class derives from another;
+  - the extension functions `unreadReceptor(method, annotation, noun)` and
     `inheritedReceptor(method, annotation, handlerClass, noun)`, where `method`
-    and `handlerClass` are ready backticked references;
-  - `receptorAnnotations`, `of(cls)`, `SUPPRESSION_ID = "MisplacedReceptor"`.
+    and `handlerClass` are ready backticked references, and `noun` is
+    `HandlerKind.KOTLIN_NOUN` or `HandlerKind.JAVA_NOUN`;
+  - `receptorAnnotations` and `SUPPRESSION_ID = "MisplacedReceptor"`.
+    `reads()` is internal, so the compiler derives it from `receptors`.
 - Rule 2 as the runtime applies it: only concrete classes are checked. A candidate
   is a superclass method carrying an annotation the kind reads. It is fine only
   if the class itself declares an override with the same annotation. Private and
@@ -110,7 +114,12 @@ in core-jvm, shared with the runtime check, so both report the same text.
   a supertype's function is honoured, and such a function still hides what it
   overrides; named arguments; KDoc wording. 5 cases added; 74 routing tests and
   full `build dokkaGenerate` green.
-- [ ] Commit the review fixes — awaiting the owner.
+- [x] Review fixes committed (`11be7fcb93`).
+- [x] Adapted to the final `HandlerKind` (`.884` republished 23:25):
+  `HandlerKind.all`, `KClass` members, extension texts, noun constants.
+  Parity cases for package-private Java receptors, which the runtime now
+  matches by the JVM rules. 76 routing tests and full `build dokkaGenerate` green.
+- [ ] Commit the adaptation — awaiting the owner.
 - [ ] Merge `master` (CoreJvm `.882` there) and `./config/pull` — the owner's call.
 - [ ] Draft PR until core-jvm publishes `.884`; merge `master` on request.
 
@@ -126,3 +135,4 @@ in core-jvm, shared with the runtime check, so both report the same text.
   review fixes applied; 62 routing tests green
 - 2026-12-04 — core-jvm decisions mirrored: interfaces checked, "supertype"
   wording, new advice; built against the republished `.884`, all green
+- 2026-12-04 — review fixes committed; adapted to the redesigned `HandlerKind`

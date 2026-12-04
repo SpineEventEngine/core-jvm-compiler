@@ -20,13 +20,13 @@ import com.google.devtools.ksp.symbol.KSType
 import io.spine.server.model.HandlerKind
 
 /**
- * The [handler kinds][HandlerKind] whose base classes are in the classpath
+ * The [handler kinds][HandlerKind.all] whose base classes are in the classpath
  * of a compilation.
  *
- * @property baseTypes The star-projected types of the base classes of the kinds.
+ * @property baseTypes The kinds paired with the star-projected types of their base classes.
  */
 internal class HandlerKinds private constructor(
-    private val baseTypes: Map<HandlerKind, KSType>
+    private val baseTypes: List<Pair<HandlerKind, KSType>>
 ) {
 
     /**
@@ -37,9 +37,9 @@ internal class HandlerKinds private constructor(
      */
     fun of(cls: KSClassDeclaration): HandlerKind? {
         val type = cls.asStarProjectedType()
-        return baseTypes.entries
+        return baseTypes
             .firstOrNull { (_, baseType) -> baseType.isAssignableFrom(type) }
-            ?.key
+            ?.first
     }
 
     companion object {
@@ -52,13 +52,29 @@ internal class HandlerKinds private constructor(
          *  no base class of any kind.
          */
         fun resolve(resolver: Resolver): HandlerKinds? {
-            val baseTypes = HandlerKind.entries
-                .mapNotNull { kind ->
-                    resolver.classByName(kind.baseClass.canonicalName)
-                        ?.let { kind to it.asStarProjectedType() }
-                }
-                .toMap()
+            val baseTypes = HandlerKind.all.mapNotNull { kind ->
+                resolver.classByName(kind.baseClassName)
+                    ?.let { kind to it.asStarProjectedType() }
+            }
             return baseTypes.takeIf { it.isNotEmpty() }?.let(::HandlerKinds)
         }
     }
 }
+
+/**
+ * The qualified name of the base class of this kind.
+ */
+internal val HandlerKind.baseClassName: String
+    get() = baseClass.java.canonicalName
+
+/**
+ * The classes of the annotations of the receptors that the classes of this kind call.
+ */
+internal val HandlerKind.receptorClasses: List<Class<out Annotation>>
+    get() = receptors.map { it.java }
+
+/**
+ * Tells if the classes of this kind call the functions marked with the given annotation.
+ */
+internal fun HandlerKind.reads(annotation: Class<out Annotation>): Boolean =
+    receptors.any { it.java == annotation }

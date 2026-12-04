@@ -838,6 +838,46 @@ internal class ReceptorPlacementProcessorSpec {
         }
 
         @Test
+        fun `declared package-private in a Java superclass of another package`() {
+            val base = SourceFile.java("io/spine/given/devices/base/BaseInspection.java", """
+                package io.spine.given.devices.base;
+
+                import io.spine.given.devices.DeviceId;
+                import io.spine.given.devices.Inspection;
+                import io.spine.given.devices.events.StatusReported;
+                import io.spine.server.event.React;
+                import io.spine.server.procman.ProcessManager;
+
+                public abstract class BaseInspection
+                        extends ProcessManager<DeviceId, Inspection, Inspection.Builder> {
+
+                    @React
+                    void on(StatusReported event) {
+                    }
+                }
+                """.trimIndent())
+            val result = compile(base, javaFile("ScheduledInspection", """
+                package io.spine.given.devices;
+
+                import io.spine.given.devices.base.BaseInspection;
+                import io.spine.given.devices.events.StatusReported;
+                import io.spine.server.event.React;
+
+                class ScheduledInspection extends BaseInspection {
+
+                    @React
+                    void on(StatusReported event) {
+                    }
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContain
+                    "The method `$PKG.base.BaseInspection.on(StatusReported)` is annotated" +
+                    " with $REACT_REF, but it $DECLARED_IN_SUPERTYPE `$PKG.ScheduledInspection`"
+        }
+
+        @Test
         fun `of a library superclass overridden without the annotation`() {
             val result = compile(kotlinFile("RegistrationAssignee", """
                 package io.spine.given.devices
@@ -1036,6 +1076,35 @@ internal class ReceptorPlacementProcessorSpec {
 
                     @React
                     override fun on(event: StatusReported) = Unit
+                }
+                """))
+
+            result.shouldCompile()
+        }
+
+        @Test
+        fun `declared package-private and overridden in a Java class of the package`() {
+            val result = compile(javaFile("Inspections", """
+                package io.spine.given.devices;
+
+                import io.spine.given.devices.events.StatusReported;
+                import io.spine.server.event.React;
+                import io.spine.server.procman.ProcessManager;
+
+                abstract class BaseInspection
+                        extends ProcessManager<DeviceId, Inspection, Inspection.Builder> {
+
+                    @React
+                    void on(StatusReported event) {
+                    }
+                }
+
+                class ScheduledInspection extends BaseInspection {
+
+                    @React
+                    @Override
+                    void on(StatusReported event) {
+                    }
                 }
                 """))
 
