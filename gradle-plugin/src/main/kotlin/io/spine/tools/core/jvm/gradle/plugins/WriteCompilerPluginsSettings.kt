@@ -23,6 +23,7 @@ import io.spine.tools.core.jvm.annotation.settings
 import io.spine.tools.core.jvm.gradle.AnnotationSettings
 import io.spine.tools.core.jvm.gradle.CoreJvmOptions
 import io.spine.tools.core.jvm.gradle.plugins.CoreJvmCompilerPlugins.API_ANNOTATIONS
+import io.spine.tools.core.jvm.gradle.plugins.CoreJvmCompilerPlugins.APP_QUERY
 import io.spine.tools.core.jvm.gradle.plugins.CoreJvmCompilerPlugins.COMPARABLE
 import io.spine.tools.core.jvm.gradle.plugins.CoreJvmCompilerPlugins.ENTITY
 import io.spine.tools.core.jvm.gradle.plugins.CoreJvmCompilerPlugins.MESSAGE_GROUP
@@ -140,6 +141,7 @@ internal fun CoreJvmOptions.compilerPluginSettings(): Map<String, Message> {
         MESSAGE_GROUP to compilerSettings.groupSettings,
         UUID to compilerSettings.uuids,
         COMPARABLE to compilerSettings.comparables,
+        APP_QUERY to compilerSettings.appQueries,
         JAVA_CODE_STYLE_ID to style.get(),
     )
 }

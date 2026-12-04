@@ -84,6 +84,11 @@ public class CoreJvmCompilerSettings @Internal public constructor(private val pr
     public val comparables: ComparableSettings = ComparableSettings(project)
 
     /**
+     * Settings for the generated code of Application Queries.
+     */
+    public val appQueries: AppQuerySettings = AppQuerySettings(project)
+
+    /**
      * Settings for the generated code of grouped messages.
      */
     public val messageGroups: MutableSet<MessageGroup> = mutableSetOf()
@@ -173,6 +178,13 @@ public class CoreJvmCompilerSettings @Internal public constructor(private val pr
         action.execute(comparables)
     }
 
+    /**
+     * Configures code generation for Application Queries.
+     */
+    public fun forAppQueries(action: Action<AppQuerySettings>) {
+        action.execute(appQueries)
+    }
+
     override fun toProto(): Combined {
         val self = this@CoreJvmCompilerSettings
         val ss = signalSettings {
@@ -189,6 +201,7 @@ public class CoreJvmCompilerSettings @Internal public constructor(private val pr
             entities = self.entities.toProto()
             uuids = self.uuids.toProto()
             comparables = self.comparables.toProto()
+            appQueries = self.appQueries.toProto()
         }
     }
 }

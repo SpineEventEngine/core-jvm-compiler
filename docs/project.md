@@ -38,6 +38,10 @@ The repo is a multi-module Gradle build
 - `uuid` — conveniences for `UuidValue` messages.
 - `comparable` — `Comparable` implementations from the `compare_by`
   option.
+- `app-query` — Application Queries: the `Query` message of a top-level
+  message nesting `Query` and `Response` in a `*queries.proto` file
+  implements `AppQueryMessage`; such files must set
+  `java_multiple_files = true`.
 - `grpc` — gRPC/Kotlin codegen configuration.
 - `ksp` — Kotlin Symbol Processing infrastructure shared by KSP-based
   plugins.

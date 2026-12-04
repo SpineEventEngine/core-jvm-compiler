@@ -62,6 +62,9 @@ message Combined {
 
     // The code generation settings for comparable messages.
     Comparables comparables = 11;
+
+    // The code generation settings for Application Queries.
+    AppQueries app_queries = 12;
 }
 
 // Code generation settings for a group of signal messages.
@@ -211,4 +214,23 @@ message Comparables {
 
     // A collection of code generation actions.
     compiler.Actions actions = 1;
+}
+
+// Code generation settings for Application Queries.
+//
+// An Application Query is declared by a top-level message which nests two messages
+// named `Query` and `Response`. The message must be declared in a file which matches
+// one of the `pattern`s, and the file must set the `java_multiple_files` option to `true`.
+//
+message AppQueries {
+
+    // The patterns that select the files declaring Application Queries.
+    //
+    // The CoreJvm Compiler Gradle Plugin adds the pattern of the files whose names end
+    // with "queries.proto" by default.
+    //
+    repeated compiler.FilePattern pattern = 1;
+
+    // Code generation actions applied to the `Query` messages of Application Queries.
+    compiler.Actions actions = 2;
 }

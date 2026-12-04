@@ -10,7 +10,7 @@ all modules and does not describe the project structure per-subproject.
  -->
 <groupId>io.spine.tools</groupId>
 <artifactId>core-jvm-compiler</artifactId>
-<version>2.0.0-SNAPSHOT.123</version>
+<version>2.0.0-SNAPSHOT.124</version>
 
 <inceptionYear>2015</inceptionYear>
 
@@ -32,19 +32,19 @@ all modules and does not describe the project structure per-subproject.
   <dependency>
     <groupId>com.google.devtools.ksp</groupId>
     <artifactId>symbol-processing-aa-embeddable</artifactId>
-    <version>2.3.14</version>
+    <version>2.3.15</version>
     <scope>compile</scope>
   </dependency>
   <dependency>
     <groupId>com.google.devtools.ksp</groupId>
     <artifactId>symbol-processing-api</artifactId>
-    <version>2.3.14</version>
+    <version>2.3.15</version>
     <scope>compile</scope>
   </dependency>
   <dependency>
     <groupId>com.google.devtools.ksp</groupId>
     <artifactId>symbol-processing-gradle-plugin</artifactId>
-    <version>2.3.14</version>
+    <version>2.3.15</version>
     <scope>compile</scope>
   </dependency>
   <dependency>
@@ -74,19 +74,19 @@ all modules and does not describe the project structure per-subproject.
   <dependency>
     <groupId>io.spine</groupId>
     <artifactId>spine-annotations</artifactId>
-    <version>2.0.0-SNAPSHOT.470</version>
+    <version>2.0.0-SNAPSHOT.472</version>
     <scope>compile</scope>
   </dependency>
   <dependency>
     <groupId>io.spine</groupId>
     <artifactId>spine-base</artifactId>
-    <version>2.0.0-SNAPSHOT.470</version>
+    <version>2.0.0-SNAPSHOT.472</version>
     <scope>compile</scope>
   </dependency>
   <dependency>
     <groupId>io.spine</groupId>
     <artifactId>spine-logging</artifactId>
-    <version>2.0.0-SNAPSHOT.429</version>
+    <version>2.0.0-SNAPSHOT.430</version>
     <scope>compile</scope>
   </dependency>
   <dependency>
@@ -98,19 +98,19 @@ all modules and does not describe the project structure per-subproject.
   <dependency>
     <groupId>io.spine</groupId>
     <artifactId>spine-server</artifactId>
-    <version>2.0.0-SNAPSHOT.881</version>
+    <version>2.0.0-SNAPSHOT.882</version>
     <scope>compile</scope>
   </dependency>
   <dependency>
     <groupId>io.spine</groupId>
     <artifactId>spine-time</artifactId>
-    <version>2.0.0-SNAPSHOT.254</version>
+    <version>2.0.0-SNAPSHOT.255</version>
     <scope>compile</scope>
   </dependency>
   <dependency>
     <groupId>io.spine</groupId>
     <artifactId>spine-validation-jvm-runtime</artifactId>
-    <version>2.0.0-SNAPSHOT.475</version>
+    <version>2.0.0-SNAPSHOT.476</version>
     <scope>compile</scope>
   </dependency>
   <dependency>
@@ -122,31 +122,31 @@ all modules and does not describe the project structure per-subproject.
   <dependency>
     <groupId>io.spine.tools</groupId>
     <artifactId>compiler-api</artifactId>
-    <version>2.0.0-SNAPSHOT.088</version>
+    <version>2.0.0-SNAPSHOT.091</version>
     <scope>compile</scope>
   </dependency>
   <dependency>
     <groupId>io.spine.tools</groupId>
     <artifactId>compiler-gradle-api</artifactId>
-    <version>2.0.0-SNAPSHOT.088</version>
+    <version>2.0.0-SNAPSHOT.091</version>
     <scope>compile</scope>
   </dependency>
   <dependency>
     <groupId>io.spine.tools</groupId>
     <artifactId>compiler-gradle-plugin</artifactId>
-    <version>2.0.0-SNAPSHOT.088</version>
+    <version>2.0.0-SNAPSHOT.091</version>
     <scope>compile</scope>
   </dependency>
   <dependency>
     <groupId>io.spine.tools</groupId>
     <artifactId>compiler-jvm</artifactId>
-    <version>2.0.0-SNAPSHOT.088</version>
+    <version>2.0.0-SNAPSHOT.091</version>
     <scope>compile</scope>
   </dependency>
   <dependency>
     <groupId>io.spine.tools</groupId>
     <artifactId>compiler-params</artifactId>
-    <version>2.0.0-SNAPSHOT.088</version>
+    <version>2.0.0-SNAPSHOT.091</version>
     <scope>compile</scope>
   </dependency>
   <dependency>
@@ -194,19 +194,19 @@ all modules and does not describe the project structure per-subproject.
   <dependency>
     <groupId>io.spine.tools</groupId>
     <artifactId>time-gradle-plugin</artifactId>
-    <version>2.0.0-SNAPSHOT.254</version>
+    <version>2.0.0-SNAPSHOT.255</version>
     <scope>compile</scope>
   </dependency>
   <dependency>
     <groupId>io.spine.tools</groupId>
     <artifactId>validation-context</artifactId>
-    <version>2.0.0-SNAPSHOT.475</version>
+    <version>2.0.0-SNAPSHOT.476</version>
     <scope>compile</scope>
   </dependency>
   <dependency>
     <groupId>io.spine.tools</groupId>
     <artifactId>validation-gradle-plugin</artifactId>
-    <version>2.0.0-SNAPSHOT.475</version>
+    <version>2.0.0-SNAPSHOT.476</version>
     <scope>compile</scope>
   </dependency>
   <dependency>
@@ -278,19 +278,19 @@ all modules and does not describe the project structure per-subproject.
   <dependency>
     <groupId>io.kotest</groupId>
     <artifactId>kotest-assertions-core</artifactId>
-    <version>6.2.5</version>
+    <version>6.2.7</version>
     <scope>test</scope>
   </dependency>
   <dependency>
     <groupId>io.spine.tools</groupId>
     <artifactId>base-testlib</artifactId>
-    <version>2.0.0-SNAPSHOT.217</version>
+    <version>2.0.0-SNAPSHOT.218</version>
     <scope>test</scope>
   </dependency>
   <dependency>
     <groupId>io.spine.tools</groupId>
     <artifactId>compiler-testlib</artifactId>
-    <version>2.0.0-SNAPSHOT.088</version>
+    <version>2.0.0-SNAPSHOT.091</version>
     <scope>test</scope>
   </dependency>
   <dependency>
@@ -302,7 +302,7 @@ all modules and does not describe the project structure per-subproject.
   <dependency>
     <groupId>io.spine.tools</groupId>
     <artifactId>logging-testlib</artifactId>
-    <version>2.0.0-SNAPSHOT.429</version>
+    <version>2.0.0-SNAPSHOT.430</version>
     <scope>test</scope>
   </dependency>
   <dependency>
@@ -314,13 +314,13 @@ all modules and does not describe the project structure per-subproject.
   <dependency>
     <groupId>io.spine.tools</groupId>
     <artifactId>server-testlib</artifactId>
-    <version>2.0.0-SNAPSHOT.881</version>
+    <version>2.0.0-SNAPSHOT.882</version>
     <scope>test</scope>
   </dependency>
   <dependency>
     <groupId>io.spine.tools</groupId>
     <artifactId>validation-java</artifactId>
-    <version>2.0.0-SNAPSHOT.475</version>
+    <version>2.0.0-SNAPSHOT.476</version>
     <scope>test</scope>
   </dependency>
   <dependency>
@@ -391,7 +391,7 @@ all modules and does not describe the project structure per-subproject.
   <dependency>
     <groupId>com.google.devtools.ksp</groupId>
     <artifactId>com.google.devtools.ksp.gradle.plugin</artifactId>
-    <version>2.3.14</version>
+    <version>2.3.15</version>
   </dependency>
   <dependency>
     <groupId>com.google.errorprone</groupId>
@@ -436,12 +436,12 @@ all modules and does not describe the project structure per-subproject.
   <dependency>
     <groupId>io.spine</groupId>
     <artifactId>spine-client</artifactId>
-    <version>2.0.0-SNAPSHOT.881</version>
+    <version>2.0.0-SNAPSHOT.882</version>
   </dependency>
   <dependency>
     <groupId>io.spine</groupId>
     <artifactId>spine-time-java</artifactId>
-    <version>2.0.0-SNAPSHOT.254</version>
+    <version>2.0.0-SNAPSHOT.255</version>
   </dependency>
   <dependency>
     <groupId>io.spine.tools</groupId>
@@ -451,22 +451,22 @@ all modules and does not describe the project structure per-subproject.
   <dependency>
     <groupId>io.spine.tools</groupId>
     <artifactId>compiler-cli-all</artifactId>
-    <version>2.0.0-SNAPSHOT.088</version>
+    <version>2.0.0-SNAPSHOT.091</version>
   </dependency>
   <dependency>
     <groupId>io.spine.tools</groupId>
     <artifactId>compiler-protoc-plugin</artifactId>
-    <version>2.0.0-SNAPSHOT.088</version>
+    <version>2.0.0-SNAPSHOT.091</version>
   </dependency>
   <dependency>
     <groupId>io.spine.tools</groupId>
     <artifactId>core-jvm-gradle-plugin</artifactId>
-    <version>2.0.0-SNAPSHOT.122</version>
+    <version>2.0.0-SNAPSHOT.123</version>
   </dependency>
   <dependency>
     <groupId>io.spine.tools</groupId>
     <artifactId>core-jvm-plugins</artifactId>
-    <version>2.0.0-SNAPSHOT.122</version>
+    <version>2.0.0-SNAPSHOT.123</version>
   </dependency>
   <dependency>
     <groupId>io.spine.tools</groupId>
@@ -491,7 +491,7 @@ all modules and does not describe the project structure per-subproject.
   <dependency>
     <groupId>io.spine.tools</groupId>
     <artifactId>validation-java-bundle</artifactId>
-    <version>2.0.0-SNAPSHOT.475</version>
+    <version>2.0.0-SNAPSHOT.476</version>
   </dependency>
   <dependency>
     <groupId>net.sourceforge.pmd</groupId>

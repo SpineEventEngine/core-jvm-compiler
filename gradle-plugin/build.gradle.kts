@@ -189,7 +189,8 @@ dependencies {
         ":marker",
         ":message-group",
         ":uuid",
-        ":comparable"
+        ":comparable",
+        ":app-query"
     ).forEach {
         testImplementation(project(it))
     }
