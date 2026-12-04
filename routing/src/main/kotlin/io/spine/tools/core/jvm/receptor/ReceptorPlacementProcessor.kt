@@ -36,9 +36,13 @@ import io.spine.server.model.HandlerKind
  *     For example, process managers do not subscribe to events, so a function annotated
  *     with [Subscribe][io.spine.core.Subscribe] in a process manager is never called.
  *     The error is reported at the function, whether its class is abstract or not.
- *  2. A concrete class of a kind inherits a receptor from a superclass and does not
- *     override it with the same annotation. The error is reported at the class.
- *     See [InheritedReceptors].
+ *  2. A concrete class of a kind inherits a receptor from a superclass or an interface
+ *     and does not override it with the same annotation. The error is reported
+ *     at the class. See [InheritedReceptors].
+ *
+ * An interface has no kind of its own, so a function of an interface annotated with
+ * an annotation that the kind of an implementing class does not read is reported
+ * at the concrete class, together with the second case.
  *
  * A receptor of a library superclass annotated with an annotation that the kind
  * does not read is left to the runtime: the first case covers only the functions

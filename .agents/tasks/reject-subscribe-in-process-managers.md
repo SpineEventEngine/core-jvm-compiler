@@ -15,8 +15,11 @@ placed where the runtime never calls it, in Java or Kotlin code:
    or `@Subscribe` is declared in a class of a handler kind that does not read
    this annotation (e.g. `@Subscribe` in a process manager). Reported at the function.
 2. **Inherited receptor**: a concrete class of a handler kind inherits a method
-   carrying an annotation the kind reads, and does not declare an override with
-   the same annotation. Reported at the class.
+   carrying an annotation the kind reads, from a superclass or an interface,
+   and does not declare an override with the same annotation. Reported at the class.
+
+An interface has no kind, so an interface method with an annotation that the kind
+of an implementing class does not read is reported at that class, too.
 
 Both are suppressed with `@Suppress("MisplacedReceptor")` or
 `@SuppressWarnings("MisplacedReceptor")` on the function, an enclosing class,
@@ -43,7 +46,15 @@ in core-jvm, shared with the runtime check, so both report the same text.
   is a superclass method carrying an annotation the kind reads. It is fine only
   if the class itself declares an override with the same annotation. Private and
   static methods cannot be overridden. A method with only `@ContractFor` is not a
-  candidate. Interfaces are not walked.
+  candidate.
+- Interfaces (agreed with core-jvm later, "option B"): the interfaces implemented
+  by the class or by its superclasses below the kind's base class are walked,
+  through superinterfaces. Both rules apply to their methods, and an
+  implementation in a superclass does not count as an override. Interfaces
+  implemented only by the base class or its ancestors are not walked.
+  All interface findings are reported at the concrete class.
+- The inherited text says "declared in a supertype of" and advises to override
+  the method, "or move it there if it cannot be overridden".
 - The only KSP processor shipped by this repo lives in the `routing` module.
   It is packed into the `core-jvm-gradle-plugin` JAR, which `RoutingPlugin`
   (always applied by `CoreJvmPlugin`) adds to every `ksp*` configuration.
@@ -85,7 +96,15 @@ in core-jvm, shared with the runtime check, so both report the same text.
   sealed class, import alias, type alias, narrower overload. 62 routing tests.
 - [x] Incremental KSP verified in `routing-tests`: changing only a base class
   re-checks the unchanged subclass (temporary fixtures, removed afterwards).
-- [ ] Commit — awaiting the owner.
+- [x] Committed (`d24f982446`).
+- [x] Interfaces walked in `InheritedReceptors` (`interfaces()` in
+  `DeclarationExts.kt`); spec re-pinned to "supertype"; interface cases added:
+  unread `@Subscribe`, direct, superinterface, via a superclass, implemented in
+  a superclass (reported once), generic `Reactor<E>` accepted, suppressed.
+- [x] Rebuilt against the `.884` republished at 20:54 with the final texts:
+  69 routing and 4 `routing-tests` tests green; full `build dokkaGenerate`
+  green; dependency reports unchanged.
+- [ ] Commit the interface change — awaiting the owner.
 - [ ] Draft PR until core-jvm publishes `.884`; merge `master` on request.
 
 ## Log
@@ -98,3 +117,5 @@ in core-jvm, shared with the runtime check, so both report the same text.
   signatures and texts; compiling waits for the Maven Local version
 - 2026-12-04 — built against `.884`; full `build dokkaGenerate` green;
   review fixes applied; 62 routing tests green
+- 2026-12-04 — core-jvm decisions mirrored: interfaces checked, "supertype"
+  wording, new advice; built against the republished `.884`, all green

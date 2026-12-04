@@ -23,20 +23,31 @@ import io.spine.server.model.HandlerKind
 import io.spine.tools.core.jvm.ksp.processor.diagRef
 
 /**
- * Reports the receptors that a concrete handler class inherits from its superclasses
+ * Reports the receptors that a concrete handler class inherits from its supertypes
  * without overriding them.
  *
+ * The supertypes are the superclasses of the class below the base class of its kind,
+ * and the interfaces implemented by the class or by these superclasses, directly or
+ * through superinterfaces. The interfaces implemented only by the base class of
+ * the kind or by its ancestors are not checked.
+ *
  * The runtime collects the receptors of a handler class only among the methods
- * declared in the class itself. A receptor declared in a superclass is called only
+ * declared in the class itself. A receptor declared in a supertype is called only
  * if the class overrides it with the same annotation. A private or static method
  * cannot be overridden, so it is always reported.
  *
- * A superclass declares the contract of a receptor for its descendants with
+ * A supertype declares the contract of a receptor for its descendants with
  * [ContractFor][io.spine.core.ContractFor]. It is not a receptor annotation,
  * so a method that carries only `@ContractFor` is not reported.
  *
- * If a method overridden in the superclasses carries the same receptor annotation
+ * If a method overridden in the supertypes carries the same receptor annotation
  * in several of its declarations, only the most derived of them is reported.
+ *
+ * An interface has no kind of its own, so a function of an interface annotated with
+ * a receptor annotation that the kind of the class does not read is reported here too,
+ * rather than at the function.
+ *
+ * All the errors are reported at the class.
  *
  * @param resolver The resolver of the current round, which tells if a function
  *  overrides another one.
@@ -48,47 +59,72 @@ internal class InheritedReceptors(
 ) {
 
     /**
-     * Reports the receptors of the given [kind] that the given class
-     * inherits without overriding.
-     *
-     * The errors are reported at the class.
+     * Reports the receptors that the given class of the given [kind] inherits
+     * without overriding, and the functions of the interfaces it implements
+     * annotated with a receptor annotation that the kind does not read.
      */
     fun check(cls: KSClassDeclaration, kind: HandlerKind) {
         if (cls.isSuppressed()) {
             return
         }
-        val ownFunctions = cls.getDeclaredFunctions().toList()
-        val candidates = candidates(cls, kind)
-        candidates.forEachIndexed { index, candidate ->
-            // The candidates go from the closest superclass to the most distant one,
-            // so a candidate may be overridden only by those preceding it.
-            val closerCandidates = candidates.subList(0, index)
-            kind.receptors
-                .filter { candidate.hasAnnotation(it) }
-                .filterNot { closerCandidates.overrides(candidate, it) }
-                .filterNot { ownFunctions.overrides(candidate, it) }
-                .forEach { report(cls, kind, candidate, it) }
+        val superclasses = cls.superclasses()
+            .takeWhile { it.qualifiedName?.asString() != kind.baseClass.canonicalName }
+            .toList()
+        val interfaces = (listOf(cls) + superclasses).interfaces()
+        checkUnread(cls, kind, interfaces)
+        checkInherited(cls, kind, superclasses + interfaces)
+    }
+
+    /**
+     * Reports the functions of the given interfaces annotated with a receptor annotation
+     * that the [kind] does not read.
+     */
+    private fun checkUnread(
+        cls: KSClassDeclaration,
+        kind: HandlerKind,
+        interfaces: List<KSClassDeclaration>
+    ) {
+        val unread = HandlerKind.receptorAnnotations.filterNot { kind.reads(it) }
+        interfaces.flatMap { it.getDeclaredFunctions() }.forEach { function ->
+            unread.filter { function.hasAnnotation(it) }.forEach { annotation ->
+                val message = kind.unreadReceptor(
+                    method = function.reference,
+                    annotation = annotation,
+                    noun = function.noun
+                )
+                logger.error(message, cls)
+            }
         }
     }
 
     /**
-     * Obtains the functions declared in the superclasses of the given class
-     * below the base class of the [kind], which carry an annotation the kind reads.
-     *
-     * The functions go from the closest superclass to the most distant one.
+     * Reports the functions of the given supertypes annotated with an annotation
+     * the [kind] reads, which the class does not override with the same annotation.
      */
-    private fun candidates(cls: KSClassDeclaration, kind: HandlerKind) =
-        cls.superclasses()
-            .takeWhile { it.qualifiedName?.asString() != kind.baseClass.canonicalName }
+    private fun checkInherited(
+        cls: KSClassDeclaration,
+        kind: HandlerKind,
+        supertypes: List<KSClassDeclaration>
+    ) {
+        val ownFunctions = cls.getDeclaredFunctions().toList()
+        val candidates = supertypes
             .flatMap { it.getDeclaredFunctions() }
             .filter { function -> kind.receptors.any { function.hasAnnotation(it) } }
-            .toList()
+        candidates.forEach { candidate ->
+            val otherCandidates = candidates.filter { it !== candidate }
+            kind.receptors
+                .filter { candidate.hasAnnotation(it) }
+                .filterNot { otherCandidates.overrides(candidate, it) }
+                .filterNot { ownFunctions.overrides(candidate, it) }
+                .forEach { reportInherited(cls, kind, candidate, it) }
+        }
+    }
 
     /**
      * Reports that the given class inherits the [candidate] annotated with
      * the given [annotation] without overriding it.
      */
-    private fun report(
+    private fun reportInherited(
         cls: KSClassDeclaration,
         kind: HandlerKind,
         candidate: KSFunctionDeclaration,

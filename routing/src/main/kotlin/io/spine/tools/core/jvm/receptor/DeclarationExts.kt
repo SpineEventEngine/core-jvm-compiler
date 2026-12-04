@@ -84,13 +84,45 @@ internal fun KSClassDeclaration.superclasses(): Sequence<KSClassDeclaration> =
 
 /**
  * Obtains the direct superclass of this class, or `null` if there is none.
- *
- * A superclass referenced via a type alias is resolved to the aliased class.
  */
 private fun KSClassDeclaration.superclass(): KSClassDeclaration? =
-    superTypes
-        .mapNotNull { it.resolve().declaration.actualClass() }
-        .firstOrNull { it.classKind == ClassKind.CLASS }
+    directSupertypes().firstOrNull { it.classKind == ClassKind.CLASS }
+
+/**
+ * Obtains the interfaces implemented by these classes, directly or through
+ * superinterfaces.
+ *
+ * Each interface is returned once, even if several classes implement it.
+ */
+internal fun Iterable<KSClassDeclaration>.interfaces(): List<KSClassDeclaration> {
+    val found = mutableListOf<KSClassDeclaration>()
+    val names = mutableSetOf<String>()
+    var level = flatMap { it.directInterfaces() }
+    while (level.isNotEmpty()) {
+        val unseen = level.filter { type ->
+            val name = type.qualifiedName?.asString()
+            name == null || names.add(name)
+        }
+        found += unseen
+        level = unseen.flatMap { it.directInterfaces() }
+    }
+    return found
+}
+
+/**
+ * Obtains the interfaces that this class or interface directly extends or implements.
+ */
+private fun KSClassDeclaration.directInterfaces(): Sequence<KSClassDeclaration> =
+    directSupertypes().filter { it.classKind == ClassKind.INTERFACE }
+
+/**
+ * Obtains the classes and interfaces that this class or interface directly
+ * extends or implements.
+ *
+ * A supertype referenced via a type alias is resolved to the aliased class.
+ */
+private fun KSClassDeclaration.directSupertypes(): Sequence<KSClassDeclaration> =
+    superTypes.mapNotNull { it.resolve().declaration.actualClass() }
 
 /**
  * Obtains the class declared by this declaration, resolving a type alias

@@ -76,7 +76,7 @@ internal class ReceptorPlacementProcessorSpec {
          * A fragment of the diagnostic about an inherited receptor,
          * common to all the cases in the tests.
          */
-        private const val DECLARED_IN_SUPERCLASS = "is declared in a superclass of"
+        private const val DECLARED_IN_SUPERTYPE = "is declared in a supertype of"
 
         /**
          * The package of the classes declared in the tests.
@@ -204,6 +204,37 @@ internal class ReceptorPlacementProcessorSpec {
             result.messages shouldContain
                     "`$PKG.AbstractInspection.on(StatusReported)` is annotated with" +
                     " $SUBSCRIBE_REF, but process managers do not subscribe to events"
+        }
+
+        @Test
+        fun `in an interface implemented by a process manager`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.core.Subscribe
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.procman.ProcessManager
+
+                interface StatusSubscriber {
+
+                    @Subscribe
+                    fun on(event: StatusReported) = Unit
+                }
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>(),
+                    StatusSubscriber
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages.let {
+                it shouldContainOnlyOnce "is annotated with $SUBSCRIBE_REF"
+                it shouldContain
+                        "The function `$PKG.StatusSubscriber.on(StatusReported)` is annotated" +
+                        " with $SUBSCRIBE_REF, but process managers do not subscribe to events," +
+                        " so the function would never be called." +
+                        " Please use $REACT_REF to handle events in a process manager."
+            }
         }
 
         @Test
@@ -570,10 +601,11 @@ internal class ReceptorPlacementProcessorSpec {
             result.exitCode shouldBe COMPILATION_ERROR
             result.messages shouldContain
                     "The function `$PKG.BaseInspection.on(StatusReported)` is annotated with" +
-                    " $REACT_REF, but it is declared in a superclass of" +
+                    " $REACT_REF, but it is declared in a supertype of" +
                     " `$PKG.ScheduledInspection`, and only the receptors declared in the" +
                     " class itself are called. Override the function in" +
-                    " `$PKG.ScheduledInspection` and annotate the override with $REACT_REF."
+                    " `$PKG.ScheduledInspection`, or move it there if it cannot be" +
+                    " overridden, and annotate it with $REACT_REF."
         }
 
         @Test
@@ -600,7 +632,7 @@ internal class ReceptorPlacementProcessorSpec {
 
             result.exitCode shouldBe COMPILATION_ERROR
             result.messages shouldContain "`$PKG.BaseInspection.on(StatusReported)` is" +
-                    " annotated with $REACT_REF, but it $DECLARED_IN_SUPERCLASS" +
+                    " annotated with $REACT_REF, but it $DECLARED_IN_SUPERTYPE" +
                     " `$PKG.ScheduledInspection`"
         }
 
@@ -630,7 +662,7 @@ internal class ReceptorPlacementProcessorSpec {
 
             result.exitCode shouldBe COMPILATION_ERROR
             result.messages shouldContain "`$PKG.BaseInspection.on(EventMessage)` is" +
-                    " annotated with $REACT_REF, but it $DECLARED_IN_SUPERCLASS" +
+                    " annotated with $REACT_REF, but it $DECLARED_IN_SUPERTYPE" +
                     " `$PKG.ScheduledInspection`"
         }
 
@@ -657,7 +689,7 @@ internal class ReceptorPlacementProcessorSpec {
 
             result.exitCode shouldBe COMPILATION_ERROR
             result.messages shouldContain "`$PKG.BaseInspection.on(StatusReported)` is" +
-                    " annotated with $REACT_REF, but it $DECLARED_IN_SUPERCLASS" +
+                    " annotated with $REACT_REF, but it $DECLARED_IN_SUPERTYPE" +
                     " `$PKG.ScheduledInspection`"
         }
 
@@ -685,7 +717,7 @@ internal class ReceptorPlacementProcessorSpec {
 
             result.exitCode shouldBe COMPILATION_ERROR
             result.messages shouldContain
-                    "$DECLARED_IN_SUPERCLASS `$PKG.Inspections.ScheduledInspection`"
+                    "$DECLARED_IN_SUPERTYPE `$PKG.Inspections.ScheduledInspection`"
         }
 
         @Test
@@ -708,7 +740,7 @@ internal class ReceptorPlacementProcessorSpec {
 
             result.exitCode shouldBe COMPILATION_ERROR
             result.messages shouldContain "`$PKG.BaseReactor.on(StatusReported)` is" +
-                    " annotated with $REACT_REF, but it $DECLARED_IN_SUPERCLASS" +
+                    " annotated with $REACT_REF, but it $DECLARED_IN_SUPERTYPE" +
                     " `$PKG.StatusReactor`"
         }
 
@@ -744,9 +776,9 @@ internal class ReceptorPlacementProcessorSpec {
 
             result.exitCode shouldBe COMPILATION_ERROR
             result.messages.let {
-                it shouldContainOnlyOnce DECLARED_IN_SUPERCLASS
+                it shouldContainOnlyOnce DECLARED_IN_SUPERTYPE
                 it shouldContain "`$PKG.BaseInspection.on(StatusReported)` is annotated" +
-                        " with $REACT_REF, but it $DECLARED_IN_SUPERCLASS" +
+                        " with $REACT_REF, but it $DECLARED_IN_SUPERTYPE" +
                         " `$PKG.DailyInspection`"
             }
         }
@@ -774,7 +806,7 @@ internal class ReceptorPlacementProcessorSpec {
 
             result.exitCode shouldBe COMPILATION_ERROR
             result.messages shouldContain "The method `$PKG.BaseInspection.on(StatusReported)`" +
-                    " is annotated with $REACT_REF, but it $DECLARED_IN_SUPERCLASS" +
+                    " is annotated with $REACT_REF, but it $DECLARED_IN_SUPERTYPE" +
                     " `$PKG.ScheduledInspection`"
         }
 
@@ -798,7 +830,7 @@ internal class ReceptorPlacementProcessorSpec {
             result.messages.let {
                 it shouldContain "`io.spine.server.command.SingleCommandAssignee.handle("
                 it shouldContain "is annotated with $ASSIGN_REF, but it" +
-                        " $DECLARED_IN_SUPERCLASS `$PKG.RegistrationAssignee`"
+                        " $DECLARED_IN_SUPERTYPE `$PKG.RegistrationAssignee`"
             }
         }
 
@@ -829,10 +861,127 @@ internal class ReceptorPlacementProcessorSpec {
 
             result.exitCode shouldBe COMPILATION_ERROR
             result.messages.let {
-                it shouldContainOnlyOnce DECLARED_IN_SUPERCLASS
+                it shouldContainOnlyOnce DECLARED_IN_SUPERTYPE
                 it shouldContain "`$PKG.ScheduledInspection.on(StatusReported)` is annotated" +
-                        " with $REACT_REF, but it $DECLARED_IN_SUPERCLASS" +
+                        " with $REACT_REF, but it $DECLARED_IN_SUPERTYPE" +
                         " `$PKG.DailyInspection`"
+            }
+        }
+
+        @Test
+        fun `of an interface`() {
+            val result = compile(kotlinFile("ScheduledInspection", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                interface StatusReactor {
+
+                    @React
+                    fun on(event: StatusReported) = Unit
+                }
+
+                class ScheduledInspection :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>(),
+                    StatusReactor
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContain "`$PKG.StatusReactor.on(StatusReported)` is" +
+                    " annotated with $REACT_REF, but it $DECLARED_IN_SUPERTYPE" +
+                    " `$PKG.ScheduledInspection`"
+        }
+
+        @Test
+        fun `of a superinterface`() {
+            val result = compile(kotlinFile("ScheduledInspection", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                interface StatusReactor {
+
+                    @React
+                    fun on(event: StatusReported) = Unit
+                }
+
+                interface InspectionReactor : StatusReactor
+
+                class ScheduledInspection :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>(),
+                    InspectionReactor
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContain "`$PKG.StatusReactor.on(StatusReported)` is" +
+                    " annotated with $REACT_REF, but it $DECLARED_IN_SUPERTYPE" +
+                    " `$PKG.ScheduledInspection`"
+        }
+
+        @Test
+        fun `of an interface implemented by a superclass`() {
+            val result = compile(kotlinFile("ScheduledInspection", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                interface StatusReactor {
+
+                    @React
+                    fun on(event: StatusReported) = Unit
+                }
+
+                abstract class BaseInspection :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>(),
+                    StatusReactor
+
+                class ScheduledInspection : BaseInspection()
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContain "`$PKG.StatusReactor.on(StatusReported)` is" +
+                    " annotated with $REACT_REF, but it $DECLARED_IN_SUPERTYPE" +
+                    " `$PKG.ScheduledInspection`"
+        }
+
+        @Test
+        fun `once for an interface method implemented in a superclass`() {
+            val result = compile(kotlinFile("ScheduledInspection", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                interface StatusReactor {
+
+                    @React
+                    fun on(event: StatusReported)
+                }
+
+                abstract class BaseInspection :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>(),
+                    StatusReactor {
+
+                    @React
+                    override fun on(event: StatusReported) = Unit
+                }
+
+                class ScheduledInspection : BaseInspection()
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages.let {
+                it shouldContainOnlyOnce DECLARED_IN_SUPERTYPE
+                it shouldContain "`$PKG.BaseInspection.on(StatusReported)` is annotated" +
+                        " with $REACT_REF, but it $DECLARED_IN_SUPERTYPE" +
+                        " `$PKG.ScheduledInspection`"
             }
         }
     }
@@ -983,6 +1132,34 @@ internal class ReceptorPlacementProcessorSpec {
 
             result.shouldCompile()
         }
+
+        @Test
+        fun `of a generic interface overridden with the annotation`() {
+            val result = compile(kotlinFile("ScheduledInspection", """
+                package io.spine.given.devices
+
+                import io.spine.base.EventMessage
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                interface Reactor<E : EventMessage> {
+
+                    @React
+                    fun on(event: E)
+                }
+
+                class ScheduledInspection :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>(),
+                    Reactor<StatusReported> {
+
+                    @React
+                    override fun on(event: StatusReported) = Unit
+                }
+                """))
+
+            result.shouldCompile()
+        }
     }
 
     @Nested inner class
@@ -1096,6 +1273,30 @@ internal class ReceptorPlacementProcessorSpec {
 
             result.shouldCompile()
         }
+
+        @Test
+        fun `function of an interface`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.core.Subscribe
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.procman.ProcessManager
+
+                interface StatusSubscriber {
+
+                    @Subscribe
+                    fun on(event: StatusReported) = Unit
+                }
+
+                @Suppress("MisplacedReceptor")
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>(),
+                    StatusSubscriber
+                """))
+
+            result.shouldCompile()
+        }
     }
 
     @Test
@@ -1123,7 +1324,7 @@ internal class ReceptorPlacementProcessorSpec {
             it shouldContain "`$PKG.DailyInspection.onStatus(StatusReported)` is annotated" +
                     " with $SUBSCRIBE_REF, but process managers do not subscribe to events"
             it shouldContain "`$PKG.GeneratedInspection.on(StatusReported)` is annotated" +
-                    " with $REACT_REF, but it $DECLARED_IN_SUPERCLASS `$PKG.DailyInspection`"
+                    " with $REACT_REF, but it $DECLARED_IN_SUPERTYPE `$PKG.DailyInspection`"
         }
     }
 
@@ -1146,7 +1347,7 @@ internal class ReceptorPlacementProcessorSpec {
         result.messages.let {
             it shouldContain "NotGeneratedProcess"
             it shouldNotContain SUBSCRIBE_REF
-            it shouldNotContain DECLARED_IN_SUPERCLASS
+            it shouldNotContain DECLARED_IN_SUPERTYPE
             it shouldNotContain "Exception"
         }
     }
