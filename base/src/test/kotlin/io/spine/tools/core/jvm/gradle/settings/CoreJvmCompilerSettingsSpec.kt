@@ -20,6 +20,8 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.maps.shouldContainKey
 import io.kotest.matchers.shouldBe
 import io.spine.tools.compiler.ast.FilePatternFactory
+import io.spine.tools.core.jvm.gradle.settings.AppQuerySettings.Companion.IMPLEMENT_APP_QUERY
+import io.spine.tools.core.jvm.gradle.settings.EntitySettings.Companion.IMPLEMENT_ENTITY_STATE
 import io.spine.tools.core.jvm.gradle.given.newProject
 import org.gradle.api.Project
 import org.gradle.api.artifacts.Configuration
@@ -148,10 +150,8 @@ internal class CoreJvmCompilerSettingsSpec {
         proto.hasComparables().shouldBeTrue()
         proto.hasAppQueries().shouldBeTrue()
         proto.groupSettings.groupList shouldHaveSize 1
-        proto.entities.actions.actionMap shouldContainKey
-                "io.spine.tools.core.jvm.entity.ImplementEntityState"
-        proto.appQueries.actions.actionMap shouldContainKey
-                "io.spine.tools.core.jvm.appquery.ImplementAppQuery"
+        proto.entities.actions.actionMap shouldContainKey IMPLEMENT_ENTITY_STATE
+        proto.appQueries.actions.actionMap shouldContainKey IMPLEMENT_APP_QUERY
     }
 
     @Test
