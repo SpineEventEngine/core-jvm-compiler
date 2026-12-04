@@ -104,7 +104,14 @@ in core-jvm, shared with the runtime check, so both report the same text.
 - [x] Rebuilt against the `.884` republished at 20:54 with the final texts:
   69 routing and 4 `routing-tests` tests green; full `build dokkaGenerate`
   green; dependency reports unchanged.
-- [ ] Commit the interface change — awaiting the owner.
+- [x] Interface change committed (`cb807268a4`).
+- [x] Pre-PR run (FAIL: core-jvm `.884` unpublished). Review fixes applied:
+  annotations used via a type alias are resolved (`isOf`); `@Suppress` on
+  a supertype's function is honoured, and such a function still hides what it
+  overrides; named arguments; KDoc wording. 5 cases added; 74 routing tests and
+  full `build dokkaGenerate` green.
+- [ ] Commit the review fixes — awaiting the owner.
+- [ ] Merge `master` (CoreJvm `.882` there) and `./config/pull` — the owner's call.
 - [ ] Draft PR until core-jvm publishes `.884`; merge `master` on request.
 
 ## Log

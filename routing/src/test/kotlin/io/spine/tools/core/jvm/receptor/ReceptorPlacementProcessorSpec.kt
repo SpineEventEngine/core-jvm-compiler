@@ -45,7 +45,7 @@ import org.junit.jupiter.api.Test
  * Checks that [ReceptorPlacementProcessor] rejects receptors placed where
  * the runtime never calls them, and only those.
  *
- * The texts of the diagnostics come from `HandlerKind` of the server. They are
+ * The texts of the diagnostics come from `HandlerKind` of the CoreJvm server. They are
  * spelled out here, so that the tests pin the text the developers see.
  *
  * The tests use types from the Protobuf code generated for the `given.devices` proto package.
@@ -694,6 +694,33 @@ internal class ReceptorPlacementProcessorSpec {
         }
 
         @Test
+        fun `annotated via a type alias`() {
+            val result = compile(kotlinFile("ScheduledInspection", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                typealias OnEvent = React
+
+                abstract class BaseInspection :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @OnEvent
+                    fun on(event: StatusReported) = Unit
+                }
+
+                class ScheduledInspection : BaseInspection()
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContain "`$PKG.BaseInspection.on(StatusReported)` is" +
+                    " annotated with $REACT_REF, but it $DECLARED_IN_SUPERTYPE" +
+                    " `$PKG.ScheduledInspection`"
+        }
+
+        @Test
         fun `of a nested class`() {
             val result = compile(kotlinFile("Inspections", """
                 package io.spine.given.devices
@@ -1090,6 +1117,34 @@ internal class ReceptorPlacementProcessorSpec {
         }
 
         @Test
+        fun `overridden with the annotation used via a type alias`() {
+            val result = compile(kotlinFile("ScheduledInspection", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                typealias OnEvent = React
+
+                abstract class BaseInspection :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @React
+                    open fun on(event: StatusReported) = Unit
+                }
+
+                class ScheduledInspection : BaseInspection() {
+
+                    @OnEvent
+                    override fun on(event: StatusReported) = Unit
+                }
+                """))
+
+            result.shouldCompile()
+        }
+
+        @Test
         fun `in a sealed class`() {
             val result = compile(kotlinFile("ScheduledInspection", """
                 package io.spine.given.devices
@@ -1252,7 +1307,7 @@ internal class ReceptorPlacementProcessorSpec {
         }
 
         @Test
-        fun `inherited receptor`() {
+        fun `class inheriting a receptor`() {
             val result = compile(kotlinFile("ScheduledInspection", """
                 package io.spine.given.devices
 
@@ -1275,7 +1330,7 @@ internal class ReceptorPlacementProcessorSpec {
         }
 
         @Test
-        fun `function of an interface`() {
+        fun `class implementing an interface with an unread receptor`() {
             val result = compile(kotlinFile("InspectionProcess", """
                 package io.spine.given.devices
 
@@ -1293,6 +1348,83 @@ internal class ReceptorPlacementProcessorSpec {
                 class InspectionProcess :
                     ProcessManager<DeviceId, Inspection, Inspection.Builder>(),
                     StatusSubscriber
+                """))
+
+            result.shouldCompile()
+        }
+
+        @Test
+        fun `inherited receptor`() {
+            val result = compile(kotlinFile("ScheduledInspection", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                abstract class BaseInspection :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @React
+                    @Suppress("MisplacedReceptor")
+                    fun on(event: StatusReported) = Unit
+                }
+
+                class ScheduledInspection : BaseInspection()
+                """))
+
+            result.shouldCompile()
+        }
+
+        @Test
+        fun `function of an interface`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.core.Subscribe
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.procman.ProcessManager
+
+                interface StatusSubscriber {
+
+                    @Subscribe
+                    @Suppress("MisplacedReceptor")
+                    fun on(event: StatusReported) = Unit
+                }
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>(),
+                    StatusSubscriber
+                """))
+
+            result.shouldCompile()
+        }
+
+        @Test
+        fun `override of an interface function in a superclass`() {
+            val result = compile(kotlinFile("ScheduledInspection", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                interface StatusReactor {
+
+                    @React
+                    fun on(event: StatusReported)
+                }
+
+                abstract class BaseInspection :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>(),
+                    StatusReactor {
+
+                    @React
+                    @Suppress("MisplacedReceptor")
+                    override fun on(event: StatusReported) = Unit
+                }
+
+                class ScheduledInspection : BaseInspection()
                 """))
 
             result.shouldCompile()

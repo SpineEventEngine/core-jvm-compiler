@@ -49,6 +49,12 @@ import io.spine.tools.core.jvm.ksp.processor.diagRef
  *
  * All the errors are reported at the class.
  *
+ * The class is not checked if it, a declaration enclosing it, or its file is annotated
+ * with `@Suppress` or `@SuppressWarnings` listing [HandlerKind.SUPPRESSION_ID].
+ * A function of a supertype annotated so, or enclosed in such a declaration or file,
+ * is not reported. It still hides the declarations it overrides, so they are not
+ * reported either.
+ *
  * @param resolver The resolver of the current round, which tells if a function
  *  overrides another one.
  * @param logger The logger to report errors to.
@@ -71,8 +77,8 @@ internal class InheritedReceptors(
             .takeWhile { it.qualifiedName?.asString() != kind.baseClass.canonicalName }
             .toList()
         val interfaces = (listOf(cls) + superclasses).interfaces()
-        checkUnread(cls, kind, interfaces)
-        checkInherited(cls, kind, superclasses + interfaces)
+        checkUnread(cls = cls, kind = kind, interfaces = interfaces)
+        checkInherited(cls = cls, kind = kind, supertypes = superclasses + interfaces)
     }
 
     /**
@@ -85,7 +91,10 @@ internal class InheritedReceptors(
         interfaces: List<KSClassDeclaration>
     ) {
         val unread = HandlerKind.receptorAnnotations.filterNot { kind.reads(it) }
-        interfaces.flatMap { it.getDeclaredFunctions() }.forEach { function ->
+        val functions = interfaces
+            .flatMap { it.getDeclaredFunctions() }
+            .filterNot { it.isSuppressed() }
+        functions.forEach { function ->
             unread.filter { function.hasAnnotation(it) }.forEach { annotation ->
                 val message = kind.unreadReceptor(
                     method = function.reference,
@@ -98,8 +107,11 @@ internal class InheritedReceptors(
     }
 
     /**
-     * Reports the functions of the given supertypes annotated with an annotation
-     * the [kind] reads, which the class does not override with the same annotation.
+     * Reports the functions of the given supertypes that carry an annotation
+     * the [kind] reads, unless the class overrides them with the same annotation.
+     *
+     * A suppressed function is not reported, but it still hides the functions
+     * it overrides.
      */
     private fun checkInherited(
         cls: KSClassDeclaration,
@@ -110,13 +122,15 @@ internal class InheritedReceptors(
         val candidates = supertypes
             .flatMap { it.getDeclaredFunctions() }
             .filter { function -> kind.receptors.any { function.hasAnnotation(it) } }
-        candidates.forEach { candidate ->
+        candidates.filterNot { it.isSuppressed() }.forEach { candidate ->
             val otherCandidates = candidates.filter { it !== candidate }
             kind.receptors
                 .filter { candidate.hasAnnotation(it) }
                 .filterNot { otherCandidates.overrides(candidate, it) }
                 .filterNot { ownFunctions.overrides(candidate, it) }
-                .forEach { reportInherited(cls, kind, candidate, it) }
+                .forEach {
+                    reportInherited(cls = cls, kind = kind, candidate = candidate, annotation = it)
+                }
         }
     }
 

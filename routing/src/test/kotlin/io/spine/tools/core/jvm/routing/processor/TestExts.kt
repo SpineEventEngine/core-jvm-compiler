@@ -38,13 +38,13 @@ import org.intellij.lang.annotations.Language
 import org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi
 
 /**
- * Creates a compilation of Java and Kotlin sources which runs KSP with the given processors.
+ * Creates a compilation of Java and Kotlin sources that runs KSP with the given processors.
  *
  * The classpath of the compilation contains the Spine libraries, the classes of
  * this module, and the Protobuf code generated for the `given.devices` proto package.
  *
  * @param providers The providers of the KSP processors to run.
- * @param withServer Tells if the classpath includes the server library of CoreJvm.
+ * @param withServer Tells if the classpath includes the CoreJvm server.
  */
 @OptIn(ExperimentalCompilerApi::class)
 internal fun newCompilation(

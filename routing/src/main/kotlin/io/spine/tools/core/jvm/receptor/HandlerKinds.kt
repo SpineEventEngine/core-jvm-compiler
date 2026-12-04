@@ -48,8 +48,8 @@ internal class HandlerKinds private constructor(
          * Resolves the base classes of the handler kinds in the compilation
          * of the given [resolver].
          *
-         * @return the resolved kinds, or `null` if the base class of none of
-         *  the kinds is in the compilation classpath.
+         * @return the resolved kinds, or `null` if the compilation classpath has
+         *  no base class of any kind.
          */
         fun resolve(resolver: Resolver): HandlerKinds? {
             val baseTypes = HandlerKind.entries

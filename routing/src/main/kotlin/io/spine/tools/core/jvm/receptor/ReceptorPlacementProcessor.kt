@@ -28,7 +28,7 @@ import io.spine.server.model.HandlerKind
  * Reports receptors that the runtime would never call because of where they are declared.
  *
  * The processor reports the cases that the runtime rejects when it builds the model
- * of a handler class, as far as they are seen in the sources of the compiled module.
+ * of a handler class, as far as they are visible in the sources of the compiled module.
  * The texts of the errors are provided by [HandlerKind]:
  *
  *  1. A function annotated with one of [HandlerKind.receptorAnnotations] is declared
@@ -48,9 +48,10 @@ import io.spine.server.model.HandlerKind
  * does not read is left to the runtime: the first case covers only the functions
  * in the sources, and the second only the annotations that the kind reads.
  *
- * Neither is reported if the symbol, a declaration enclosing it, or its file
- * is annotated with `@Suppress` or `@SuppressWarnings` listing
- * [HandlerKind.SUPPRESSION_ID].
+ * A function is not reported if it, a declaration enclosing it, or its file is annotated
+ * with `@Suppress` or `@SuppressWarnings` listing [HandlerKind.SUPPRESSION_ID].
+ * Such an annotation on a class, or on a declaration or file enclosing it, turns off
+ * the second case for the class. See [InheritedReceptors] for the details.
  *
  * The check is skipped if the base classes of the kinds are not in the compilation
  * classpath. This is the case for a module that does not depend on the server.

@@ -145,9 +145,10 @@ internal fun KSAnnotated.hasAnnotation(annotation: Class<out Annotation>): Boole
  *
  * The type of the annotation is always resolved, since the short name of
  * an annotation is the name used in the code, which may be an import alias.
+ * An annotation used via a type alias is resolved to the aliased class.
  */
 internal fun KSAnnotation.isOf(annotation: Class<out Annotation>): Boolean =
-    annotationType.resolve().declaration.qualifiedName?.asString() ==
+    annotationType.resolve().declaration.actualClass()?.qualifiedName?.asString() ==
             annotation.canonicalName
 
 /**
