@@ -76,9 +76,12 @@ public class ImplementAppQuery(
         )
         action.render()
     }
-}
 
-/**
- * The canonical name of [AppQueryMessage][io.spine.base.AppQueryMessage].
- */
-private const val APP_QUERY_MESSAGE: String = "io.spine.base.AppQueryMessage"
+    private companion object {
+
+        /**
+         * The canonical name of [AppQueryMessage][io.spine.base.AppQueryMessage].
+         */
+        private const val APP_QUERY_MESSAGE: String = "io.spine.base.AppQueryMessage"
+    }
+}
