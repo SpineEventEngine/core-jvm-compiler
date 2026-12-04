@@ -22,6 +22,7 @@ import io.spine.base.MessageFile
 import io.spine.tools.compiler.ast.FilePatternFactory
 import io.spine.tools.compiler.jvm.render.ImplementInterface
 import io.spine.tools.compiler.jvm.render.SuperInterface
+import io.spine.tools.core.jvm.gradle.settings.AppQuerySettings.Companion.IMPLEMENT_APP_QUERY
 import io.spine.tools.core.jvm.gradle.given.newProject
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
@@ -82,6 +83,5 @@ internal class AppQuerySettingsSpec {
 
     private companion object {
         val QUERIES_FILE = FilePatternFactory.suffix(MessageFile.QUERIES.suffix())
-        const val IMPLEMENT_APP_QUERY = "io.spine.tools.core.jvm.appquery.ImplementAppQuery"
     }
 }
