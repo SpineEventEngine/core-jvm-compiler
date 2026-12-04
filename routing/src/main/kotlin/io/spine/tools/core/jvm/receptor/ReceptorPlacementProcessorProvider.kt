@@ -20,11 +20,11 @@ import com.google.devtools.ksp.processing.SymbolProcessorEnvironment
 import com.google.devtools.ksp.processing.SymbolProcessorProvider
 
 /**
- * Creates [SubscribeProcessor], which rejects functions annotated with
- * [Subscribe][io.spine.core.Subscribe] declared in process managers and aggregates.
+ * Creates [ReceptorPlacementProcessor], which rejects receptors that the runtime
+ * would never call because of where they are declared.
  */
 @AutoService(SymbolProcessorProvider::class)
-public class SubscribeProcessorProvider : SymbolProcessorProvider {
+public class ReceptorPlacementProcessorProvider : SymbolProcessorProvider {
     override fun create(environment: SymbolProcessorEnvironment): SymbolProcessor =
-        SubscribeProcessor(environment.logger)
+        ReceptorPlacementProcessor(environment.logger)
 }

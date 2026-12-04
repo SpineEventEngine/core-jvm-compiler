@@ -1,0 +1,1222 @@
+/*
+ * Copyright 2026 CodeMatters, Lda.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file
+ * except in compliance with the License. You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under
+ * the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
+ * either express or implied. See the License for the specific language governing permissions
+ * and limitations under the License.
+ */
+
+package io.spine.tools.core.jvm.receptor
+
+import com.google.devtools.ksp.processing.Dependencies
+import com.google.devtools.ksp.processing.Resolver
+import com.google.devtools.ksp.processing.SymbolProcessor
+import com.google.devtools.ksp.processing.SymbolProcessorEnvironment
+import com.google.devtools.ksp.processing.SymbolProcessorProvider
+import com.google.devtools.ksp.symbol.KSAnnotated
+import com.tschuchort.compiletesting.JvmCompilationResult
+import com.tschuchort.compiletesting.KotlinCompilation
+import com.tschuchort.compiletesting.KotlinCompilation.ExitCode.COMPILATION_ERROR
+import com.tschuchort.compiletesting.KotlinCompilation.ExitCode.OK
+import com.tschuchort.compiletesting.SourceFile
+import io.kotest.assertions.withClue
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldContainOnlyOnce
+import io.kotest.matchers.string.shouldNotContain
+import io.spine.logging.testing.ConsoleTap
+import io.spine.tools.core.jvm.routing.processor.compileSilently
+import io.spine.tools.core.jvm.routing.processor.javaFile
+import io.spine.tools.core.jvm.routing.processor.kotlinFile
+import io.spine.tools.core.jvm.routing.processor.newCompilation
+import org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi
+import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Nested
+import org.junit.jupiter.api.Test
+
+/**
+ * Checks that [ReceptorPlacementProcessor] rejects receptors placed where
+ * the runtime never calls them, and only those.
+ *
+ * The texts of the diagnostics come from `HandlerKind` of the server. They are
+ * spelled out here, so that the tests pin the text the developers see.
+ *
+ * The tests use types from the Protobuf code generated for the `given.devices` proto package.
+ */
+@OptIn(ExperimentalCompilerApi::class)
+@DisplayName("`ReceptorPlacementProcessor` should")
+internal class ReceptorPlacementProcessorSpec {
+
+    companion object {
+
+        /**
+         * Suppresses excessive console output produced by [KotlinCompilation.compile].
+         *
+         * @see compileSilently
+         */
+        @BeforeAll
+        @JvmStatic
+        fun redirectStreams() {
+            ConsoleTap.install()
+        }
+
+        private const val ASSIGN_REF = "`@Assign`"
+        private const val COMMAND_REF = "`@Command`"
+        private const val REACT_REF = "`@React`"
+        private const val SUBSCRIBE_REF = "`@Subscribe`"
+
+        /**
+         * A fragment of the diagnostic about an inherited receptor,
+         * common to all the cases in the tests.
+         */
+        private const val DECLARED_IN_SUPERCLASS = "is declared in a superclass of"
+
+        /**
+         * The package of the classes declared in the tests.
+         */
+        private const val PKG = "io.spine.given.devices"
+    }
+
+    private fun compile(
+        vararg sources: SourceFile,
+        withServer: Boolean = true
+    ): JvmCompilationResult =
+        newCompilation(ReceptorPlacementProcessorProvider(), withServer = withServer)
+            .apply { this.sources = sources.toList() }
+            .compileSilently()
+
+    private fun JvmCompilationResult.shouldCompile() {
+        withClue(messages) {
+            exitCode shouldBe OK
+        }
+    }
+
+    @Nested inner class
+    `report a receptor that the kind does not read` {
+
+        @Test
+        fun `in a Java process manager`() {
+            val result = compile(javaFile("InspectionProcess", """
+                package io.spine.given.devices;
+
+                import io.spine.core.Subscribe;
+                import io.spine.given.devices.events.StatusReported;
+                import io.spine.server.procman.ProcessManager;
+
+                class InspectionProcess
+                        extends ProcessManager<DeviceId, Inspection, Inspection.Builder> {
+
+                    @Subscribe
+                    void on(StatusReported event) {
+                    }
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContain
+                    "The method `$PKG.InspectionProcess.on(StatusReported)` is annotated" +
+                    " with $SUBSCRIBE_REF, but process managers do not subscribe to events," +
+                    " so the method would never be called." +
+                    " Please use $REACT_REF to handle events in a process manager."
+        }
+
+        @Test
+        fun `in a Kotlin process manager`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.core.Subscribe
+                import io.spine.given.devices.events.DeviceRegistered
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.procman.ProcessManager
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @Subscribe
+                    fun onRegistered(event: DeviceRegistered) = Unit
+
+                    @Subscribe
+                    fun onStatus(event: StatusReported) = Unit
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages.let {
+                it shouldContain "The function `$PKG.InspectionProcess.onRegistered(" +
+                        "DeviceRegistered)` is annotated with $SUBSCRIBE_REF"
+                it shouldContain "The function `$PKG.InspectionProcess.onStatus(" +
+                        "StatusReported)` is annotated with $SUBSCRIBE_REF"
+                it shouldContain "so the function would never be called"
+            }
+        }
+
+        @Test
+        fun `in an indirect subclass of a process manager`() {
+            val result = compile(kotlinFile("ScheduledInspection", """
+                package io.spine.given.devices
+
+                import io.spine.core.Subscribe
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.procman.ProcessManager
+
+                abstract class AbstractInspection :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>()
+
+                class ScheduledInspection : AbstractInspection() {
+
+                    @Subscribe
+                    fun on(event: StatusReported) = Unit
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContain
+                    "`$PKG.ScheduledInspection.on(StatusReported)` is annotated with" +
+                    " $SUBSCRIBE_REF, but process managers do not subscribe to events"
+        }
+
+        @Test
+        fun `in an abstract generic process manager`() {
+            val result = compile(kotlinFile("AbstractInspection", """
+                package io.spine.given.devices
+
+                import io.spine.core.Subscribe
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.procman.ProcessManager
+
+                abstract class AbstractInspection<T> :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @Subscribe
+                    fun on(event: StatusReported) = Unit
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContain
+                    "`$PKG.AbstractInspection.on(StatusReported)` is annotated with" +
+                    " $SUBSCRIBE_REF, but process managers do not subscribe to events"
+        }
+
+        @Test
+        fun `in an aggregate`() {
+            val result = compile(javaFile("DeviceAggregate", """
+                package io.spine.given.devices;
+
+                import io.spine.core.Subscribe;
+                import io.spine.given.devices.commands.ReportStatus;
+                import io.spine.given.devices.events.StatusReported;
+                import io.spine.server.aggregate.Aggregate;
+                import io.spine.server.command.Command;
+
+                class DeviceAggregate extends Aggregate<DeviceId, Device, Device.Builder> {
+
+                    @Subscribe
+                    void on(StatusReported event) {
+                    }
+
+                    @Command
+                    void transform(ReportStatus command) {
+                    }
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages.let {
+                it shouldContain "The method `$PKG.DeviceAggregate.on(StatusReported)`" +
+                        " is annotated with $SUBSCRIBE_REF, but aggregates do not subscribe" +
+                        " to events, so the method would never be called." +
+                        " Please use $REACT_REF to handle events in an aggregate."
+                it shouldContain "The method `$PKG.DeviceAggregate.transform(ReportStatus)`" +
+                        " is annotated with $COMMAND_REF, but aggregates do not generate" +
+                        " commands, so the method would never be called."
+            }
+        }
+
+        @Test
+        fun `in a projection`() {
+            val result = compile(kotlinFile("StatusProjection", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.commands.RegisterDevice
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.command.Assign
+                import io.spine.server.command.Command
+                import io.spine.server.event.React
+                import io.spine.server.projection.Projection
+
+                class StatusProjection :
+                    Projection<DeviceId, DeviceStatus, DeviceStatus.Builder>() {
+
+                    @React
+                    fun react(event: StatusReported) = Unit
+
+                    @Assign
+                    fun assign(command: RegisterDevice) = Unit
+
+                    @Command
+                    fun command(event: StatusReported) = Unit
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages.let {
+                it shouldContain "`$PKG.StatusProjection.react(StatusReported)` is annotated" +
+                        " with $REACT_REF, but projections do not react to events, so the" +
+                        " function would never be called. Please use $SUBSCRIBE_REF to" +
+                        " handle events in a projection."
+                it shouldContain "`$PKG.StatusProjection.assign(RegisterDevice)` is annotated" +
+                        " with $ASSIGN_REF, but projections are not command assignees"
+                it shouldContain "`$PKG.StatusProjection.command(StatusReported)` is" +
+                        " annotated with $COMMAND_REF, but projections do not generate commands"
+            }
+        }
+
+        @Test
+        fun `in an event reactor`() {
+            val result = compile(kotlinFile("StatusReactor", """
+                package io.spine.given.devices
+
+                import io.spine.core.Subscribe
+                import io.spine.given.devices.commands.RegisterDevice
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.command.Assign
+                import io.spine.server.command.Command
+                import io.spine.server.event.AbstractEventReactor
+
+                class StatusReactor : AbstractEventReactor() {
+
+                    @Subscribe
+                    fun subscribe(event: StatusReported) = Unit
+
+                    @Assign
+                    fun handle(command: RegisterDevice) = Unit
+
+                    @Command
+                    fun command(event: StatusReported) = Unit
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages.let {
+                it shouldContain "`$PKG.StatusReactor.subscribe(StatusReported)` is annotated" +
+                        " with $SUBSCRIBE_REF, but event reactors do not subscribe to events," +
+                        " so the function would never be called. Please use $REACT_REF" +
+                        " to handle events in an event reactor."
+                it shouldContain "The function `$PKG.StatusReactor.handle(RegisterDevice)`" +
+                        " is annotated with $ASSIGN_REF, but event reactors are not command" +
+                        " assignees, so the function would never be called."
+                it shouldContain "`$PKG.StatusReactor.command(StatusReported)` is annotated" +
+                        " with $COMMAND_REF, but event reactors do not generate commands"
+            }
+        }
+
+        @Test
+        fun `in an event subscriber`() {
+            val result = compile(javaFile("StatusWatcher", """
+                package io.spine.given.devices;
+
+                import io.spine.given.devices.commands.RegisterDevice;
+                import io.spine.given.devices.events.StatusReported;
+                import io.spine.server.command.Assign;
+                import io.spine.server.command.Command;
+                import io.spine.server.event.AbstractSubscriber;
+                import io.spine.server.event.React;
+
+                class StatusWatcher extends AbstractSubscriber {
+
+                    @React
+                    void react(StatusReported event) {
+                    }
+
+                    @Assign
+                    void assign(RegisterDevice command) {
+                    }
+
+                    @Command
+                    void command(StatusReported event) {
+                    }
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages.let {
+                it shouldContain "The method `$PKG.StatusWatcher.react(StatusReported)` is" +
+                        " annotated with $REACT_REF, but event subscribers do not react to" +
+                        " events, so the method would never be called. Please use" +
+                        " $SUBSCRIBE_REF to handle events in an event subscriber."
+                it shouldContain "`$PKG.StatusWatcher.assign(RegisterDevice)` is annotated" +
+                        " with $ASSIGN_REF, but event subscribers are not command assignees"
+                it shouldContain "`$PKG.StatusWatcher.command(StatusReported)` is annotated" +
+                        " with $COMMAND_REF, but event subscribers do not generate commands"
+            }
+        }
+
+        @Test
+        fun `in a command assignee`() {
+            val result = compile(kotlinFile("RegistrationAssignee", """
+                package io.spine.given.devices
+
+                import io.spine.core.Subscribe
+                import io.spine.given.devices.commands.RegisterDevice
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.command.AbstractAssignee
+                import io.spine.server.command.Command
+                import io.spine.server.event.React
+
+                class RegistrationAssignee : AbstractAssignee() {
+
+                    @Subscribe
+                    fun subscribe(event: StatusReported) = Unit
+
+                    @React
+                    fun react(event: StatusReported) = Unit
+
+                    @Command
+                    fun command(command: RegisterDevice) = Unit
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages.let {
+                it shouldContain "`$PKG.RegistrationAssignee.subscribe(StatusReported)` is" +
+                        " annotated with $SUBSCRIBE_REF, but command assignees do not" +
+                        " subscribe to events, so the function would never be called."
+                it shouldContain "`$PKG.RegistrationAssignee.react(StatusReported)` is" +
+                        " annotated with $REACT_REF, but command assignees do not react" +
+                        " to events, so the function would never be called."
+                it shouldContain "`$PKG.RegistrationAssignee.command(RegisterDevice)` is" +
+                        " annotated with $COMMAND_REF, but command assignees do not" +
+                        " generate commands"
+                it shouldNotContain "to handle events in a command assignee"
+            }
+        }
+
+        @Test
+        fun `in a commander`() {
+            val result = compile(kotlinFile("StatusCommander", """
+                package io.spine.given.devices
+
+                import io.spine.core.Subscribe
+                import io.spine.given.devices.commands.RegisterDevice
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.command.AbstractCommander
+                import io.spine.server.command.Assign
+                import io.spine.server.event.React
+
+                class StatusCommander : AbstractCommander() {
+
+                    @Subscribe
+                    fun subscribe(event: StatusReported) = Unit
+
+                    @React
+                    fun react(event: StatusReported) = Unit
+
+                    @Assign
+                    fun assign(command: RegisterDevice) = Unit
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages.let {
+                it shouldContain "`$PKG.StatusCommander.subscribe(StatusReported)` is" +
+                        " annotated with $SUBSCRIBE_REF, but commanders do not subscribe" +
+                        " to events, so the function would never be called." +
+                        " Please use $COMMAND_REF to handle events in a commander."
+                it shouldContain "`$PKG.StatusCommander.react(StatusReported)` is" +
+                        " annotated with $REACT_REF, but commanders do not react to events"
+                it shouldContain "`$PKG.StatusCommander.assign(RegisterDevice)` is" +
+                        " annotated with $ASSIGN_REF, but commanders are not command" +
+                        " assignees, so the function would never be called." +
+                        " Please use $COMMAND_REF to handle commands in a commander."
+            }
+        }
+    }
+
+    @Test
+    fun `accept the receptors that the kinds read`() {
+        val result = compile(kotlinFile("Handlers", """
+            package io.spine.given.devices
+
+            import io.spine.core.Subscribe
+            import io.spine.given.devices.commands.RegisterDevice
+            import io.spine.given.devices.commands.ReportStatus
+            import io.spine.given.devices.events.StatusReported
+            import io.spine.server.aggregate.Aggregate
+            import io.spine.server.command.AbstractAssignee
+            import io.spine.server.command.AbstractCommander
+            import io.spine.server.command.Assign
+            import io.spine.server.command.Command
+            import io.spine.server.event.AbstractEventReactor
+            import io.spine.server.event.AbstractSubscriber
+            import io.spine.server.event.React
+            import io.spine.server.procman.ProcessManager
+            import io.spine.server.projection.Projection
+
+            class InspectionProcess :
+                ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                @Assign
+                fun handle(command: RegisterDevice) = Unit
+
+                @React
+                fun on(event: StatusReported) = Unit
+
+                @Command
+                fun transform(command: ReportStatus) = Unit
+            }
+
+            class DeviceAggregate : Aggregate<DeviceId, Device, Device.Builder>() {
+
+                @Assign
+                fun handle(command: RegisterDevice) = Unit
+
+                @React
+                fun on(event: StatusReported) = Unit
+            }
+
+            class StatusProjection :
+                Projection<DeviceId, DeviceStatus, DeviceStatus.Builder>() {
+
+                @Subscribe
+                fun on(event: StatusReported) = Unit
+            }
+
+            class StatusReactor : AbstractEventReactor() {
+
+                @React
+                fun on(event: StatusReported) = Unit
+            }
+
+            class StatusWatcher : AbstractSubscriber() {
+
+                @Subscribe
+                fun on(event: StatusReported) = Unit
+            }
+
+            class RegistrationAssignee : AbstractAssignee() {
+
+                @Assign
+                fun handle(command: RegisterDevice) = Unit
+            }
+
+            class StatusCommander : AbstractCommander() {
+
+                @Command
+                fun on(event: StatusReported) = Unit
+            }
+            """))
+
+        result.shouldCompile()
+    }
+
+    @Test
+    fun `accept receptor annotations in a class that is not a handler`() {
+        val result = compile(kotlinFile("Helper", """
+            package io.spine.given.devices
+
+            import io.spine.core.Subscribe
+            import io.spine.given.devices.commands.RegisterDevice
+            import io.spine.given.devices.events.StatusReported
+            import io.spine.server.command.Assign
+            import io.spine.server.event.React
+
+            class Helper {
+
+                @Subscribe
+                fun subscribe(event: StatusReported) = Unit
+
+                @React
+                fun react(event: StatusReported) = Unit
+
+                @Assign
+                fun assign(command: RegisterDevice) = Unit
+            }
+            """))
+
+        result.shouldCompile()
+    }
+
+    @Nested inner class
+    `report an inherited receptor` {
+
+        @Test
+        fun `of a Kotlin process manager`() {
+            val result = compile(kotlinFile("ScheduledInspection", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                abstract class BaseInspection :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @React
+                    fun on(event: StatusReported) = Unit
+                }
+
+                class ScheduledInspection : BaseInspection()
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContain
+                    "The function `$PKG.BaseInspection.on(StatusReported)` is annotated with" +
+                    " $REACT_REF, but it is declared in a superclass of" +
+                    " `$PKG.ScheduledInspection`, and only the receptors declared in the" +
+                    " class itself are called. Override the function in" +
+                    " `$PKG.ScheduledInspection` and annotate the override with $REACT_REF."
+        }
+
+        @Test
+        fun `overridden without the annotation`() {
+            val result = compile(kotlinFile("ScheduledInspection", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                abstract class BaseInspection :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @React
+                    open fun on(event: StatusReported) = Unit
+                }
+
+                class ScheduledInspection : BaseInspection() {
+
+                    override fun on(event: StatusReported) = Unit
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContain "`$PKG.BaseInspection.on(StatusReported)` is" +
+                    " annotated with $REACT_REF, but it $DECLARED_IN_SUPERCLASS" +
+                    " `$PKG.ScheduledInspection`"
+        }
+
+        @Test
+        fun `hidden by an overload with a narrower parameter`() {
+            val result = compile(kotlinFile("ScheduledInspection", """
+                package io.spine.given.devices
+
+                import io.spine.base.EventMessage
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                abstract class BaseInspection :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @React
+                    open fun on(event: EventMessage) = Unit
+                }
+
+                class ScheduledInspection : BaseInspection() {
+
+                    @React
+                    fun on(event: StatusReported) = Unit
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContain "`$PKG.BaseInspection.on(EventMessage)` is" +
+                    " annotated with $REACT_REF, but it $DECLARED_IN_SUPERCLASS" +
+                    " `$PKG.ScheduledInspection`"
+        }
+
+        @Test
+        fun `of a superclass referenced via a type alias`() {
+            val result = compile(kotlinFile("ScheduledInspection", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                abstract class BaseInspection :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @React
+                    fun on(event: StatusReported) = Unit
+                }
+
+                typealias InspectionBase = BaseInspection
+
+                class ScheduledInspection : InspectionBase()
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContain "`$PKG.BaseInspection.on(StatusReported)` is" +
+                    " annotated with $REACT_REF, but it $DECLARED_IN_SUPERCLASS" +
+                    " `$PKG.ScheduledInspection`"
+        }
+
+        @Test
+        fun `of a nested class`() {
+            val result = compile(kotlinFile("Inspections", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                class Inspections {
+
+                    abstract class BaseInspection :
+                        ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                        @React
+                        fun on(event: StatusReported) = Unit
+                    }
+
+                    class ScheduledInspection : BaseInspection()
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContain
+                    "$DECLARED_IN_SUPERCLASS `$PKG.Inspections.ScheduledInspection`"
+        }
+
+        @Test
+        fun `of an object`() {
+            val result = compile(kotlinFile("StatusReactor", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.AbstractEventReactor
+                import io.spine.server.event.React
+
+                abstract class BaseReactor : AbstractEventReactor() {
+
+                    @React
+                    fun on(event: StatusReported) = Unit
+                }
+
+                object StatusReactor : BaseReactor()
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContain "`$PKG.BaseReactor.on(StatusReported)` is" +
+                    " annotated with $REACT_REF, but it $DECLARED_IN_SUPERCLASS" +
+                    " `$PKG.StatusReactor`"
+        }
+
+        @Test
+        fun `whose closer override carries another annotation`() {
+            val result = compile(kotlinFile("DailyInspection", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.command.Command
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                abstract class BaseInspection :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @React
+                    open fun on(event: StatusReported) = Unit
+                }
+
+                abstract class ScheduledInspection : BaseInspection() {
+
+                    @Command
+                    override fun on(event: StatusReported) = Unit
+                }
+
+                class DailyInspection : ScheduledInspection() {
+
+                    @Command
+                    override fun on(event: StatusReported) = Unit
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages.let {
+                it shouldContainOnlyOnce DECLARED_IN_SUPERCLASS
+                it shouldContain "`$PKG.BaseInspection.on(StatusReported)` is annotated" +
+                        " with $REACT_REF, but it $DECLARED_IN_SUPERCLASS" +
+                        " `$PKG.DailyInspection`"
+            }
+        }
+
+        @Test
+        fun `declared private in a Java superclass`() {
+            val result = compile(javaFile("Inspections", """
+                package io.spine.given.devices;
+
+                import io.spine.given.devices.events.StatusReported;
+                import io.spine.server.event.React;
+                import io.spine.server.procman.ProcessManager;
+
+                abstract class BaseInspection
+                        extends ProcessManager<DeviceId, Inspection, Inspection.Builder> {
+
+                    @React
+                    private void on(StatusReported event) {
+                    }
+                }
+
+                class ScheduledInspection extends BaseInspection {
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContain "The method `$PKG.BaseInspection.on(StatusReported)`" +
+                    " is annotated with $REACT_REF, but it $DECLARED_IN_SUPERCLASS" +
+                    " `$PKG.ScheduledInspection`"
+        }
+
+        @Test
+        fun `of a library superclass overridden without the annotation`() {
+            val result = compile(kotlinFile("RegistrationAssignee", """
+                package io.spine.given.devices
+
+                import io.spine.base.EventMessage
+                import io.spine.given.devices.commands.RegisterDevice
+                import io.spine.server.command.SingleCommandAssignee
+
+                class RegistrationAssignee : SingleCommandAssignee<RegisterDevice>() {
+
+                    override fun handle(command: RegisterDevice): Iterable<EventMessage> =
+                        listOf()
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages.let {
+                it shouldContain "`io.spine.server.command.SingleCommandAssignee.handle("
+                it shouldContain "is annotated with $ASSIGN_REF, but it" +
+                        " $DECLARED_IN_SUPERCLASS `$PKG.RegistrationAssignee`"
+            }
+        }
+
+        @Test
+        fun `once for a method overridden in an intermediate class`() {
+            val result = compile(kotlinFile("DailyInspection", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                abstract class BaseInspection :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @React
+                    open fun on(event: StatusReported) = Unit
+                }
+
+                abstract class ScheduledInspection : BaseInspection() {
+
+                    @React
+                    override fun on(event: StatusReported) = Unit
+                }
+
+                class DailyInspection : ScheduledInspection()
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages.let {
+                it shouldContainOnlyOnce DECLARED_IN_SUPERCLASS
+                it shouldContain "`$PKG.ScheduledInspection.on(StatusReported)` is annotated" +
+                        " with $REACT_REF, but it $DECLARED_IN_SUPERCLASS" +
+                        " `$PKG.DailyInspection`"
+            }
+        }
+    }
+
+    @Nested inner class
+    `accept an inherited receptor` {
+
+        @Test
+        fun `overridden with the same annotation`() {
+            val result = compile(kotlinFile("ScheduledInspection", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                abstract class BaseInspection :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @React
+                    open fun on(event: StatusReported) = Unit
+                }
+
+                class ScheduledInspection : BaseInspection() {
+
+                    @React
+                    override fun on(event: StatusReported) = Unit
+                }
+                """))
+
+            result.shouldCompile()
+        }
+
+        @Test
+        fun `declared as a contract`() {
+            val result = compile(kotlinFile("ScheduledInspection", """
+                package io.spine.given.devices
+
+                import io.spine.core.ContractFor
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                abstract class BaseInspection :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @ContractFor(handler = React::class)
+                    protected abstract fun on(event: StatusReported)
+                }
+
+                class ScheduledInspection : BaseInspection() {
+
+                    @React
+                    override fun on(event: StatusReported) = Unit
+                }
+                """))
+
+            result.shouldCompile()
+        }
+
+        @Test
+        fun `of a library superclass overridden with the annotation`() {
+            val result = compile(kotlinFile("RegistrationAssignee", """
+                package io.spine.given.devices
+
+                import io.spine.base.EventMessage
+                import io.spine.given.devices.commands.RegisterDevice
+                import io.spine.server.command.Assign
+                import io.spine.server.command.SingleCommandAssignee
+
+                class RegistrationAssignee : SingleCommandAssignee<RegisterDevice>() {
+
+                    @Assign
+                    override fun handle(command: RegisterDevice): Iterable<EventMessage> =
+                        listOf()
+                }
+                """))
+
+            result.shouldCompile()
+        }
+
+        @Test
+        fun `overridden with the annotation imported under an alias`() {
+            val result = compile(kotlinFile("ScheduledInspection", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React as OnEvent
+                import io.spine.server.procman.ProcessManager
+
+                abstract class BaseInspection :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @OnEvent
+                    open fun on(event: StatusReported) = Unit
+                }
+
+                class ScheduledInspection : BaseInspection() {
+
+                    @OnEvent
+                    override fun on(event: StatusReported) = Unit
+                }
+                """))
+
+            result.shouldCompile()
+        }
+
+        @Test
+        fun `in a sealed class`() {
+            val result = compile(kotlinFile("ScheduledInspection", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                abstract class BaseInspection :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @React
+                    fun on(event: StatusReported) = Unit
+                }
+
+                sealed class ScheduledInspection : BaseInspection()
+                """))
+
+            result.shouldCompile()
+        }
+
+        @Test
+        fun `in an abstract class`() {
+            val result = compile(kotlinFile("ScheduledInspection", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                abstract class BaseInspection :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @React
+                    fun on(event: StatusReported) = Unit
+                }
+
+                abstract class ScheduledInspection : BaseInspection()
+                """))
+
+            result.shouldCompile()
+        }
+    }
+
+    @Nested inner class
+    `not report a suppressed` {
+
+        @Test
+        fun `Kotlin function`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.core.Subscribe
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.procman.ProcessManager
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @Subscribe
+                    @Suppress("unused", "MisplacedReceptor")
+                    fun on(event: StatusReported) = Unit
+                }
+                """))
+
+            result.shouldCompile()
+        }
+
+        @Test
+        fun `Java method`() {
+            val result = compile(javaFile("InspectionProcess", """
+                package io.spine.given.devices;
+
+                import io.spine.core.Subscribe;
+                import io.spine.given.devices.events.StatusReported;
+                import io.spine.server.procman.ProcessManager;
+
+                class InspectionProcess
+                        extends ProcessManager<DeviceId, Inspection, Inspection.Builder> {
+
+                    @Subscribe
+                    @SuppressWarnings("MisplacedReceptor")
+                    void on(StatusReported event) {
+                    }
+                }
+                """))
+
+            result.shouldCompile()
+        }
+
+        @Test
+        fun `function of a suppressed class`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.core.Subscribe
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.procman.ProcessManager
+
+                @Suppress("MisplacedReceptor")
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @Subscribe
+                    fun on(event: StatusReported) = Unit
+                }
+                """))
+
+            result.shouldCompile()
+        }
+
+        @Test
+        fun `function in a suppressed file`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                @file:Suppress("MisplacedReceptor")
+
+                package io.spine.given.devices
+
+                import io.spine.core.Subscribe
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.procman.ProcessManager
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @Subscribe
+                    fun on(event: StatusReported) = Unit
+                }
+                """))
+
+            result.shouldCompile()
+        }
+
+        @Test
+        fun `inherited receptor`() {
+            val result = compile(kotlinFile("ScheduledInspection", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                abstract class BaseInspection :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @React
+                    fun on(event: StatusReported) = Unit
+                }
+
+                @Suppress("MisplacedReceptor")
+                class ScheduledInspection : BaseInspection()
+                """))
+
+            result.shouldCompile()
+        }
+    }
+
+    @Test
+    fun `check a class whose superclass is generated in a later round`() {
+        val result = newCompilation(
+            GeneratingProcessorProvider(),
+            ReceptorPlacementProcessorProvider()
+        ).apply {
+            sources = listOf(kotlinFile("DailyInspection", """
+                package io.spine.given.devices
+
+                import io.spine.core.Subscribe
+                import io.spine.given.devices.events.StatusReported
+
+                class DailyInspection : GeneratedInspection() {
+
+                    @Subscribe
+                    fun onStatus(event: StatusReported) = Unit
+                }
+                """))
+        }.compileSilently()
+
+        result.exitCode shouldBe COMPILATION_ERROR
+        result.messages.let {
+            it shouldContain "`$PKG.DailyInspection.onStatus(StatusReported)` is annotated" +
+                    " with $SUBSCRIBE_REF, but process managers do not subscribe to events"
+            it shouldContain "`$PKG.GeneratedInspection.on(StatusReported)` is annotated" +
+                    " with $REACT_REF, but it $DECLARED_IN_SUPERCLASS `$PKG.DailyInspection`"
+        }
+    }
+
+    @Test
+    fun `not report a class with an unresolved supertype`() {
+        val result = compile(kotlinFile("UnknownInspection", """
+            package io.spine.given.devices
+
+            import io.spine.core.Subscribe
+            import io.spine.given.devices.events.StatusReported
+
+            class UnknownInspection : NotGeneratedProcess() {
+
+                @Subscribe
+                fun on(event: StatusReported) = Unit
+            }
+            """))
+
+        result.exitCode shouldBe COMPILATION_ERROR
+        result.messages.let {
+            it shouldContain "NotGeneratedProcess"
+            it shouldNotContain SUBSCRIBE_REF
+            it shouldNotContain DECLARED_IN_SUPERCLASS
+            it shouldNotContain "Exception"
+        }
+    }
+
+    @Test
+    fun `skip the check if the server is not in the classpath`() {
+        val result = compile(kotlinFile("StatusWatcher", """
+            package io.spine.given.devices
+
+            import io.spine.core.Subscribe
+            import io.spine.given.devices.events.StatusReported
+
+            class StatusWatcher {
+
+                @Subscribe
+                fun on(event: StatusReported) = Unit
+            }
+            """), withServer = false)
+
+        result.shouldCompile()
+    }
+}
+
+/**
+ * Generates an abstract process manager, `GeneratedInspection`, with a receptor
+ * in the first round.
+ *
+ * The classes extending the generated one have unresolved supertypes in the first
+ * round, so [ReceptorPlacementProcessor] checks them in the next round.
+ */
+private class GeneratingProcessorProvider : SymbolProcessorProvider {
+
+    override fun create(environment: SymbolProcessorEnvironment): SymbolProcessor =
+        object : SymbolProcessor {
+
+            private var generated = false
+
+            override fun process(resolver: Resolver): List<KSAnnotated> {
+                if (!generated) {
+                    generated = true
+                    environment.codeGenerator
+                        .createNewFile(
+                            Dependencies(aggregating = false),
+                            packageName = "io.spine.given.devices",
+                            fileName = "GeneratedInspection"
+                        )
+                        .use { it.write(generatedInspection.toByteArray()) }
+                }
+                return emptyList()
+            }
+        }
+
+    private companion object {
+
+        /**
+         * The source code of the generated process manager.
+         */
+        private val generatedInspection = """
+            package io.spine.given.devices
+
+            import io.spine.given.devices.events.StatusReported
+            import io.spine.server.event.React
+            import io.spine.server.procman.ProcessManager
+
+            abstract class GeneratedInspection :
+                ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                @React
+                fun on(event: StatusReported) = Unit
+            }
+            """.trimIndent()
+    }
+}

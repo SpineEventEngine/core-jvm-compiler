@@ -8,67 +8,93 @@ started: 2026-12-04
 
 ## Goal
 
-Compilation of a project with the CoreJvm Gradle Plugin fails when a function
-annotated with `@io.spine.core.Subscribe` is declared in a class derived from
-`io.spine.server.procman.ProcessManager` or `io.spine.server.aggregate.Aggregate`,
-in Java or Kotlin code. The error points at the function, names the class and
-its kind, and suggests `@React`.
+Compilation of a project with the CoreJvm Gradle Plugin fails when a receptor is
+placed where the runtime never calls it, in Java or Kotlin code:
+
+1. **Unread receptor**: a function annotated with `@Assign`, `@React`, `@Command`,
+   or `@Subscribe` is declared in a class of a handler kind that does not read
+   this annotation (e.g. `@Subscribe` in a process manager). Reported at the function.
+2. **Inherited receptor**: a concrete class of a handler kind inherits a method
+   carrying an annotation the kind reads, and does not declare an override with
+   the same annotation. Reported at the class.
+
+Both are suppressed with `@Suppress("MisplacedReceptor")` or
+`@SuppressWarnings("MisplacedReceptor")` on the function, an enclosing class,
+or the file.
+
+The kinds and the message texts come from `io.spine.server.model.HandlerKind`
+in core-jvm, shared with the runtime check, so both report the same text.
 
 ## Context
 
-- The runtime ignores such functions: `ProcessManagerClass` in core-jvm builds
-  its receptors only from the `@Assign`, `@React`, and `@Command` signatures, so
-  a `@Subscribe` method of a process manager is dead code with no signal.
-- `AggregateClass` likewise collects only `@Assign` and `@React` receptors
-  (`@Apply` is handled separately), so aggregates are checked too.
-- A runtime safety net is being added in core-jvm by a separate session
-  (fail when the process manager model class is built).
+- The first version of this PR checked only `@Subscribe` in process managers
+  and aggregates (`bebb647539`). The owner chose to widen it to all handler
+  kinds, through the API shared with core-jvm.
+- The runtime counterpart (`MisplacedReceptorError`) and `HandlerKind` are added
+  in core-jvm by a separate session. The agreed `HandlerKind`:
+  - an enum of `AGGREGATE`, `PROCESS_MANAGER`, `PROJECTION`, `EVENT_REACTOR`,
+    `EVENT_SUBSCRIBER`, `COMMAND_ASSIGNEE`, `COMMANDER`, with `baseClass`
+    and `receptors`. The kinds are disjoint: no base class derives from another;
+  - `reads(annotation)`, `unreadReceptor(method, annotation, noun)`,
+    `inheritedReceptor(method, annotation, handlerClass, noun)`, where `method`
+    and `handlerClass` are ready backticked references;
+  - `receptorAnnotations`, `of(cls)`, `SUPPRESSION_ID = "MisplacedReceptor"`.
+- Rule 2 as the runtime applies it: only concrete classes are checked. A candidate
+  is a superclass method carrying an annotation the kind reads. It is fine only
+  if the class itself declares an override with the same annotation. Private and
+  static methods cannot be overridden. A method with only `@ContractFor` is not a
+  candidate. Interfaces are not walked.
 - The only KSP processor shipped by this repo lives in the `routing` module.
   It is packed into the `core-jvm-gradle-plugin` JAR, which `RoutingPlugin`
   (always applied by `CoreJvmPlugin`) adds to every `ksp*` configuration.
   A separate module would bring its own `META-INF/services/...SymbolProcessorProvider`,
   which the `zipTree` merge of the plugin JAR does not combine; in one module,
   AutoService lists both providers in one file.
-- core-jvm's `server` module applies `io.spine.core-jvm`, and two of its
-  test fixtures (`NoCommandsProcessManager`, `ProjectProcessManager`) declare
-  `@Subscribe` methods. They will fail compilation once core-jvm picks up
-  the version with this check — the core-jvm session fixes them.
+- core-jvm builds with this compiler. Its negative fixtures carry the
+  suppression, so they keep compiling and still test the runtime check.
 
 ## Plan
 
-- [x] Add `SubscribeProcessor` + `SubscribeProcessorProvider` (`@AutoService`)
-  to the `routing` module, package `io.spine.tools.core.jvm.receptor`.
-  - Skip the check when `ProcessManager` is not in the classpath
-    (`@Subscribe` comes with `spine-core`, which does not need the server).
-  - Defer symbols that do not `validate(apiFeatures = ...)`; the processor opts
-    into all KSP `apiFeatures` (KSP 2.3 deprecates `validate()` without them).
-- [x] Tests: `SubscribeProcessorSpec` — Java/Kotlin PMs, an indirect PM subclass,
-  several subscribers reported, no error for a projection or `AbstractSubscriber`.
-  - The shared KotlinCompileTesting setup moved to `newCompilation()` in `TestExts.kt`;
-    Guava was added to its classpath (needed to resolve `AbstractSubscriber`).
-- [x] KDoc of `RoutingPlugin.mavenCoordinates`, `routing` bullet in `docs/project.md`.
-- [x] Version `2.0.0-SNAPSHOT.125` (`origin/master` moved to `.124` meanwhile).
-- [x] `./gradlew build dokkaGenerate`, dependency reports.
-- [x] Pre-PR reviewers: `kotlin-engineer`, `spine-code-review`, `review-docs`.
-  - Deferral now waits on the supertypes of the declaring class (what the check
-    reads) instead of `validate()` of the function, so a PM whose base class is
-    generated in a later round is not silently skipped.
-  - Added cases: generic PM, unresolved supertype, no server in the classpath.
-- [x] Bring `RouteProcessor` to the same KSP API level: `apiFeatures` opt-in,
-  a single `validate(apiFeatures = ...)` pass, `Route::class.java.name` instead
-  of `qualifiedName!!`. Safe because the route checks read only value
-  `parameters`, which KSP2 builds independently of the feature toggles.
-  - Also dropped the uncommented `result!!` in `compileSilently()`.
-- [x] Extend the check to aggregates (requested by the owner for this PR):
-  `NonSubscribing` lists the base classes with the wording for each kind.
-- [ ] Commit (bump, reports, change) — awaiting the owner.
-- [ ] Merge `master` (now at `.124`, PR #145) and regenerate the dependency reports.
+- [x] `@Subscribe` check for process managers and aggregates, tests, docs,
+  version `2.0.0-SNAPSHOT.125`, dependency reports, reviews (committed).
+- [x] `RouteProcessor` migrated to the KSP `apiFeatures` (committed).
+- [x] core-jvm publishes `HandlerKind` to Maven Local (`2.0.0-SNAPSHOT.884`).
+- [x] `git mv` `SubscribeProcessor*` → `ReceptorPlacementProcessor*` (main and spec).
+- [x] Rule 1 for every kind via `HandlerKind`; drop `NonSubscribing` and own wording.
+- [x] Rule 2 (`InheritedReceptors`): walk the superclass chain up to the kind's
+  base class; match overrides with `Resolver.overrides()`; report the most
+  derived candidate once; pending classes with unresolved supertypes go to the
+  next round. A closer candidate hides a farther one only for the annotations
+  both carry, as the runtime does.
+- [x] Suppression: `KSAnnotated.isSuppressed()` (`Suppression.kt`).
+- [x] Method references: `` `com.acme.Process.on(Event)` `` (class, name,
+  simple parameter type names joined by `Diags.join`), close to the runtime's
+  `Method.reference()`; nested classes use dots, type variables stay as declared.
+- [x] Tests (`ReceptorPlacementProcessorSpec`), `docs/project.md`.
+  The tests pin the texts of `HandlerKind`, including "do not react to events",
+  as agreed with core-jvm.
+- [x] Bump `CoreJvm.version` to `2.0.0-SNAPSHOT.884` (Maven Local only for now);
+  `:routing:test` and `:routing-tests:build` green.
+- [x] `./gradlew build dokkaGenerate` green; dependency reports regenerated
+  (core-jvm `.884` also brings `spine-time` `.255` and `base-testlib` `.218`).
+- [x] Pre-PR reviewers: `spine-code-review`, `review-docs`, `kotlin-engineer`.
+  Applied: named arguments for `HandlerKind` texts, annotations matched by the
+  resolved type (an import alias no longer breaks rule 2), type-alias
+  superclasses, per-annotation deduplication, `canonicalName`, KDoc fixes.
+  Added cases: multi-round (generated superclass), nested class, object,
+  sealed class, import alias, type alias, narrower overload. 62 routing tests.
+- [x] Incremental KSP verified in `routing-tests`: changing only a base class
+  re-checks the unchanged subclass (temporary fixtures, removed afterwards).
+- [ ] Commit — awaiting the owner.
+- [ ] Draft PR until core-jvm publishes `.884`; merge `master` on request.
 
 ## Log
 
 - 2026-12-04 — drafted, approved, executing
-- 2026-12-04 — processor and tests done; `:routing:test` green (32 tests)
-- 2026-12-04 — full `build dokkaGenerate` green; review fixes applied;
-  `:routing:test` (35 tests), `:routing-tests:build`, `:routing:dokkaGenerate` green
-- 2026-12-04 — `RouteProcessor` migrated; `:routing:test`, `:routing-tests:build` green;
-  KSP no longer reports either of our processors as not opted in
+- 2026-12-04 — `@Subscribe` check and `RouteProcessor` migration committed
+- 2026-12-04 — scope widened by the owner to all handler kinds via `HandlerKind`;
+  plan approved; waiting for core-jvm to publish `HandlerKind`
+- 2026-12-04 — processor and spec written against the agreed `HandlerKind`
+  signatures and texts; compiling waits for the Maven Local version
+- 2026-12-04 — built against `.884`; full `build dokkaGenerate` green;
+  review fixes applied; 62 routing tests green
