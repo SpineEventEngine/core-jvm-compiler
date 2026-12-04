@@ -75,11 +75,22 @@ public class AppQuerySettings internal constructor(project: Project) :
     public companion object {
 
         /**
+         * The name of the render action which makes the `Query` class implement
+         * [AppQueryMessage][io.spine.base.AppQueryMessage].
+         *
+         * The action is referenced by name because this module does not depend on
+         * the `app-query` module that declares it.
+         */
+        @VisibleForTesting
+        internal const val IMPLEMENT_APP_QUERY: String =
+            "io.spine.tools.core.jvm.appquery.ImplementAppQuery"
+
+        /**
          * Names of render action classes applied by default to the `Query` messages.
          */
         @VisibleForTesting
         public val DEFAULT_ACTIONS: ActionMap = mapOf(
-            "io.spine.tools.core.jvm.appquery.ImplementAppQuery" to noParameter
+            IMPLEMENT_APP_QUERY to noParameter
         )
     }
 }
