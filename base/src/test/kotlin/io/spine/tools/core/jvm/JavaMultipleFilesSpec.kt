@@ -76,7 +76,14 @@ internal class JavaMultipleFilesSpec {
     }
 
     private companion object {
-        const val PATH = "given/stub_events.proto"
+
+        /**
+         * The path of the checked file.
+         *
+         * `Compilation.error` prints a relative path with the name separator of the platform,
+         * so the path has no directories to read the same on all platforms.
+         */
+        const val PATH = "stub_events.proto"
         const val KIND = "events"
         const val REASON = "The Java class of an event must be a top-level class."
 
