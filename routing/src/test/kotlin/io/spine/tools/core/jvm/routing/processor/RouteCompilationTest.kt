@@ -1,44 +1,22 @@
 /*
- * Copyright 2025, TeamDev. All rights reserved.
+ * Copyright 2026 CodeMatters, Lda.
  *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file
+ * except in compliance with the License. You may obtain a copy of the License at
  *
  * https://www.apache.org/licenses/LICENSE-2.0
  *
- * Redistribution and use in source and/or binary forms, with or without
- * modification, must retain the above copyright notice and the following
- * disclaimer.
- *
- * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
- * "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
- * LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
- * A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
- * OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
- * SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
- * LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
- * DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
- * THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
- * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
- * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ * Unless required by applicable law or agreed to in writing, software distributed under
+ * the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
+ * either express or implied. See the License for the specific language governing permissions
+ * and limitations under the License.
  */
 
 package io.spine.tools.core.jvm.routing.processor
 
-import com.google.auto.service.AutoService
-import com.google.protobuf.MessageOrBuilder
 import com.tschuchort.compiletesting.KotlinCompilation
-import com.tschuchort.compiletesting.configureKsp
-import io.spine.annotation.Generated
-import io.spine.base.CommandMessage
-import io.spine.core.EventContext
-import io.spine.given.devices.Device
-import io.spine.logging.WithLogging
 import io.spine.logging.testing.ConsoleTap
 import io.spine.server.route.Route
-import io.spine.validation.ValidatingBuilder
-import org.gradle.api.JavaVersion
 import org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
@@ -47,6 +25,8 @@ import org.junit.jupiter.api.BeforeEach
  * Abstract base for tests checking handling compilation of the [Route] annotation.
  *
  * The tests use types from the Protobuf code generated for the `given.devices` proto package.
+ *
+ * @see newCompilation
  */
 @OptIn(ExperimentalCompilerApi::class)
 sealed class RouteCompilationTest {
@@ -69,29 +49,6 @@ sealed class RouteCompilationTest {
 
     @BeforeEach
     fun prepareCompilation() {
-        compilation = KotlinCompilation()
-        compilation.jvmTarget = JavaVersion.VERSION_17.toString()
-
-        val dependencyJars = setOf(
-            javax.annotation.Generated::class.java, // JavaX annotations are used by gRPC.
-            Generated::class.java, // Spine Annotations
-            AutoService::class.java,
-            MessageOrBuilder::class.java, // Protobuf
-            CommandMessage::class.java, // Base
-            WithLogging::class.java, // Logging library.
-            ValidatingBuilder::class.java, // Validation runtime
-            EventContext::class.java, // CoreJava.core
-            Route::class.java, // CoreJava.server
-            RouteProcessorProvider::class.java, // RouteProcessor
-            Device::class.java // Compiled protos
-        ).map { it.classpathFile() }
-
-        compilation.apply {
-            javaPackagePrefix = "io.spine.routing.given"
-            configureKsp {
-                symbolProcessorProviders += RouteProcessorProvider()
-            }
-            classpaths = classpaths + dependencyJars
-        }
+        compilation = newCompilation(RouteProcessorProvider())
     }
 }
