@@ -1,31 +1,21 @@
 /*
- * Copyright 2025, TeamDev. All rights reserved.
+ * Copyright 2026 CodeMatters, Lda.
  *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file
+ * except in compliance with the License. You may obtain a copy of the License at
  *
  * https://www.apache.org/licenses/LICENSE-2.0
  *
- * Redistribution and use in source and/or binary forms, with or without
- * modification, must retain the above copyright notice and the following
- * disclaimer.
- *
- * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
- * "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
- * LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
- * A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
- * OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
- * SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
- * LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
- * DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
- * THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
- * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
- * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ * Unless required by applicable law or agreed to in writing, software distributed under
+ * the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
+ * either express or implied. See the License for the specific language governing permissions
+ * and limitations under the License.
  */
 
 package io.spine.tools.core.jvm.routing.processor
 
+import com.google.devtools.ksp.ApiFeatures
+import com.google.devtools.ksp.buildApiFeatures
 import com.google.devtools.ksp.processing.CodeGenerator
 import com.google.devtools.ksp.processing.KSPLogger
 import com.google.devtools.ksp.processing.Resolver
@@ -46,15 +36,27 @@ internal class RouteProcessor(
     private val logger: KSPLogger
 ) : SymbolProcessor {
 
+    /**
+     * Enables all the API features of KSP, which KSP recommends for every processor.
+     *
+     * The route checks read only the value [parameters][KSFunctionDeclaration.parameters]
+     * of the annotated functions, which do not depend on these features.
+     * Enabling context parameters makes the validation of the functions also cover
+     * the types of their context parameters.
+     */
+    override val apiFeatures: ApiFeatures = buildApiFeatures {
+        enableBackingFields = true
+        enableContextParameters = true
+    }
+
     override fun process(resolver: Resolver): List<KSAnnotated> {
-        val allAnnotated = resolver.getSymbolsWithAnnotation(Route::class.qualifiedName!!)
-        val allValid = allAnnotated.filter { it.validate() }
-            .map { it as KSFunctionDeclaration }
+        val (valid, deferred) = resolver.getSymbolsWithAnnotation(Route::class.java.name)
+            .partition { it.validate(apiFeatures = apiFeatures) }
 
         val environment = Environment(resolver, logger, codeGenerator)
-        RouteVisitor.process(allValid, environment)
+        val functions = valid.filterIsInstance<KSFunctionDeclaration>().asSequence()
+        RouteVisitor.process(functions, environment)
 
-        val unprocessed = allAnnotated.filterNot { it.validate() }.toList()
-        return unprocessed
+        return deferred
     }
 }
