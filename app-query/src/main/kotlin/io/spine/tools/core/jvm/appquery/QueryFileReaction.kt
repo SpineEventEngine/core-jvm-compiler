@@ -18,8 +18,8 @@ import io.spine.server.event.Just
 import io.spine.server.event.NoReaction
 import io.spine.server.event.React
 import io.spine.tools.compiler.Compilation
-import io.spine.tools.compiler.ast.Option
 import io.spine.tools.compiler.ast.event.FileEntered
+import io.spine.tools.compiler.ast.find
 import io.spine.tools.compiler.ast.matches
 import io.spine.tools.compiler.jvm.JavaFileOptionNames.JAVA_MULTIPLE_FILES
 import io.spine.tools.compiler.jvm.javaMultipleFiles
@@ -53,7 +53,7 @@ internal class QueryFileReaction : Reaction<FileEntered>(), AppQueryPluginCompon
         val file = event.file
         val isQueryFile = settings.patternList.any { it.matches(file) }
         if (isQueryFile && !event.header.javaMultipleFiles()) {
-            val option = event.multipleFilesOption()
+            val option = event.header.optionList.find(JAVA_MULTIPLE_FILES)
             val span = option?.span?.takeIf { it.startLine > 0 }
             val fix = if (option != null) {
                 "Please change the value of the `$JAVA_MULTIPLE_FILES` option to `true`."
@@ -73,10 +73,3 @@ internal class QueryFileReaction : Reaction<FileEntered>(), AppQueryPluginCompon
         return Just.noReaction
     }
 }
-
-/**
- * Obtains the `java_multiple_files` option set in the file,
- * or `null` if the file does not set the option.
- */
-private fun FileEntered.multipleFilesOption(): Option? =
-    header.optionList.find { it.name == JAVA_MULTIPLE_FILES }
