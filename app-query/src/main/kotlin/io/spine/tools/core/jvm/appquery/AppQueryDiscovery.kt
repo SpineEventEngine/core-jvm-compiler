@@ -14,7 +14,10 @@
 
 package io.spine.tools.core.jvm.appquery
 
+import io.spine.server.event.NoReaction
 import io.spine.server.event.React
+import io.spine.server.event.asA
+import io.spine.server.tuple.EitherOf2
 import io.spine.tools.compiler.Compilation
 import io.spine.tools.compiler.ast.MessageType
 import io.spine.tools.compiler.ast.TypeName
@@ -33,7 +36,7 @@ import io.spine.tools.core.jvm.settings.AppQueries
 
 /**
  * Reacts to the [TypeDiscovered] event and emits [AppQueryDiscovered] if the discovered
- * type declares an Application Query.
+ * type declares an Application Query, or [NoReaction] otherwise.
  *
  * Only top-level messages declared in the files matching
  * the [file patterns][AppQueries.getPatternList] are considered.
@@ -55,21 +58,21 @@ internal class AppQueryDiscovery : Reaction<TypeDiscovered>(), AppQueryPluginCom
     }
 
     @React
-    override fun whenever(event: TypeDiscovered): Iterable<AppQueryDiscovered> {
+    override fun whenever(event: TypeDiscovered): EitherOf2<AppQueryDiscovered, NoReaction> {
         val type = event.type
         if (!type.isTopLevel || settings.patternList.none { it.matches(type) }) {
-            return listOf()
+            return ignore()
         }
         val queryName = type.nestedMessage(QUERY)
         val responseName = type.nestedMessage(RESPONSE)
         return when {
-            queryName == null && responseName == null -> listOf()
+            queryName == null && responseName == null -> ignore()
             queryName == null -> reportHalfPair(type, present = RESPONSE, missing = QUERY)
             responseName == null -> reportHalfPair(type, present = QUERY, missing = RESPONSE)
-            else -> listOf(appQueryDiscovered {
+            else -> appQueryDiscovered {
                 file = event.file
                 query = typeSystem.message(queryName)
-            })
+            }.asA()
         }
     }
 }
