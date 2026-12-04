@@ -21,10 +21,10 @@ import io.spine.tools.compiler.Compilation
 import io.spine.tools.compiler.ast.Span
 import io.spine.tools.compiler.ast.event.FileEntered
 import io.spine.tools.compiler.ast.matches
+import io.spine.tools.compiler.jvm.JavaFileOptionNames.JAVA_MULTIPLE_FILES
 import io.spine.tools.compiler.jvm.javaMultipleFiles
 import io.spine.tools.compiler.plugin.Reaction
 import io.spine.tools.compiler.settings.loadSettings
-import io.spine.tools.core.jvm.JAVA_MULTIPLE_FILES
 import io.spine.tools.core.jvm.settings.AppQueries
 
 /**

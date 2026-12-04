@@ -22,10 +22,10 @@ import io.spine.tools.compiler.ast.event.TypeDiscovered
 import io.spine.tools.compiler.ast.isTopLevel
 import io.spine.tools.compiler.ast.qualifiedName
 import io.spine.tools.compiler.check
+import io.spine.tools.compiler.jvm.JavaFileOptionNames.JAVA_MULTIPLE_FILES
 import io.spine.tools.compiler.jvm.javaClassName
 import io.spine.tools.compiler.plugin.Reaction
 import io.spine.tools.compiler.settings.loadSettings
-import io.spine.tools.core.jvm.JAVA_MULTIPLE_FILES
 import io.spine.tools.core.jvm.entity.event.EntityStateDiscovered
 import io.spine.tools.core.jvm.entity.event.entityStateDiscovered
 import io.spine.tools.core.jvm.settings.Entities

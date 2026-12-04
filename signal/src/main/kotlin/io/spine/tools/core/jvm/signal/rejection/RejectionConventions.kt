@@ -16,19 +16,15 @@ package io.spine.tools.core.jvm.signal.rejection
 
 import io.spine.annotation.VisibleForTesting
 import io.spine.tools.compiler.ast.ProtobufSourceFile
+import io.spine.tools.compiler.jvm.JavaFileOptionNames.JAVA_MULTIPLE_FILES
+import io.spine.tools.compiler.jvm.JavaFileOptionNames.JAVA_OUTER_CLASSNAME
 import io.spine.tools.compiler.jvm.javaMultipleFiles
 import io.spine.tools.compiler.jvm.javaOuterClassName
-import io.spine.tools.core.jvm.JAVA_MULTIPLE_FILES
 
 /**
  * The suffix required for the outer Java class name generated for a rejection file.
  */
 private const val REJECTIONS_CLASS_SUFFIX: String = "Rejections"
-
-/**
- * The name of the `java_outer_classname` Protobuf file option.
- */
-private const val OUTER_CLASS_NAME: String = "java_outer_classname"
 
 /**
  * Ensures that this rejection file is configured according to the conventions required
@@ -68,7 +64,7 @@ private fun ProtobufSourceFile.checkOuterClassName() {
     require(outerClassName.endsWith(REJECTIONS_CLASS_SUFFIX)) {
         "The rejection file `${file.path}` has the outer Java class name `$outerClassName`" +
                 " which does not end with `$REJECTIONS_CLASS_SUFFIX`." +
-                " Please make the `$OUTER_CLASS_NAME` option value end with" +
+                " Please make the `$JAVA_OUTER_CLASSNAME` option value end with" +
                 " `$REJECTIONS_CLASS_SUFFIX`, or remove the option to derive the name" +
                 " from the file name."
     }
