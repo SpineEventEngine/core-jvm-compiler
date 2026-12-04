@@ -14,6 +14,7 @@
 
 package io.spine.tools.core.jvm.appquery
 
+import io.kotest.matchers.string.shouldNotContain
 import io.spine.testing.compiler.acceptingOnly
 import io.spine.testing.compiler.assertCompilationError
 import io.spine.tools.core.jvm.appquery.given.SingleFileQueriesProto
@@ -42,6 +43,11 @@ internal class SingleFileQueriesErrorSpec {
         val (error, _) = assertCompilationError {
             runPipeline(projectDir, acceptingOnly(file))
         }
-        error.shouldReportSingleFile(file.placeOf("option java_multiple_files = false;"))
+        error.shouldReportSingleFile(
+            place = file.placeOf("option java_multiple_files = false;"),
+            fix = CHANGE_MULTIPLE_FILES
+        )
+        // Adding the option would duplicate the one already set by the file.
+        error.message shouldNotContain ADD_MULTIPLE_FILES
     }
 }

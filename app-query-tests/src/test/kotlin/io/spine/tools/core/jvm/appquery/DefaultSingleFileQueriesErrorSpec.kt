@@ -42,6 +42,6 @@ internal class DefaultSingleFileQueriesErrorSpec {
             runPipeline(projectDir, acceptingOnly(file))
         }
         // There is no option to point at, so the error refers to the beginning of the file.
-        error.shouldReportSingleFile("${file.name}:1:1: ")
+        error.shouldReportSingleFile(place = "${file.name}:1:1: ", fix = ADD_MULTIPLE_FILES)
     }
 }

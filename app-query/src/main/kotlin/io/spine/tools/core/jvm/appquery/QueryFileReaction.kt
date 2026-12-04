@@ -18,7 +18,7 @@ import io.spine.server.event.Just
 import io.spine.server.event.NoReaction
 import io.spine.server.event.React
 import io.spine.tools.compiler.Compilation
-import io.spine.tools.compiler.ast.Span
+import io.spine.tools.compiler.ast.Option
 import io.spine.tools.compiler.ast.event.FileEntered
 import io.spine.tools.compiler.ast.matches
 import io.spine.tools.compiler.jvm.JavaFileOptionNames.JAVA_MULTIPLE_FILES
@@ -34,9 +34,10 @@ import io.spine.tools.core.jvm.settings.AppQueries
  * A file of Application Queries is a file matching one of the
  * [file patterns][AppQueries.getPatternList] in the settings.
  *
- * The error refers to the `java_multiple_files` option if the file sets it.
+ * If the file sets the `java_multiple_files` option, the error refers to the option
+ * and asks to change its value to `true`.
  * Otherwise, the option is `false` by default and there is no declaration to point at,
- * so the error refers to the beginning of the file.
+ * so the error refers to the beginning of the file and asks to add the option.
  */
 internal class QueryFileReaction : Reaction<FileEntered>(), AppQueryPluginComponent {
 
@@ -52,7 +53,13 @@ internal class QueryFileReaction : Reaction<FileEntered>(), AppQueryPluginCompon
         val file = event.file
         val isQueryFile = settings.patternList.any { it.matches(file) }
         if (isQueryFile && !event.header.javaMultipleFiles()) {
-            val span = event.multipleFilesSpan()
+            val option = event.multipleFilesOption()
+            val span = option?.span?.takeIf { it.startLine > 0 }
+            val fix = if (option != null) {
+                "Please change the value of the `$JAVA_MULTIPLE_FILES` option to `true`."
+            } else {
+                "Please add `option $JAVA_MULTIPLE_FILES = true;` to the file."
+            }
             Compilation.error(
                 file = file,
                 line = span?.startLine ?: 1,
@@ -60,8 +67,7 @@ internal class QueryFileReaction : Reaction<FileEntered>(), AppQueryPluginCompon
                 message = "The file matches the file patterns of Application Queries," +
                         " but does not set the `$JAVA_MULTIPLE_FILES`" +
                         " option to `true`. The Java class of a message declaring" +
-                        " an Application Query must be a top-level class." +
-                        " Please add `option $JAVA_MULTIPLE_FILES = true;` to the file."
+                        " an Application Query must be a top-level class. $fix"
             )
         }
         return Just.noReaction
@@ -69,11 +75,8 @@ internal class QueryFileReaction : Reaction<FileEntered>(), AppQueryPluginCompon
 }
 
 /**
- * Obtains the span of the `java_multiple_files` option set in the file,
+ * Obtains the `java_multiple_files` option set in the file,
  * or `null` if the file does not set the option.
  */
-private fun FileEntered.multipleFilesSpan(): Span? =
-    header.optionList
-        .find { it.name == JAVA_MULTIPLE_FILES }
-        ?.span
-        ?.takeIf { it.startLine > 0 }
+private fun FileEntered.multipleFilesOption(): Option? =
+    header.optionList.find { it.name == JAVA_MULTIPLE_FILES }
