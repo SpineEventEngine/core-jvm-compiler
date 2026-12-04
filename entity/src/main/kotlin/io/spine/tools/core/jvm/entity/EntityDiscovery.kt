@@ -14,7 +14,10 @@
 
 package io.spine.tools.core.jvm.entity
 
+import io.spine.server.event.NoReaction
 import io.spine.server.event.React
+import io.spine.server.event.asA
+import io.spine.server.tuple.EitherOf2
 import io.spine.tools.compiler.Compilation
 import io.spine.tools.compiler.ast.MessageType
 import io.spine.tools.compiler.ast.Option
@@ -36,7 +39,7 @@ import io.spine.tools.core.jvm.settings.Entities
  *
  * The reaction checks if the discovered type has one of the options specified in
  * the [Entities.getOptionList] settings passed to the [EntityPlugin].
- * If so, [EntityStateDiscovered] is emitted. Otherwise, no events are produced.
+ * If so, [EntityStateDiscovered] is emitted. Otherwise, the reaction emits [NoReaction].
  *
  * The Java class of an entity state must be a top-level class.
  * The reaction reports a compilation error when:
@@ -60,17 +63,17 @@ internal class EntityDiscovery : Reaction<TypeDiscovered>(), EntityPluginCompone
     }
 
     @React
-    override fun whenever(event: TypeDiscovered): Iterable<EntityStateDiscovered> {
+    override fun whenever(event: TypeDiscovered): EitherOf2<EntityStateDiscovered, NoReaction> {
         val option = event.type.findEntityOption(settings)
-            ?: return listOf()
+            ?: return ignore()
         checkTopLevel(event.type, option)
         checkMultipleFiles(event.type, option)
         event.type.warnIfDeprecatedVisibility(typeSystem)
-        return listOf(entityStateDiscovered {
+        return entityStateDiscovered {
             name = event.type.name
             file = event.file
             type = event.type
-        })
+        }.asA()
     }
 
     /**
