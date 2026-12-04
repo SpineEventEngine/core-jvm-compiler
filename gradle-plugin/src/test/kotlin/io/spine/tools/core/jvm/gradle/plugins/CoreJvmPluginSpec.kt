@@ -16,6 +16,7 @@ package io.spine.tools.core.jvm.gradle.plugins
 
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainInOrder
+import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
@@ -25,16 +26,19 @@ import io.spine.tools.compiler.gradle.plugin.LaunchSpineCompiler
 import io.spine.tools.compiler.jvm.style.JavaCodeStyle
 import io.spine.tools.core.annotation.ApiAnnotationsPlugin
 import io.spine.tools.core.jvm.gradle.GradleProjects.evaluate
+import io.spine.tools.core.jvm.gradle.coreJvmOptions
 import io.spine.tools.core.jvm.gradle.given.StubProject
 import io.spine.tools.core.jvm.gradle.plugins.CompilerConfigPlugin.Companion.VALIDATION_PLUGIN_CLASS
 import io.spine.tools.core.jvm.gradle.plugins.CompilerConfigPlugin.Companion.WRITE_COMPILER_PLUGINS_SETTINGS
 import io.spine.tools.core.jvm.gradle.plugins.CoreJvmCompilerPlugins.API_ANNOTATIONS
+import io.spine.tools.core.jvm.gradle.plugins.CoreJvmCompilerPlugins.APP_QUERY
 import io.spine.tools.core.jvm.gradle.plugins.CoreJvmCompilerPlugins.COMPARABLE
 import io.spine.tools.core.jvm.gradle.plugins.CoreJvmCompilerPlugins.ENTITY
 import io.spine.tools.core.jvm.gradle.plugins.CoreJvmCompilerPlugins.MESSAGE_GROUP
 import io.spine.tools.core.jvm.gradle.plugins.CoreJvmCompilerPlugins.SIGNAL
 import io.spine.tools.core.jvm.gradle.plugins.CoreJvmCompilerPlugins.UUID
 import io.spine.tools.core.jvm.gradle.plugins.WriteCompilerPluginsSettings.Companion.JAVA_CODE_STYLE_ID
+import io.spine.tools.core.jvm.settings.AppQueries
 import io.spine.tools.core.jvm.settings.Comparables
 import io.spine.tools.core.jvm.settings.Entities
 import io.spine.tools.core.jvm.settings.GroupSettings
@@ -104,6 +108,35 @@ internal class CoreJvmPluginSpec {
     }
 
     @Test
+    fun `add the Application Query plugin`() {
+        compilerSettings.plugins.get() shouldContain APP_QUERY
+    }
+
+    @Test
+    fun `not add the Application Query plugin when Application Queries are disabled`(
+        @TempDir tempDir: File
+    ) {
+        val disabledProject = StubProject.createIn(tempDir)
+            .withMavenRepositories()
+            .get()
+        disabledProject.pluginManager.run {
+            apply(GradleProject.javaPlugin)
+            apply("com.google.protobuf")
+            apply(CoreJvmPlugin::class.java)
+        }
+        disabledProject.coreJvmOptions.compiler { settings ->
+            settings.forAppQueries { it.enabled.set(false) }
+        }
+
+        evaluate(disabledProject)
+
+        val settings = disabledProject.spineExtension<CompilerSettings>() as Extension
+        val plugins = settings.plugins.get()
+        plugins shouldContain ENTITY
+        plugins shouldNotContain APP_QUERY
+    }
+
+    @Test
     fun `add a task for passing configuration file`() {
         val task = project.tasks.withType<WriteCompilerPluginsSettings>()
         task shouldNotBe null
@@ -121,6 +154,7 @@ internal class CoreJvmPluginSpec {
             MESSAGE_GROUP to GroupSettings::class,
             UUID to Uuids::class,
             COMPARABLE to Comparables::class,
+            APP_QUERY to AppQueries::class,
             JAVA_CODE_STYLE_ID to JavaCodeStyle::class
         )
     }

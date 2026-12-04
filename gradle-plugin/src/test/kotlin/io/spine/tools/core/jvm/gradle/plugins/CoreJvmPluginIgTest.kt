@@ -22,6 +22,7 @@ import io.spine.tools.core.jvm.gradle.Compiler
 import io.spine.tools.core.jvm.gradle.module.ArtifactRegistry
 import io.spine.tools.core.jvm.gradle.plugins.CompilerConfigPlugin.Companion.WRITE_COMPILER_PLUGINS_SETTINGS
 import io.spine.tools.core.jvm.gradle.plugins.CoreJvmCompilerPlugins.API_ANNOTATIONS
+import io.spine.tools.core.jvm.gradle.plugins.CoreJvmCompilerPlugins.APP_QUERY
 import io.spine.tools.core.jvm.gradle.plugins.CoreJvmCompilerPlugins.COMPARABLE
 import io.spine.tools.core.jvm.gradle.plugins.CoreJvmCompilerPlugins.ENTITY
 import io.spine.tools.core.jvm.gradle.plugins.CoreJvmCompilerPlugins.MESSAGE_GROUP
@@ -115,6 +116,7 @@ internal class CoreJvmPluginIgTest {
             MESSAGE_GROUP,
             UUID,
             COMPARABLE,
+            APP_QUERY,
             JAVA_CODE_STYLE_ID
         ).map { "$it.$JSON" }
 

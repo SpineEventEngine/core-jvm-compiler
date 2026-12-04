@@ -29,6 +29,7 @@ import io.spine.tools.core.jvm.gradle.generatedGrpcDirName
 import io.spine.tools.core.jvm.gradle.generatedJavaDirName
 import io.spine.tools.core.jvm.gradle.plugins.CompilerConfigPlugin.Companion.WRITE_COMPILER_PLUGINS_SETTINGS
 import io.spine.tools.core.jvm.gradle.plugins.CoreJvmCompilerPlugins.API_ANNOTATIONS
+import io.spine.tools.core.jvm.gradle.plugins.CoreJvmCompilerPlugins.APP_QUERY
 import io.spine.tools.core.jvm.gradle.plugins.CoreJvmCompilerPlugins.COMPARABLE
 import io.spine.tools.core.jvm.gradle.plugins.CoreJvmCompilerPlugins.ENTITY
 import io.spine.tools.core.jvm.gradle.plugins.CoreJvmCompilerPlugins.MARKER
@@ -151,11 +152,16 @@ private fun Project.configureCompilerPlugins() {
 
     configureSignals(compiler)
 
+    // Reading the option sees the user's value because this code runs in `afterEvaluate`.
+    val appQueriesEnabled = messageOptions.appQueries.enabled.get()
     compiler.run {
         addPlugin(MARKER)
         addPlugin(MESSAGE_GROUP)
         addPlugin(UUID)
         addPlugin(COMPARABLE)
+        if (appQueriesEnabled) {
+            addPlugin(APP_QUERY)
+        }
         addPlugin(ENTITY)
 
         // Annotations should follow the signal and entity plugins

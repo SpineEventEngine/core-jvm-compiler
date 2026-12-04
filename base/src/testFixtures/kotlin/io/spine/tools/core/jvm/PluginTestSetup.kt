@@ -1,27 +1,15 @@
 /*
- * Copyright 2026, TeamDev. All rights reserved.
+ * Copyright 2026 CodeMatters, Lda.
  *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file
+ * except in compliance with the License. You may obtain a copy of the License at
  *
  * https://www.apache.org/licenses/LICENSE-2.0
  *
- * Redistribution and use in source and/or binary forms, with or without
- * modification, must retain the above copyright notice and the following
- * disclaimer.
- *
- * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
- * "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
- * LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
- * A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
- * OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
- * SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
- * LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
- * DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
- * THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
- * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
- * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ * Unless required by applicable law or agreed to in writing, software distributed under
+ * the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
+ * either express or implied. See the License for the specific language governing permissions
+ * and limitations under the License.
  */
 
 package io.spine.tools.core.jvm
@@ -88,6 +76,17 @@ abstract class PluginTestSetup<S: Message>(
     protected abstract fun createSettings(projectDir: Path): S
 
     /**
+     * Plugins to run in the pipeline together with the [plugin] under the test.
+     *
+     * The plugins run after the [plugin] under the test, in the given order.
+     * Override this method to test how the [plugin] works with other plugins
+     * of the CoreJvm Compiler.
+     *
+     * @param projectDir The directory of the project to create the settings in.
+     */
+    protected open fun companionPlugins(projectDir: Path): List<CompanionPlugin> = emptyList()
+
+    /**
      * Creates default compiler settings created for a project when
      * the CoreJvm Compiler Gradle plugin is applied.
      *
@@ -104,7 +103,8 @@ abstract class PluginTestSetup<S: Message>(
     /**
      * Creates an instance of [PipelineSetup] with the given parameters.
      *
-     * [settings] will be written to the [WorkingDirectory.settingsDirectory] before
+     * [settings], together with the settings of the [companion plugins][companionPlugins],
+     * will be written to the [WorkingDirectory.settingsDirectory] before
      * creation of a [Pipeline][io.spine.tools.compiler.backend.Pipeline].
      *
      * @param projectDir The directory to create the compilation environment.
@@ -126,26 +126,31 @@ abstract class PluginTestSetup<S: Message>(
         }
         val outputDir = projectDir.resolve("output")
         outputDir.toFile().mkdirs()
+        val companions = companionPlugins(projectDir)
         val setup = byResources(
             params = params,
-            plugins = listOf(
+            plugins = buildList {
                 // Apply the Java Validation plugin first to ensure
                 // that custom validations are handled by the Validation backend.
-                JavaValidationPlugin(),
-                plugin,
+                add(JavaValidationPlugin())
+                add(plugin)
+                addAll(companions.map { it.plugin })
                 // We want to be able to see the code in debug formatted for easier reading.
-                JavaCodeStyleFormatterPlugin()
-            ),
+                add(JavaCodeStyleFormatterPlugin())
+            },
             outputRoot = outputDir,
             descriptorFilter = descriptorFilter
-        ) {
-            writeSettings(it, settings)
+        ) { dir ->
+            dir.writeSettings(settingsId, settings)
+            companions.forEach {
+                dir.writeSettings(it.settingsId, it.settings)
+            }
         }
         return setup
     }
 
-    private fun writeSettings(dir: SettingsDirectory, settings: S) {
-        dir.write(settingsId, Format.ProtoJson, settings.toJson())
+    private fun SettingsDirectory.writeSettings(id: String, settings: Message) {
+        write(id, Format.ProtoJson, settings.toJson())
     }
 
     /**
@@ -212,3 +217,18 @@ abstract class PluginTestSetup<S: Message>(
         return file as SourceFile<Java>
     }
 }
+
+/**
+ * A plugin which runs in a test pipeline together with the plugin under the test.
+ *
+ * @property plugin The plugin to run.
+ * @property settingsId The ID under which the [settings] of the [plugin] are written.
+ * @property settings The settings of the [plugin].
+ *
+ * @see PluginTestSetup.companionPlugins
+ */
+class CompanionPlugin(
+    val plugin: Plugin,
+    val settingsId: String,
+    val settings: Message
+)
