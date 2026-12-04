@@ -19,7 +19,7 @@ import io.spine.tools.compiler.plugin.Plugin
 /**
  * A Spine Compiler plugin responsible for code generation of signal messages.
  *
- * @see SignalFileReaction
+ * @see SignalMultipleFilesReaction
  * @see SignalDiscovery
  * @see CommandRenderer
  * @see EventRenderer
@@ -29,7 +29,7 @@ import io.spine.tools.compiler.plugin.Plugin
  */
 public class SignalPlugin : Plugin(
     reactions = setOf(
-        SignalFileReaction(),
+        SignalMultipleFilesReaction(),
         SignalDiscovery(),
         CommandTargetReaction()
     ),

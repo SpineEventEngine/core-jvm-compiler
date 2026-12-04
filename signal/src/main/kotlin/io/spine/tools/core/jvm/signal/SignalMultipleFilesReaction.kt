@@ -37,7 +37,7 @@ import io.spine.tools.core.jvm.signal.rejection.checkRejectionConventions
  *
  * @see checkJavaMultipleFiles
  */
-internal class SignalFileReaction : Reaction<FileEntered>(), SignalPluginComponent {
+internal class SignalMultipleFilesReaction : Reaction<FileEntered>(), SignalPluginComponent {
 
     /**
      * The settings passed by the CoreJvm Compiler to [SignalPlugin].

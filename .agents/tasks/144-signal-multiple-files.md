@@ -22,9 +22,9 @@ rule, enforced by `checkRejectionConventions()`.
 
 - Issue `SpineEventEngine/core-jvm-compiler#144`, filed from the App Query
   plugin work. Based on `claude/app-query-plugin-e5122f` (version `.124`).
-- `QueryFileReaction` (module `app-query`) already enforces the same rule for
-  query files from a `Reaction<FileEntered>`: it asks to change the option when
-  the file sets it, and to add it otherwise.
+- `QueryMultipleFilesReaction` (module `app-query`) already enforces the same
+  rule for query files from a `Reaction<FileEntered>`: it asks to change the
+  option when the file sets it, and to add it otherwise.
 - `SignalDiscovery` matches commands and events by file pattern only; their Java
   classes become nested in the outer class when the option is not `true`.
 - All command and event files in this repo (20, incl. `tests/`) already set
@@ -36,14 +36,16 @@ rule, enforced by `checkRejectionConventions()`.
 
 - [x] `base`: `JavaMultipleFiles.kt` in `io.spine.tools.core.jvm` with
       `@Internal public fun ProtoFileHeader.checkJavaMultipleFiles(kind, reason)`,
-      moved from `QueryFileReaction` (same span and fix logic, same wording).
-      The assertion `shouldReportSingleFile(place, kind, reason, fix)` and the
-      fix constants live in `base` test fixtures, used by both test modules.
-- [x] `app-query`: `QueryFileReaction` calls the shared check; message text
-      unchanged, so the existing query error specs pin the refactoring.
-- [x] `signal`: `SignalFileReaction : Reaction<FileEntered>` checks files
-      matching `commands` or `events` patterns; `Signals.match(file: File)`;
-      register in `SignalPlugin`.
+      moved from `QueryMultipleFilesReaction` (same span and fix logic, same
+      wording). The assertion `shouldReportSingleFile(place, kind, reason, fix)`
+      and the fix constants live in `base` test fixtures, used by both test
+      modules.
+- [x] `app-query`: `QueryMultipleFilesReaction` calls the shared check;
+      message text unchanged, so the existing query error specs pin the
+      refactoring.
+- [x] `signal`: `SignalMultipleFilesReaction : Reaction<FileEntered>` checks
+      files matching `commands` or `events` patterns;
+      `Signals.match(file: File)`; register in `SignalPlugin`.
 - [x] `signal-tests` fixtures: `single_file_commands.proto`
       (`java_multiple_files = false`) and `default_single_file_events.proto`
       (option absent); exclude both in `SignalPluginTestSetup.defaultExclusions()`
@@ -60,9 +62,10 @@ rule, enforced by `checkRejectionConventions()`.
 - 2026-12-04 — drafted, awaiting approval.
 - 2026-12-04 — approved, executing.
 - 2026-12-04 — both new specs failed with "nothing was thrown" before
-  `SignalFileReaction` existed, and pass with it; `SignalDiscoverySpec` skips the
-  excluded fixture files. `:signal-tests:test` 31 tests, `:app-query-tests:test`
-  11 tests, 0 failures: the query error specs pin the extracted message.
+  `SignalMultipleFilesReaction` existed, and pass with it;
+  `SignalDiscoverySpec` skips the excluded fixture files. `:signal-tests:test`
+  31 tests, `:app-query-tests:test` 11 tests, 0 failures: the query error specs
+  pin the extracted message.
 - 2026-12-04 — version bumped to `.125` (+1: earlier `java_multiple_files` errors
   for entity states and queries were +1 bumps too). CodeMatters headers on
   `SignalDiscovery.kt` and `SignalPlugin.kt`.
@@ -74,3 +77,6 @@ rule, enforced by `checkRejectionConventions()`.
   test assertion in `base`, negative assertions, separate excluded types and
   files in `SignalDiscoverySpec`. Not applied: the duplicated matcher in
   `CommandTargetReaction` (also guards `settingsAvailable()`; predates this).
+- 2026-12-04 — PR 146 opened against `master`. Owner: `SignalFileReaction` is
+  too generic; renamed to `SignalMultipleFilesReaction`, and `QueryFileReaction`
+  to `QueryMultipleFilesReaction` to match.

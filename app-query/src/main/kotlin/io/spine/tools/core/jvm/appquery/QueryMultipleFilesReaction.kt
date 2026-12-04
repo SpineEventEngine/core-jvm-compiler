@@ -33,7 +33,7 @@ import io.spine.tools.core.jvm.settings.AppQueries
  *
  * @see checkJavaMultipleFiles
  */
-internal class QueryFileReaction : Reaction<FileEntered>(), AppQueryPluginComponent {
+internal class QueryMultipleFilesReaction : Reaction<FileEntered>(), AppQueryPluginComponent {
 
     /**
      * The settings passed by the CoreJvm Compiler to [AppQueryPlugin].

@@ -33,7 +33,7 @@ import org.junit.jupiter.api.io.TempDir
  *
  * @see DefaultSingleFileQueriesErrorSpec
  */
-@DisplayName("`QueryFileReaction` should")
+@DisplayName("`QueryMultipleFilesReaction` should")
 internal class SingleFileQueriesErrorSpec {
 
     companion object : AppQueryPluginTestSetup()

@@ -32,7 +32,7 @@ import org.junit.jupiter.api.io.TempDir
  *
  * @see SingleFileCommandsErrorSpec
  */
-@DisplayName("`SignalFileReaction` should")
+@DisplayName("`SignalMultipleFilesReaction` should")
 internal class DefaultSingleFileEventsErrorSpec {
 
     companion object : SignalPluginTestSetup()
