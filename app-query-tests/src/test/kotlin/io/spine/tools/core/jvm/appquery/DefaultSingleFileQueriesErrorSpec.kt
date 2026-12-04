@@ -14,9 +14,13 @@
 
 package io.spine.tools.core.jvm.appquery
 
+import io.kotest.matchers.string.shouldNotContain
 import io.spine.testing.compiler.acceptingOnly
 import io.spine.testing.compiler.assertCompilationError
+import io.spine.tools.core.jvm.ADD_MULTIPLE_FILES
+import io.spine.tools.core.jvm.CHANGE_MULTIPLE_FILES
 import io.spine.tools.core.jvm.appquery.given.DefaultSingleFileQueriesProto
+import io.spine.tools.core.jvm.shouldReportSingleFile
 import java.nio.file.Path
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -42,6 +46,14 @@ internal class DefaultSingleFileQueriesErrorSpec {
             runPipeline(projectDir, acceptingOnly(file))
         }
         // There is no option to point at, so the error refers to the beginning of the file.
-        error.shouldReportSingleFile(place = "${file.name}:1:1: ", fix = ADD_MULTIPLE_FILES)
+        error.shouldReportSingleFile(
+            place = "${file.name}:1:1: ",
+            kind = "Application Queries",
+            reason = "The Java class of a message declaring an Application Query" +
+                    " must be a top-level class.",
+            fix = ADD_MULTIPLE_FILES
+        )
+        // The file has no option to change.
+        error.message shouldNotContain CHANGE_MULTIPLE_FILES
     }
 }

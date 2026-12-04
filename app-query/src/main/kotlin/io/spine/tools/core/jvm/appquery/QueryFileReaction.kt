@@ -17,14 +17,11 @@ package io.spine.tools.core.jvm.appquery
 import io.spine.server.event.Just
 import io.spine.server.event.NoReaction
 import io.spine.server.event.React
-import io.spine.tools.compiler.Compilation
 import io.spine.tools.compiler.ast.event.FileEntered
-import io.spine.tools.compiler.ast.find
 import io.spine.tools.compiler.ast.matches
-import io.spine.tools.compiler.jvm.JavaFileOptionNames.JAVA_MULTIPLE_FILES
-import io.spine.tools.compiler.jvm.javaMultipleFiles
 import io.spine.tools.compiler.plugin.Reaction
 import io.spine.tools.compiler.settings.loadSettings
+import io.spine.tools.core.jvm.checkJavaMultipleFiles
 import io.spine.tools.core.jvm.settings.AppQueries
 
 /**
@@ -34,10 +31,7 @@ import io.spine.tools.core.jvm.settings.AppQueries
  * A file of Application Queries is a file matching one of the
  * [file patterns][AppQueries.getPatternList] in the settings.
  *
- * If the file sets the `java_multiple_files` option, the error refers to the option
- * and asks to change its value to `true`.
- * Otherwise, the option is `false` by default and there is no declaration to point at,
- * so the error refers to the beginning of the file and asks to add the option.
+ * @see checkJavaMultipleFiles
  */
 internal class QueryFileReaction : Reaction<FileEntered>(), AppQueryPluginComponent {
 
@@ -50,24 +44,11 @@ internal class QueryFileReaction : Reaction<FileEntered>(), AppQueryPluginCompon
 
     @React
     override fun whenever(event: FileEntered): Just<NoReaction> {
-        val file = event.file
-        val isQueryFile = settings.patternList.any { it.matches(file) }
-        if (isQueryFile && !event.header.javaMultipleFiles()) {
-            val option = event.header.optionList.find(JAVA_MULTIPLE_FILES)
-            val span = option?.span?.takeIf { it.startLine > 0 }
-            val fix = if (option != null) {
-                "Please change the value of the `$JAVA_MULTIPLE_FILES` option to `true`."
-            } else {
-                "Please add `option $JAVA_MULTIPLE_FILES = true;` to the file."
-            }
-            Compilation.error(
-                file = file,
-                line = span?.startLine ?: 1,
-                column = span?.startColumn ?: 1,
-                message = "The file matches the file patterns of Application Queries," +
-                        " but does not set the `$JAVA_MULTIPLE_FILES`" +
-                        " option to `true`. The Java class of a message declaring" +
-                        " an Application Query must be a top-level class. $fix"
+        if (settings.patternList.any { it.matches(event.file) }) {
+            event.header.checkJavaMultipleFiles(
+                kind = "Application Queries",
+                reason = "The Java class of a message declaring an Application Query" +
+                        " must be a top-level class."
             )
         }
         return Just.noReaction

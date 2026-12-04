@@ -32,7 +32,8 @@ The repo is a multi-module Gradle build
   (`@Internal`, `@SPI`, `@Beta`, `@Experimental`).
 - `entity` — entity state code generation (columns, queries).
 - `signal` — events, commands, and rejections; includes the rejection
-  throwable codegen (`RThrowablePlugin`).
+  throwable codegen (`RThrowablePlugin`). Files of commands and events
+  must set `java_multiple_files = true`; files of rejections must not.
 - `marker` — interfaces for the `is`/`every_is` Protobuf options.
 - `message-group` — code generation for message groups.
 - `uuid` — conveniences for `UuidValue` messages.

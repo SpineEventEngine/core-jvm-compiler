@@ -17,8 +17,11 @@ package io.spine.tools.core.jvm.appquery
 import io.kotest.matchers.string.shouldNotContain
 import io.spine.testing.compiler.acceptingOnly
 import io.spine.testing.compiler.assertCompilationError
+import io.spine.tools.core.jvm.ADD_MULTIPLE_FILES
+import io.spine.tools.core.jvm.CHANGE_MULTIPLE_FILES
 import io.spine.tools.core.jvm.appquery.given.SingleFileQueriesProto
 import io.spine.tools.core.jvm.placeOf
+import io.spine.tools.core.jvm.shouldReportSingleFile
 import java.nio.file.Path
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -45,6 +48,9 @@ internal class SingleFileQueriesErrorSpec {
         }
         error.shouldReportSingleFile(
             place = file.placeOf("option java_multiple_files = false;"),
+            kind = "Application Queries",
+            reason = "The Java class of a message declaring an Application Query" +
+                    " must be a top-level class.",
             fix = CHANGE_MULTIPLE_FILES
         )
         // Adding the option would duplicate the one already set by the file.
