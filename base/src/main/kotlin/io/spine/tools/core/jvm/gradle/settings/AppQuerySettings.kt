@@ -15,6 +15,7 @@
 package io.spine.tools.core.jvm.gradle.settings
 
 import io.spine.annotation.VisibleForTesting
+import io.spine.base.MessageFile
 import io.spine.tools.compiler.ast.filePattern
 import io.spine.tools.core.jvm.settings.ActionMap
 import io.spine.tools.core.jvm.settings.AppQueries
@@ -61,7 +62,7 @@ public class AppQuerySettings internal constructor(project: Project) :
     GroupedByFilePatterns<AppQueries>(project, DEFAULT_ACTIONS) {
 
     init {
-        convention(filePattern { suffix = QUERIES_FILE_SUFFIX })
+        convention(filePattern { suffix = MessageFile.QUERIES.suffix() })
     }
 
     override fun toProto(): AppQueries {
@@ -72,15 +73,6 @@ public class AppQuerySettings internal constructor(project: Project) :
     }
 
     public companion object {
-
-        /**
-         * The suffix of the names of the files that declare Application Queries by default.
-         *
-         * Equals the suffix of [MessageFile.QUERIES][io.spine.base.MessageFile.QUERIES],
-         * but does not refer to it: the Gradle plugins of a consumer project may run with
-         * an older Base, which has no such file kind.
-         */
-        private const val QUERIES_FILE_SUFFIX: String = "queries.proto"
 
         /**
          * Names of render action classes applied by default to the `Query` messages.

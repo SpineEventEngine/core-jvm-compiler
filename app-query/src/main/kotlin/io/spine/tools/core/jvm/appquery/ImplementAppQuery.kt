@@ -15,6 +15,7 @@
 package io.spine.tools.core.jvm.appquery
 
 import com.google.protobuf.Empty
+import io.spine.base.AppQueryMessage
 import io.spine.tools.code.Java
 import io.spine.tools.compiler.ast.MessageType
 import io.spine.tools.compiler.ast.copy
@@ -25,11 +26,12 @@ import io.spine.tools.compiler.jvm.render.ImplementInterface
 import io.spine.tools.compiler.jvm.render.superInterface
 import io.spine.tools.compiler.render.SourceFile
 import io.spine.tools.core.jvm.appquery.AppQueryPlugin.Companion.RESPONSE
+import io.spine.tools.java.reference
 
 /**
  * Makes the Java class of the `Query` message of an Application Query implement
- * [AppQueryMessage][io.spine.base.AppQueryMessage] parameterized with the class of
- * the `Response` message declared next to the `Query`.
+ * [AppQueryMessage] parameterized with the class of the `Response` message declared
+ * next to the `Query`.
  *
  * ## API Note
  *
@@ -42,10 +44,6 @@ import io.spine.tools.core.jvm.appquery.AppQueryPlugin.Companion.RESPONSE
  * the [doRender] method instead of extending [ImplementInterface] directly.
  * The name of the `Response` class, passed as the generic argument of `AppQueryMessage`,
  * is resolved via [typeSystem], which is not yet initialized when the constructor is called.
- *
- * The interface is named by a string rather than by a class reference.
- * The Compiler runs this action with the Base classes it bundles, which may predate
- * `AppQueryMessage`. Only the generated code needs the interface.
  *
  * @param type The type of the `Query` message.
  * @param file The source code to which the action is applied.
@@ -69,19 +67,11 @@ public class ImplementAppQuery(
             type = type,
             file = file,
             superInterface = superInterface {
-                name = APP_QUERY_MESSAGE
+                name = AppQueryMessage::class.java.reference
                 genericArgument.add(responseClass.canonical)
             },
             context = context
         )
         action.render()
-    }
-
-    private companion object {
-
-        /**
-         * The canonical name of [AppQueryMessage][io.spine.base.AppQueryMessage].
-         */
-        private const val APP_QUERY_MESSAGE: String = "io.spine.base.AppQueryMessage"
     }
 }

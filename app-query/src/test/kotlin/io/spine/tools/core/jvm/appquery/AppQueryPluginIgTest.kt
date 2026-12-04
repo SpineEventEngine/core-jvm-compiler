@@ -79,7 +79,6 @@ internal class AppQueryPluginIgTest {
         val interfaces = queryClass.implementsList?.referenceElements
             ?.map { it.text.filterNot(Char::isWhitespace) }
             .orEmpty()
-        // The real class, rather than the name the plugin uses, catches a typo in that name.
         val appQueryMessage = AppQueryMessage::class.java.canonicalName
         interfaces shouldContain "$appQueryMessage<io.acme.board.ReadBoardStats.Response>"
     }
