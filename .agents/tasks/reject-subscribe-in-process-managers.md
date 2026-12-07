@@ -12,47 +12,53 @@ Compilation of a project with the CoreJvm Gradle Plugin fails when a receptor is
 placed where the runtime never calls it, in Java or Kotlin code:
 
 1. **Unread receptor**: a function annotated with `@Assign`, `@React`, `@Command`,
-   or `@Subscribe` is declared in a class of a handler kind that does not read
+   or `@Subscribe` is declared in a handler class whose base class does not list
    this annotation (e.g. `@Subscribe` in a process manager). Reported at the function.
-2. **Inherited receptor**: a concrete class of a handler kind inherits a method
-   carrying an annotation the kind reads, from a superclass or an interface,
+2. **Inherited receptor**: a concrete handler class inherits a method carrying
+   an annotation its base class lists, from a superclass or an interface,
    and does not declare an override with the same annotation. Reported at the class.
 
-An interface has no kind, so an interface method with an annotation that the kind
-of an implementing class does not read is reported at that class, too.
+The base class of a handler class is the nearest class, starting with the class
+itself, which declares `@Receptors` (core-jvm). An interface has no base class,
+so an interface method with an annotation that the base class of an implementing
+class does not list is reported at that class, too.
 
 Both are suppressed with `@Suppress("MisplacedReceptor")` or
 `@SuppressWarnings("MisplacedReceptor")` on the function, an enclosing class,
 or the file.
 
-The kinds and the message texts come from `io.spine.server.model.HandlerKind`
-in core-jvm, shared with the runtime check, so both report the same text.
+The receptors of each base class come from `@Receptors`, and the message texts from
+`MisplacedReceptors` in core-jvm (`io.spine.server.model`), shared with the runtime
+check, so both report the same text. The processor loads the base class by name
+(approved by the owner), since the texts take a `Class`.
 
 ## Context
 
 - The first version of this PR checked only `@Subscribe` in process managers
   and aggregates (`bebb647539`). The owner chose to widen it to all handler
-  kinds, through the API shared with core-jvm.
-- The runtime counterpart (`MisplacedReceptorError`) and `HandlerKind` are added
-  in core-jvm (SpineEventEngine/core-jvm#1780). The final `HandlerKind`, after
-  the owner redesigned it from an enum:
-  - an annotation class that each model class carries, with `name`, `baseClass`
-    (a `KClass`) and `receptors` (an `Array<KClass>`). `HandlerKind.all` lists
-    the seven kinds; it loads the model classes without initializing them.
-    The kinds are disjoint: no base class derives from another;
-  - the extension functions `unreadReceptor(method, annotation, noun)` and
-    `inheritedReceptor(method, annotation, handlerClass, noun)`, where `method`
-    and `handlerClass` are ready backticked references, and `noun` is
-    `HandlerKind.KOTLIN_NOUN` or `HandlerKind.JAVA_NOUN`;
-  - `receptorAnnotations` and `SUPPRESSION_ID = "MisplacedReceptor"`.
-    `reads()` is internal, so the compiler derives it from `receptors`.
+  classes, through the API shared with core-jvm.
+- The runtime counterpart (`MisplacedReceptorError`) and the shared API are added
+  in core-jvm (SpineEventEngine/core-jvm#1780), package `io.spine.server.model`.
+  After two redesigns by the owner (an enum, then a `HandlerKind` annotation),
+  the API is:
+  - `@Receptors(vararg value: KClass<out Annotation>)` on the seven handler base
+    classes, and `Receptors.all`, the four receptor annotations. The base classes
+    do not derive from one another;
+  - `unreadReceptor(baseClass, method, annotation, noun)` and
+    `inheritedReceptor(baseClass, method, annotation, handlerClass, noun)`
+    (facade `MisplacedReceptors`), and `handlerClassNoun(baseClass)` (facade
+    `HandlerClasses`). `method` and `handlerClass` are ready backticked
+    references; `noun` is `MethodNoun.KOTLIN` or `MethodNoun.JAVA`;
+  - `MisplacedReceptorError.SUPPRESSION_ID = "MisplacedReceptor"`;
+  - No "kind" in the names, at the owner's request; message processing is
+    "handling".
 - Rule 2 as the runtime applies it: only concrete classes are checked. A candidate
-  is a superclass method carrying an annotation the kind reads. It is fine only
+  is a superclass method carrying an annotation the base class lists. It is fine only
   if the class itself declares an override with the same annotation. Private and
   static methods cannot be overridden. A method with only `@ContractFor` is not a
   candidate.
 - Interfaces (agreed with core-jvm later, "option B"): the interfaces implemented
-  by the class or by its superclasses below the kind's base class are walked,
+  by the class or by its superclasses below the base class are walked,
   through superinterfaces. Both rules apply to their methods, and an
   implementation in a superclass does not count as an override. Interfaces
   implemented only by the base class or its ancestors are not walked.
@@ -125,7 +131,21 @@ in core-jvm, shared with the runtime check, so both report the same text.
 - [x] Each error also tells that the class would fail at runtime with
   `MisplacedReceptorError` (`ReceptorErrors.kt`), as the runtime now throws it.
 - [x] Runtime-failure wording committed.
-- [ ] Draft PR until core-jvm publishes `.884`; re-run `/pre-pr` first.
+- [x] `master` merged again (`3999562ef7`); version re-bumped to `.126`
+  (`b5baffe6ec`), as `master` reached `.125`.
+- [x] Adapted to core-jvm `.885` (republished 15:11 from `3563a586cb7`):
+  `HandlerKind` replaced by `@Receptors` on the base classes; `HandlerKinds`
+  became `BaseClass`, which finds the nearest class declaring `@Receptors` and
+  loads it by name; no "kind" in names; nouns "subscriber" and "assignee".
+  Base bumped to `.474`, which `.885` calls (`CharSequences.camelCaseWords`,
+  `withIndefiniteArticle`); with `.472` the texts threw `NoSuchMethodError`.
+- [x] Adapted to `.885` republished at 16:40 from `e94dac5f722`:
+  `handlerClassNoun()`, `MisplacedReceptorError.SUPPRESSION_ID`, `MethodNoun`.
+  The runtime now calls `@JvmSynthetic` receptors, as the processor already
+  assumed; cases added for an unread one and for a synthetic override.
+- [x] Adaptation to `.885` committed, together with the Base `.474` and CoreJvm
+  `.885` versions, so that each commit compiles.
+- [ ] Draft PR until core-jvm publishes `.885`; re-run `/pre-pr` first.
 
 ## Log
 
@@ -141,3 +161,4 @@ in core-jvm, shared with the runtime check, so both report the same text.
   wording, new advice; built against the republished `.884`, all green
 - 2026-12-04 — review fixes committed; adapted to the redesigned `HandlerKind`
 - 2026-12-04 — `master` merged, `config` pulled; errors tell of the runtime failure
+- 2026-12-07 — `master` merged, version `.126`; adapted to `@Receptors` in core-jvm `.885`

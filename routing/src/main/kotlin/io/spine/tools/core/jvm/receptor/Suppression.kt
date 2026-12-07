@@ -17,7 +17,7 @@ package io.spine.tools.core.jvm.receptor
 import com.google.devtools.ksp.symbol.KSAnnotated
 import com.google.devtools.ksp.symbol.KSDeclaration
 import com.google.devtools.ksp.symbol.KSValueArgument
-import io.spine.server.model.HandlerKind
+import io.spine.server.model.MisplacedReceptorError
 
 /**
  * The annotation classes that suppress compiler warnings and errors by their IDs.
@@ -31,12 +31,12 @@ private val suppressions: List<Class<out Annotation>> = listOf(
  * Tells if reporting a misplaced receptor at this symbol is suppressed.
  *
  * The reporting is suppressed with `@Suppress` (Kotlin) or `@SuppressWarnings` (Java)
- * listing [HandlerKind.SUPPRESSION_ID], placed at this symbol, at a declaration
+ * listing [MisplacedReceptorError.SUPPRESSION_ID], placed at this symbol, at a declaration
  * enclosing it, or, in Kotlin, at its file.
  */
 internal fun KSAnnotated.isSuppressed(): Boolean =
     generateSequence(this) { it.enclosing() }
-        .any { it.suppresses(HandlerKind.SUPPRESSION_ID) }
+        .any { it.suppresses(MisplacedReceptorError.SUPPRESSION_ID) }
 
 /**
  * Obtains the declaration enclosing this one or, for a top-level declaration,

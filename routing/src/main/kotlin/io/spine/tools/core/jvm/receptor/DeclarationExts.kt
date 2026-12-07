@@ -26,7 +26,8 @@ import com.google.devtools.ksp.symbol.KSDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSTypeAlias
 import com.google.devtools.ksp.symbol.Modifier
-import io.spine.server.model.HandlerKind
+import io.spine.server.model.MethodNoun
+import io.spine.server.model.Receptors
 import io.spine.string.Diags.backtick
 import io.spine.string.Diags.join
 import io.spine.tools.core.jvm.ksp.processor.msg
@@ -175,7 +176,9 @@ internal val KSFunctionDeclaration.reference: String
 
 /**
  * Obtains the noun for this function in diagnostic messages:
- * [HandlerKind.KOTLIN_NOUN] for Kotlin code, [HandlerKind.JAVA_NOUN] for Java.
+ * [MethodNoun.KOTLIN] for Kotlin code, [MethodNoun.JAVA] for Java.
+ *
+ * The language is told by [msg], which picks the name of the noun.
  */
-internal val KSFunctionDeclaration.noun: String
-    get() = msg(kotlin = HandlerKind.KOTLIN_NOUN, java = HandlerKind.JAVA_NOUN)
+internal val KSFunctionDeclaration.noun: MethodNoun
+    get() = MethodNoun.valueOf(msg(kotlin = MethodNoun.KOTLIN.name, java = MethodNoun.JAVA.name))

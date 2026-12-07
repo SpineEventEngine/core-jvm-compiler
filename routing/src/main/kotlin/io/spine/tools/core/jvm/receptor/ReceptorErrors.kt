@@ -14,8 +14,9 @@
 
 package io.spine.tools.core.jvm.receptor
 
-import io.spine.server.model.HandlerKind
+import io.spine.server.model.MethodNoun
 import io.spine.server.model.MisplacedReceptorError
+import io.spine.server.model.handlerClassNoun
 import io.spine.server.model.inheritedReceptor
 import io.spine.server.model.unreadReceptor
 import io.spine.string.Diags.backtick
@@ -27,32 +28,37 @@ import io.spine.string.Diags.backtick
 private val runtimeError: String = backtick(MisplacedReceptorError::class.java.simpleName)
 
 /**
- * Describes a function marked with a receptor annotation which this kind does not read,
- * and the runtime failure it leads to.
+ * Describes a function marked with a receptor annotation which the classes deriving
+ * from this base class do not call, and the runtime failure it leads to.
  *
  * The [description][unreadReceptor] of the problem is followed by the sentence
  * telling that the handler class would fail at runtime with [MisplacedReceptorError].
  *
  * @param method The reference to the function, ready for the text.
  * @param annotation The receptor annotation of the function.
- * @param noun The word for the function, as [HandlerKind] expects it.
+ * @param noun The word for the function, as [unreadReceptor] expects it.
  * @param handlerClass The reference to the handler class which would fail, ready for
  *  the text, or `null` to name no class. A function declared in an abstract class fails
  *  every handler class derived from it, so no single class is named for it.
  */
-internal fun HandlerKind.unreadReceptorError(
+internal fun BaseClass.unreadReceptorError(
     method: String,
     annotation: Class<out Annotation>,
-    noun: String,
+    noun: MethodNoun,
     handlerClass: String? = null
 ): String {
-    val problem = unreadReceptor(method = method, annotation = annotation, noun = noun)
+    val problem = unreadReceptor(
+        baseClass = cls,
+        method = method,
+        annotation = annotation,
+        noun = noun
+    )
     return "$problem ${runtimeFailure(handlerClass = handlerClass, noun = noun)}"
 }
 
 /**
  * Describes a function that a supertype of a handler class declares with a receptor
- * annotation which this kind reads, and the runtime failure it leads to.
+ * annotation which this base class lists, and the runtime failure it leads to.
  *
  * The [description][inheritedReceptor] of the problem is followed by the sentence
  * telling that the handler class would fail at runtime with [MisplacedReceptorError].
@@ -60,15 +66,16 @@ internal fun HandlerKind.unreadReceptorError(
  * @param method The reference to the function, ready for the text.
  * @param annotation The receptor annotation of the function.
  * @param handlerClass The reference to the handler class, ready for the text.
- * @param noun The word for the function, as [HandlerKind] expects it.
+ * @param noun The word for the function, as [inheritedReceptor] expects it.
  */
-internal fun HandlerKind.inheritedReceptorError(
+internal fun BaseClass.inheritedReceptorError(
     method: String,
     annotation: Class<out Annotation>,
     handlerClass: String,
-    noun: String
+    noun: MethodNoun
 ): String {
     val problem = inheritedReceptor(
+        baseClass = cls,
         method = method,
         annotation = annotation,
         handlerClass = handlerClass,
@@ -78,14 +85,15 @@ internal fun HandlerKind.inheritedReceptorError(
 }
 
 /**
- * Tells that the given handler class of this kind, or any class of this kind
+ * Tells that the given handler class deriving from this base class, or any such class
  * with the function if [handlerClass] is `null`, would fail at runtime.
  */
-private fun HandlerKind.runtimeFailure(handlerClass: String?, noun: String): String {
+private fun BaseClass.runtimeFailure(handlerClass: String?, noun: MethodNoun): String {
+    val classNoun = handlerClassNoun(cls)
     val failing = if (handlerClass != null) {
-        "The $name class $handlerClass"
+        "The $classNoun class $handlerClass"
     } else {
-        "Any $name class with this $noun"
+        "Any $classNoun class with this $noun"
     }
     return "$failing would fail at runtime with $runtimeError."
 }

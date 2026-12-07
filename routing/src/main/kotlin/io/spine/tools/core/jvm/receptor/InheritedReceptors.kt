@@ -19,17 +19,18 @@ import com.google.devtools.ksp.processing.KSPLogger
 import com.google.devtools.ksp.processing.Resolver
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
-import io.spine.server.model.HandlerKind
+import io.spine.server.model.MisplacedReceptorError
+import io.spine.server.model.Receptors
 import io.spine.tools.core.jvm.ksp.processor.diagRef
 
 /**
  * Reports the receptors that a concrete handler class inherits from its supertypes
  * without overriding them.
  *
- * The supertypes are the superclasses of the class below the base class of its kind,
+ * The supertypes are the superclasses of the class below its [base class][BaseClass],
  * and the interfaces implemented by the class or by these superclasses, directly or
- * through superinterfaces. The interfaces implemented only by the base class of
- * the kind or by its ancestors are not checked.
+ * through superinterfaces. The interfaces implemented only by the base class
+ * or by its ancestors are not checked.
  *
  * The runtime collects the receptors of a handler class only among the methods
  * declared in the class itself. A receptor declared in a supertype is called only
@@ -43,14 +44,14 @@ import io.spine.tools.core.jvm.ksp.processor.diagRef
  * If a method overridden in the supertypes carries the same receptor annotation
  * in several of its declarations, only the most derived of them is reported.
  *
- * An interface has no kind of its own, so a function of an interface annotated with
- * a receptor annotation that the kind of the class does not read is reported here too,
- * rather than at the function.
+ * An interface has no base class, so a function of an interface annotated with
+ * a receptor annotation that the base class of the class does not list is reported
+ * here too, rather than at the function.
  *
  * All the errors are reported at the class.
  *
  * The class is not checked if it, a declaration enclosing it, or its file is annotated
- * with `@Suppress` or `@SuppressWarnings` listing [HandlerKind.SUPPRESSION_ID].
+ * with `@Suppress` or `@SuppressWarnings` listing [MisplacedReceptorError.SUPPRESSION_ID].
  * A function of a supertype annotated so, or enclosed in such a declaration or file,
  * is not reported. It still hides the declarations it overrides, so they are not
  * reported either.
@@ -65,38 +66,38 @@ internal class InheritedReceptors(
 ) {
 
     /**
-     * Reports the receptors that the given class of the given [kind] inherits
-     * without overriding, and the functions of the interfaces it implements
-     * annotated with a receptor annotation that the kind does not read.
+     * Reports the receptors that the given class deriving from the given [base] class
+     * inherits without overriding, and the functions of the interfaces it implements
+     * annotated with a receptor annotation that the base class does not list.
      */
-    fun check(cls: KSClassDeclaration, kind: HandlerKind) {
+    fun check(cls: KSClassDeclaration, base: BaseClass) {
         if (cls.isSuppressed()) {
             return
         }
         val superclasses = cls.superclasses()
-            .takeWhile { it.qualifiedName?.asString() != kind.baseClassName }
+            .takeWhile { it.qualifiedName?.asString() != base.name }
             .toList()
         val interfaces = (listOf(cls) + superclasses).interfaces()
-        checkUnread(cls = cls, kind = kind, interfaces = interfaces)
-        checkInherited(cls = cls, kind = kind, supertypes = superclasses + interfaces)
+        checkUnread(cls = cls, base = base, interfaces = interfaces)
+        checkInherited(cls = cls, base = base, supertypes = superclasses + interfaces)
     }
 
     /**
      * Reports the functions of the given interfaces annotated with a receptor annotation
-     * that the [kind] does not read.
+     * that the [base] class does not list.
      */
     private fun checkUnread(
         cls: KSClassDeclaration,
-        kind: HandlerKind,
+        base: BaseClass,
         interfaces: List<KSClassDeclaration>
     ) {
-        val unread = HandlerKind.receptorAnnotations.filterNot { kind.reads(it) }
+        val unread = Receptors.all.filterNot { base.reads(it) }
         val functions = interfaces
             .flatMap { it.getDeclaredFunctions() }
             .filterNot { it.isSuppressed() }
         functions.forEach { function ->
             unread.filter { function.hasAnnotation(it) }.forEach { annotation ->
-                val message = kind.unreadReceptorError(
+                val message = base.unreadReceptorError(
                     method = function.reference,
                     annotation = annotation,
                     noun = function.noun,
@@ -109,17 +110,17 @@ internal class InheritedReceptors(
 
     /**
      * Reports the functions of the given supertypes that carry an annotation
-     * the [kind] reads, unless the class overrides them with the same annotation.
+     * the [base] class lists, unless the class overrides them with the same annotation.
      *
      * A suppressed function is not reported, but it still hides the functions
      * it overrides.
      */
     private fun checkInherited(
         cls: KSClassDeclaration,
-        kind: HandlerKind,
+        base: BaseClass,
         supertypes: List<KSClassDeclaration>
     ) {
-        val receptors = kind.receptorClasses
+        val receptors = base.receptors
         val ownFunctions = cls.getDeclaredFunctions().toList()
         val candidates = supertypes
             .flatMap { it.getDeclaredFunctions() }
@@ -131,7 +132,7 @@ internal class InheritedReceptors(
                 .filterNot { otherCandidates.overrides(candidate, it) }
                 .filterNot { ownFunctions.overrides(candidate, it) }
                 .forEach {
-                    reportInherited(cls = cls, kind = kind, candidate = candidate, annotation = it)
+                    reportInherited(cls = cls, base = base, candidate = candidate, annotation = it)
                 }
         }
     }
@@ -142,11 +143,11 @@ internal class InheritedReceptors(
      */
     private fun reportInherited(
         cls: KSClassDeclaration,
-        kind: HandlerKind,
+        base: BaseClass,
         candidate: KSFunctionDeclaration,
         annotation: Class<out Annotation>
     ) {
-        val message = kind.inheritedReceptorError(
+        val message = base.inheritedReceptorError(
             method = candidate.reference,
             annotation = annotation,
             handlerClass = cls.diagRef,

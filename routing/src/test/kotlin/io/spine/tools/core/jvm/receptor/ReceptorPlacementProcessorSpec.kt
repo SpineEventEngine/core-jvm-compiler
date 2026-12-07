@@ -45,7 +45,7 @@ import org.junit.jupiter.api.Test
  * Checks that [ReceptorPlacementProcessor] rejects receptors placed where
  * the runtime never calls them, and only those.
  *
- * The texts of the diagnostics come from `HandlerKind` of the CoreJvm server, followed by
+ * The texts of the diagnostics come from `MisplacedReceptors` of the CoreJvm server, followed by
  * the sentence telling that the handler class would fail at runtime with
  * `MisplacedReceptorError`. They are spelled out here, so that the tests pin the text
  * the developers see.
@@ -106,7 +106,7 @@ internal class ReceptorPlacementProcessorSpec {
     }
 
     @Nested inner class
-    `report a receptor that the kind does not read` {
+    `report a receptor that the base class does not list` {
 
         @Test
         fun `in a Java process manager`() {
@@ -167,6 +167,29 @@ internal class ReceptorPlacementProcessorSpec {
                 it shouldContain "Any process manager class with this function would fail" +
                         " at runtime with $RUNTIME_ERROR."
             }
+        }
+
+        @Test
+        fun `in a function hidden from Java`() {
+            val result = compile(kotlinFile("HiddenInspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.core.Subscribe
+                import io.spine.given.devices.events.DeviceRegistered
+                import io.spine.server.procman.ProcessManager
+
+                class HiddenInspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @JvmSynthetic
+                    @Subscribe
+                    fun onRegistered(event: DeviceRegistered) = Unit
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContain "The function `$PKG.HiddenInspectionProcess" +
+                    ".onRegistered(DeviceRegistered)` is annotated with $SUBSCRIBE_REF"
         }
 
         @Test
@@ -364,7 +387,7 @@ internal class ReceptorPlacementProcessorSpec {
         }
 
         @Test
-        fun `in an event subscriber`() {
+        fun `in a subscriber`() {
             val result = compile(javaFile("StatusWatcher", """
                 package io.spine.given.devices;
 
@@ -394,18 +417,18 @@ internal class ReceptorPlacementProcessorSpec {
             result.exitCode shouldBe COMPILATION_ERROR
             result.messages.let {
                 it shouldContain "The method `$PKG.StatusWatcher.react(StatusReported)` is" +
-                        " annotated with $REACT_REF, but event subscribers do not react to" +
+                        " annotated with $REACT_REF, but subscribers do not react to" +
                         " events, so the method would never be called. Please use" +
-                        " $SUBSCRIBE_REF to handle events in an event subscriber."
+                        " $SUBSCRIBE_REF to handle events in a subscriber."
                 it shouldContain "`$PKG.StatusWatcher.assign(RegisterDevice)` is annotated" +
-                        " with $ASSIGN_REF, but event subscribers are not command assignees"
+                        " with $ASSIGN_REF, but subscribers are not command assignees"
                 it shouldContain "`$PKG.StatusWatcher.command(StatusReported)` is annotated" +
-                        " with $COMMAND_REF, but event subscribers do not generate commands"
+                        " with $COMMAND_REF, but subscribers do not generate commands"
             }
         }
 
         @Test
-        fun `in a command assignee`() {
+        fun `in an assignee`() {
             val result = compile(kotlinFile("RegistrationAssignee", """
                 package io.spine.given.devices
 
@@ -432,15 +455,17 @@ internal class ReceptorPlacementProcessorSpec {
             result.exitCode shouldBe COMPILATION_ERROR
             result.messages.let {
                 it shouldContain "`$PKG.RegistrationAssignee.subscribe(StatusReported)` is" +
-                        " annotated with $SUBSCRIBE_REF, but command assignees do not" +
+                        " annotated with $SUBSCRIBE_REF, but assignees do not" +
                         " subscribe to events, so the function would never be called."
                 it shouldContain "`$PKG.RegistrationAssignee.react(StatusReported)` is" +
-                        " annotated with $REACT_REF, but command assignees do not react" +
+                        " annotated with $REACT_REF, but assignees do not react" +
                         " to events, so the function would never be called."
                 it shouldContain "`$PKG.RegistrationAssignee.command(RegisterDevice)` is" +
-                        " annotated with $COMMAND_REF, but command assignees do not" +
+                        " annotated with $COMMAND_REF, but assignees do not" +
                         " generate commands"
-                it shouldNotContain "to handle events in a command assignee"
+                it shouldContain "Any assignee class with this function would fail" +
+                        " at runtime with $RUNTIME_ERROR."
+                it shouldNotContain "to handle events in an assignee"
             }
         }
 
@@ -486,7 +511,7 @@ internal class ReceptorPlacementProcessorSpec {
     }
 
     @Test
-    fun `accept the receptors that the kinds read`() {
+    fun `accept the receptors that the base classes list`() {
         val result = compile(kotlinFile("Handlers", """
             package io.spine.given.devices
 
@@ -1098,6 +1123,33 @@ internal class ReceptorPlacementProcessorSpec {
         }
 
         @Test
+        fun `overridden with a function hidden from Java`() {
+            val result = compile(kotlinFile("HiddenScheduledInspection", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                abstract class BaseInspection :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @React
+                    open fun on(event: StatusReported) = Unit
+                }
+
+                class HiddenScheduledInspection : BaseInspection() {
+
+                    @JvmSynthetic
+                    @React
+                    override fun on(event: StatusReported) = Unit
+                }
+                """))
+
+            result.shouldCompile()
+        }
+
+        @Test
         fun `declared package-private and overridden in a Java class of the package`() {
             val result = compile(javaFile("Inspections", """
                 package io.spine.given.devices;
@@ -1582,6 +1634,34 @@ internal class ReceptorPlacementProcessorSpec {
                 fun on(event: StatusReported) = Unit
             }
             """), withServer = false)
+
+        result.shouldCompile()
+    }
+
+    /**
+     * Application classes should not declare `@Receptors`. The processor cannot load
+     * a class declared in the compiled sources, so it does not check the classes
+     * deriving from such a class, and leaves them to the runtime.
+     */
+    @Test
+    fun `skip a base class declared in the sources`() {
+        val result = compile(kotlinFile("StatusHandler", """
+            package io.spine.given.devices
+
+            import io.spine.core.Subscribe
+            import io.spine.given.devices.events.StatusReported
+            import io.spine.server.event.React
+            import io.spine.server.model.Receptors
+
+            @Receptors(React::class)
+            abstract class CustomHandler {
+
+                @Subscribe
+                fun on(event: StatusReported) = Unit
+            }
+
+            class StatusHandler : CustomHandler()
+            """))
 
         result.shouldCompile()
     }

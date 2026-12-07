@@ -22,43 +22,45 @@ import com.google.devtools.ksp.processing.SymbolProcessor
 import com.google.devtools.ksp.symbol.KSAnnotated
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
-import io.spine.server.model.HandlerKind
+import io.spine.server.model.MisplacedReceptorError
+import io.spine.server.model.Receptors
 
 /**
  * Reports receptors that the runtime would never call because of where they are declared.
  *
  * The processor reports the cases that the runtime rejects when it builds the model
  * of a handler class, as far as they are visible in the sources of the compiled module.
- * Each error describes the problem with the text provided by [HandlerKind], and tells
- * that the handler class would fail at runtime with
- * [MisplacedReceptorError][io.spine.server.model.MisplacedReceptorError].
+ * A handler class derives from a [base class][BaseClass], which lists in [Receptors]
+ * the annotations of the receptors that the handler classes call.
+ *
+ * Each error describes the problem with the text provided by the server, and tells
+ * that the handler class would fail at runtime with [MisplacedReceptorError].
  * The cases are:
  *
- *  1. A function annotated with one of [HandlerKind.receptorAnnotations] is declared
- *     in a class of a kind whose [receptors][HandlerKind.receptors] do not include
- *     the annotation.
+ *  1. A function annotated with one of [Receptors.all] is declared in a handler class
+ *     whose base class does not list the annotation.
  *     For example, process managers do not subscribe to events, so a function annotated
  *     with [Subscribe][io.spine.core.Subscribe] in a process manager is never called.
  *     The error is reported at the function, whether its class is abstract or not.
- *  2. A concrete class of a kind inherits a receptor from a superclass or an interface
+ *  2. A concrete handler class inherits a receptor from a superclass or an interface
  *     and does not override it with the same annotation. The error is reported
  *     at the class. See [InheritedReceptors].
  *
- * An interface has no kind of its own, so a function of an interface annotated with
- * an annotation that the kind of an implementing class does not read is reported
+ * An interface has no base class, so a function of an interface annotated with
+ * an annotation that the base class of an implementing class does not list is reported
  * at the concrete class, together with the second case.
  *
- * A receptor of a library superclass annotated with an annotation that the kind
- * does not read is left to the runtime: the first case covers only the functions
- * in the sources, and the second only the annotations that the kind reads.
+ * A receptor of a library superclass annotated with an annotation that the base class
+ * does not list is left to the runtime: the first case covers only the functions
+ * in the sources, and the second only the annotations that the base class lists.
  *
  * A function is not reported if it, a declaration enclosing it, or its file is annotated
- * with `@Suppress` or `@SuppressWarnings` listing [HandlerKind.SUPPRESSION_ID].
+ * with `@Suppress` or `@SuppressWarnings` listing [MisplacedReceptorError.SUPPRESSION_ID].
  * Such an annotation on a class, or on a declaration or file enclosing it, turns off
  * the second case for the class. See [InheritedReceptors] for the details.
  *
- * The check is skipped if the base classes of the kinds are not in the compilation
- * classpath. This is the case for a module that does not depend on the server.
+ * The check is skipped if [Receptors] is not in the compilation classpath.
+ * This is the case for a module that does not depend on the server.
  * Such a module can still use `@Subscribe`, which comes from the `core` artifact.
  */
 internal class ReceptorPlacementProcessor(
@@ -86,30 +88,29 @@ internal class ReceptorPlacementProcessor(
     private var pendingClasses: List<String> = emptyList()
 
     override fun process(resolver: Resolver): List<KSAnnotated> {
-        val kinds = HandlerKinds.resolve(resolver) ?: return emptyList()
-        checkInheritedReceptors(resolver, kinds)
-        return checkUnreadReceptors(resolver, kinds)
+        if (resolver.classByName(Receptors::class.java.canonicalName) == null) {
+            return emptyList()
+        }
+        checkInheritedReceptors(resolver)
+        return checkUnreadReceptors(resolver)
     }
 
     /**
-     * Reports the functions annotated with a receptor annotation that the kind
-     * of their declaring class does not read.
+     * Reports the functions annotated with a receptor annotation that the base class
+     * of their declaring class does not list.
      *
      * @return the functions whose declaring classes have unresolved supertypes.
      *  KSP passes them again in the next round.
      */
-    private fun checkUnreadReceptors(
-        resolver: Resolver,
-        kinds: HandlerKinds
-    ): List<KSAnnotated> {
+    private fun checkUnreadReceptors(resolver: Resolver): List<KSAnnotated> {
         // A function with several receptor annotations is deferred only once.
         val deferred = mutableSetOf<KSAnnotated>()
-        for (annotation in HandlerKind.receptorAnnotations) {
+        for (annotation in Receptors.all) {
             val (checkable, waiting) = resolver
                 .getSymbolsWithAnnotation(annotation.canonicalName)
                 .partition { it.hasResolvedDeclaringClass() }
             checkable.filterIsInstance<KSFunctionDeclaration>()
-                .forEach { it.checkReadBy(annotation, kinds) }
+                .forEach { it.checkReadBy(annotation) }
             deferred += waiting
         }
         return deferred.toList()
@@ -120,7 +121,7 @@ internal class ReceptorPlacementProcessor(
      *
      * The check of a function reads nothing but these supertypes. If one of them
      * is not available yet, for example, because another processor generates it
-     * in a later round, the check could not tell the kind of the class,
+     * in a later round, the check could not tell the base class of the class,
      * so the function is deferred.
      *
      * Returns `true` for a symbol that is not a member function, as there is nothing
@@ -135,15 +136,12 @@ internal class ReceptorPlacementProcessor(
 
     /**
      * Reports an error if this function, annotated with the given [annotation],
-     * is declared in a class of a kind that does not read the annotation.
+     * is declared in a handler class whose base class does not list the annotation.
      */
-    private fun KSFunctionDeclaration.checkReadBy(
-        annotation: Class<out Annotation>,
-        kinds: HandlerKinds
-    ) {
-        val kind = (parentDeclaration as? KSClassDeclaration)?.let(kinds::of)
-        if (kind != null && !kind.reads(annotation) && !isSuppressed()) {
-            val message = kind.unreadReceptorError(
+    private fun KSFunctionDeclaration.checkReadBy(annotation: Class<out Annotation>) {
+        val base = (parentDeclaration as? KSClassDeclaration)?.let(BaseClass::of)
+        if (base != null && !base.reads(annotation) && !isSuppressed()) {
+            val message = base.unreadReceptorError(
                 method = reference,
                 annotation = annotation,
                 noun = noun
@@ -158,14 +156,14 @@ internal class ReceptorPlacementProcessor(
      *
      * A class with unresolved supertypes is left pending until the next round.
      */
-    private fun checkInheritedReceptors(resolver: Resolver, kinds: HandlerKinds) {
+    private fun checkInheritedReceptors(resolver: Resolver) {
         val pending = pendingClasses.mapNotNull { resolver.classByName(it) }
         val (ready, waiting) = (resolver.newConcreteClasses() + pending)
             .partition { it.hasResolvedSupertypes() }
         pendingClasses = waiting.mapNotNull { it.qualifiedName?.asString() }
         val inheritedReceptors = InheritedReceptors(resolver, logger)
         ready.forEach { cls ->
-            kinds.of(cls)?.let { kind -> inheritedReceptors.check(cls, kind) }
+            BaseClass.of(cls)?.let { base -> inheritedReceptors.check(cls, base) }
         }
     }
 }
