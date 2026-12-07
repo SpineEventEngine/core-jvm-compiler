@@ -145,7 +145,13 @@ check, so both report the same text. The processor loads the base class by name
   assumed; cases added for an unread one and for a synthetic override.
 - [x] Adaptation to `.885` committed, together with the Base `.474` and CoreJvm
   `.885` versions, so that each commit compiles.
-- [ ] Draft PR until core-jvm publishes `.885`; re-run `/pre-pr` first.
+- [x] `Compiler` bumped to `.092` (Maven Local only; compiler repo branch
+  `claude/core-jvm-885`), built on CoreJvm `.885` and Base `.474`, as the owner
+  chose. In a consumer project the KSP processor gets `spine-server` only via
+  `core-jvm-plugins` → `compiler-api`; with `.091` that was `.882`, which has no
+  `Receptors`. Now `.885` and `spine-base` `.474`. 609 tests green.
+- [ ] Draft PR until core-jvm publishes `.885` and the Compiler `.092`;
+  re-run `/pre-pr` first.
 
 ## Log
 
