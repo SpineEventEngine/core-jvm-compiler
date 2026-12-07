@@ -68,37 +68,6 @@ internal abstract class AppQueryPluginTestSetup : PluginTestSetup<AppQueries>(
 }
 
 /**
- * Asserts that this error tells that a file of Application Queries does not set
- * the `java_multiple_files` option to `true`, refers to the given [place],
- * and gives the given [fix].
- *
- * @param place The place in the file in the format of [placeOf].
- * @param fix The sentence telling how to fix the file.
- */
-internal fun Compilation.Error.shouldReportSingleFile(place: String, fix: String) {
-    message.let {
-        it shouldContain place
-        it shouldContain "The file matches the file patterns of Application Queries"
-        it shouldContain "does not set the `java_multiple_files` option to `true`"
-        it shouldContain fix
-    }
-}
-
-/**
- * The fix suggested for a file of Application Queries which sets
- * the `java_multiple_files` option to `false`.
- */
-internal const val CHANGE_MULTIPLE_FILES: String =
-    "Please change the value of the `java_multiple_files` option to `true`."
-
-/**
- * The fix suggested for a file of Application Queries which does not set
- * the `java_multiple_files` option.
- */
-internal const val ADD_MULTIPLE_FILES: String =
-    "Please add `option java_multiple_files = true;` to the file."
-
-/**
  * Asserts that this error tells that the given [type] nests the [present] message,
  * but not the [missing] one, and that it refers to the declaration of the [type].
  */

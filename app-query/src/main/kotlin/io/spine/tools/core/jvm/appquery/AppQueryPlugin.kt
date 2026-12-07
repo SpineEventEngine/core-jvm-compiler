@@ -28,14 +28,14 @@ import io.spine.tools.compiler.plugin.Plugin
  * By default, the `Query` class implements [AppQueryMessage][io.spine.base.AppQueryMessage]
  * parameterized with the class of the `Response`.
  *
- * @see QueryFileReaction
+ * @see QueryMultipleFilesReaction
  * @see AppQueryDiscovery
  * @see AppQueryRenderer
  * @see io.spine.tools.core.jvm.gradle.settings.AppQuerySettings
  */
 public class AppQueryPlugin : Plugin(
     reactions = setOf(
-        QueryFileReaction(),
+        QueryMultipleFilesReaction(),
         AppQueryDiscovery()
     ),
     views = setOf(DiscoveredAppQueriesView::class.java),
