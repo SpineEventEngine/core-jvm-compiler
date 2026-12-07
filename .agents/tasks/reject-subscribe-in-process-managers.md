@@ -119,9 +119,13 @@ in core-jvm, shared with the runtime check, so both report the same text.
   `HandlerKind.all`, `KClass` members, extension texts, noun constants.
   Parity cases for package-private Java receptors, which the runtime now
   matches by the JVM rules. 76 routing tests and full `build dokkaGenerate` green.
-- [ ] Commit the adaptation — awaiting the owner.
-- [ ] Merge `master` (CoreJvm `.882` there) and `./config/pull` — the owner's call.
-- [ ] Draft PR until core-jvm publishes `.884`; merge `master` on request.
+- [x] Adaptation committed (`77ffcee657`).
+- [x] `master` merged and `./config/pull` run (`28a5dedb53`..`e79d9490da`);
+  rolled-back `local/` pins restored; `.claude/settings.json` kept as it was.
+- [x] Each error also tells that the class would fail at runtime with
+  `MisplacedReceptorError` (`ReceptorErrors.kt`), as the runtime now throws it.
+- [x] Runtime-failure wording committed.
+- [ ] Draft PR until core-jvm publishes `.884`; re-run `/pre-pr` first.
 
 ## Log
 
@@ -136,3 +140,4 @@ in core-jvm, shared with the runtime check, so both report the same text.
 - 2026-12-04 — core-jvm decisions mirrored: interfaces checked, "supertype"
   wording, new advice; built against the republished `.884`, all green
 - 2026-12-04 — review fixes committed; adapted to the redesigned `HandlerKind`
+- 2026-12-04 — `master` merged, `config` pulled; errors tell of the runtime failure

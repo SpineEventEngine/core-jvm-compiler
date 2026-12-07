@@ -45,8 +45,10 @@ import org.junit.jupiter.api.Test
  * Checks that [ReceptorPlacementProcessor] rejects receptors placed where
  * the runtime never calls them, and only those.
  *
- * The texts of the diagnostics come from `HandlerKind` of the CoreJvm server. They are
- * spelled out here, so that the tests pin the text the developers see.
+ * The texts of the diagnostics come from `HandlerKind` of the CoreJvm server, followed by
+ * the sentence telling that the handler class would fail at runtime with
+ * `MisplacedReceptorError`. They are spelled out here, so that the tests pin the text
+ * the developers see.
  *
  * The tests use types from the Protobuf code generated for the `given.devices` proto package.
  */
@@ -82,6 +84,11 @@ internal class ReceptorPlacementProcessorSpec {
          * The package of the classes declared in the tests.
          */
         private const val PKG = "io.spine.given.devices"
+
+        /**
+         * The reference to the error which the runtime throws for a misplaced receptor.
+         */
+        private const val RUNTIME_ERROR = "`MisplacedReceptorError`"
     }
 
     private fun compile(
@@ -124,7 +131,9 @@ internal class ReceptorPlacementProcessorSpec {
                     "The method `$PKG.InspectionProcess.on(StatusReported)` is annotated" +
                     " with $SUBSCRIBE_REF, but process managers do not subscribe to events," +
                     " so the method would never be called." +
-                    " Please use $REACT_REF to handle events in a process manager."
+                    " Please use $REACT_REF to handle events in a process manager." +
+                    " Any process manager class with this method would fail at runtime" +
+                    " with $RUNTIME_ERROR."
         }
 
         @Test
@@ -155,6 +164,8 @@ internal class ReceptorPlacementProcessorSpec {
                 it shouldContain "The function `$PKG.InspectionProcess.onStatus(" +
                         "StatusReported)` is annotated with $SUBSCRIBE_REF"
                 it shouldContain "so the function would never be called"
+                it shouldContain "Any process manager class with this function would fail" +
+                        " at runtime with $RUNTIME_ERROR."
             }
         }
 
@@ -233,7 +244,9 @@ internal class ReceptorPlacementProcessorSpec {
                         "The function `$PKG.StatusSubscriber.on(StatusReported)` is annotated" +
                         " with $SUBSCRIBE_REF, but process managers do not subscribe to events," +
                         " so the function would never be called." +
-                        " Please use $REACT_REF to handle events in a process manager."
+                        " Please use $REACT_REF to handle events in a process manager." +
+                        " The process manager class `$PKG.InspectionProcess` would fail" +
+                        " at runtime with $RUNTIME_ERROR."
             }
         }
 
@@ -605,7 +618,9 @@ internal class ReceptorPlacementProcessorSpec {
                     " `$PKG.ScheduledInspection`, and only the receptors declared in the" +
                     " class itself are called. Override the function in" +
                     " `$PKG.ScheduledInspection`, or move it there if it cannot be" +
-                    " overridden, and annotate it with $REACT_REF."
+                    " overridden, and annotate it with $REACT_REF." +
+                    " The process manager class `$PKG.ScheduledInspection` would fail" +
+                    " at runtime with $RUNTIME_ERROR."
         }
 
         @Test

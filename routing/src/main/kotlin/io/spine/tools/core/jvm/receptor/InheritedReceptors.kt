@@ -20,8 +20,6 @@ import com.google.devtools.ksp.processing.Resolver
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import io.spine.server.model.HandlerKind
-import io.spine.server.model.inheritedReceptor
-import io.spine.server.model.unreadReceptor
 import io.spine.tools.core.jvm.ksp.processor.diagRef
 
 /**
@@ -98,10 +96,11 @@ internal class InheritedReceptors(
             .filterNot { it.isSuppressed() }
         functions.forEach { function ->
             unread.filter { function.hasAnnotation(it) }.forEach { annotation ->
-                val message = kind.unreadReceptor(
+                val message = kind.unreadReceptorError(
                     method = function.reference,
                     annotation = annotation,
-                    noun = function.noun
+                    noun = function.noun,
+                    handlerClass = cls.diagRef
                 )
                 logger.error(message, cls)
             }
@@ -147,7 +146,7 @@ internal class InheritedReceptors(
         candidate: KSFunctionDeclaration,
         annotation: Class<out Annotation>
     ) {
-        val message = kind.inheritedReceptor(
+        val message = kind.inheritedReceptorError(
             method = candidate.reference,
             annotation = annotation,
             handlerClass = cls.diagRef,

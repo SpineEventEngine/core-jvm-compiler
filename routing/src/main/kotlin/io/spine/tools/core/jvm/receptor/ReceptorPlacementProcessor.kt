@@ -23,14 +23,16 @@ import com.google.devtools.ksp.symbol.KSAnnotated
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import io.spine.server.model.HandlerKind
-import io.spine.server.model.unreadReceptor
 
 /**
  * Reports receptors that the runtime would never call because of where they are declared.
  *
  * The processor reports the cases that the runtime rejects when it builds the model
  * of a handler class, as far as they are visible in the sources of the compiled module.
- * The texts of the errors are provided by [HandlerKind]:
+ * Each error describes the problem with the text provided by [HandlerKind], and tells
+ * that the handler class would fail at runtime with
+ * [MisplacedReceptorError][io.spine.server.model.MisplacedReceptorError].
+ * The cases are:
  *
  *  1. A function annotated with one of [HandlerKind.receptorAnnotations] is declared
  *     in a class of a kind whose [receptors][HandlerKind.receptors] do not include
@@ -141,7 +143,7 @@ internal class ReceptorPlacementProcessor(
     ) {
         val kind = (parentDeclaration as? KSClassDeclaration)?.let(kinds::of)
         if (kind != null && !kind.reads(annotation) && !isSuppressed()) {
-            val message = kind.unreadReceptor(
+            val message = kind.unreadReceptorError(
                 method = reference,
                 annotation = annotation,
                 noun = noun
