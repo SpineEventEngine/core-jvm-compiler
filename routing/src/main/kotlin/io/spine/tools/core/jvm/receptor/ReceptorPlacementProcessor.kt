@@ -110,7 +110,7 @@ internal class ReceptorPlacementProcessor(
                 .getSymbolsWithAnnotation(annotation.canonicalName)
                 .partition { it.hasResolvedDeclaringClass() }
             checkable.filterIsInstance<KSFunctionDeclaration>()
-                .forEach { it.checkReadBy(annotation) }
+                .forEach { it.checkSupportedBy(annotation) }
             deferred += waiting
         }
         return deferred.toList()
@@ -136,11 +136,11 @@ internal class ReceptorPlacementProcessor(
 
     /**
      * Reports an error if this function, annotated with the given [annotation],
-     * is declared in a handler class whose base class does not list the annotation.
+     * is declared in a handler class whose base class does not support the annotation.
      */
-    private fun KSFunctionDeclaration.checkReadBy(annotation: Class<out Annotation>) {
+    private fun KSFunctionDeclaration.checkSupportedBy(annotation: Class<out Annotation>) {
         val base = (parentDeclaration as? KSClassDeclaration)?.let(BaseClass::of)
-        if (base != null && !base.reads(annotation) && !isSuppressed()) {
+        if (base != null && !base.supports(annotation) && !isSuppressed()) {
             val message = base.unreadReceptorError(
                 method = reference,
                 annotation = annotation,

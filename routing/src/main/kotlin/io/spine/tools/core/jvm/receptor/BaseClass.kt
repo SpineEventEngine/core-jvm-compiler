@@ -26,22 +26,23 @@ import io.spine.server.model.Receptors
  * The loaded class tells which receptors the handler classes call, and it is passed
  * to the texts of the errors.
  *
- * @property name The qualified name of the base class.
  * @property cls The base class, loaded from the classpath of the processor.
  * @property receptors The annotations of the receptors that the classes deriving
  *  from the base class call.
  */
 internal class BaseClass private constructor(
-    val name: String,
     val cls: Class<*>,
     val receptors: List<Class<out Annotation>>
 ) {
 
     /**
-     * Tells if the classes deriving from this base class call the functions marked
-     * with the given annotation.
+     * Tells if this base class supports receptors with the given annotation.
+     *
+     * The runtime calls such receptors of the classes deriving from this base class,
+     * and never calls the receptors with an annotation which the base class
+     * does not support.
      */
-    fun reads(annotation: Class<out Annotation>): Boolean = annotation in receptors
+    fun supports(annotation: Class<out Annotation>): Boolean = annotation in receptors
 
     companion object {
 
@@ -72,7 +73,7 @@ internal class BaseClass private constructor(
         private fun load(name: String): BaseClass? {
             val cls = loadClass(name) ?: return null
             return cls.getDeclaredAnnotation(Receptors::class.java)?.let { receptors ->
-                BaseClass(name = name, cls = cls, receptors = receptors.value.map { it.java })
+                BaseClass(cls = cls, receptors = receptors.value.map { it.java })
             }
         }
 

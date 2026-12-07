@@ -75,7 +75,7 @@ internal class InheritedReceptors(
             return
         }
         val superclasses = cls.superclasses()
-            .takeWhile { it.qualifiedName?.asString() != base.name }
+            .takeWhile { it.qualifiedName?.asString() != base.cls.canonicalName }
             .toList()
         val interfaces = (listOf(cls) + superclasses).interfaces()
         checkUnread(cls = cls, base = base, interfaces = interfaces)
@@ -91,7 +91,7 @@ internal class InheritedReceptors(
         base: BaseClass,
         interfaces: List<KSClassDeclaration>
     ) {
-        val unread = Receptors.all.filterNot { base.reads(it) }
+        val unread = Receptors.all.filterNot { base.supports(it) }
         val functions = interfaces
             .flatMap { it.getDeclaredFunctions() }
             .filterNot { it.isSuppressed() }
