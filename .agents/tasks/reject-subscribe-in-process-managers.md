@@ -11,8 +11,8 @@ started: 2026-12-04
 Compilation of a project with the CoreJvm Gradle Plugin fails when a receptor is
 placed where the runtime never calls it, in Java or Kotlin code:
 
-1. **Unread receptor**: a function annotated with `@Assign`, `@React`, `@Command`,
-   or `@Subscribe` is declared in a handler class whose base class does not list
+1. **Unsupported receptor**: a function annotated with `@Assign`, `@React`, `@Command`,
+   or `@Subscribe` is declared in a handler class whose base class does not support
    this annotation (e.g. `@Subscribe` in a process manager). Reported at the function.
 2. **Inherited receptor**: a concrete handler class inherits a method carrying
    an annotation its base class lists, from a superclass or an interface,
@@ -44,7 +44,8 @@ check, so both report the same text. The processor loads the base class by name
   - `@Receptors(vararg value: KClass<out Annotation>)` on the seven handler base
     classes, and `Receptors.all`, the four receptor annotations. The base classes
     do not derive from one another;
-  - `unreadReceptor(baseClass, method, annotation, noun)` and
+  - `unsupportedReceptor(baseClass, method, annotation, noun)` (`unreadReceptor()`
+    before `.890`, SpineEventEngine/core-jvm#1782) and
     `inheritedReceptor(baseClass, method, annotation, handlerClass, noun)`
     (facade `MisplacedReceptors`), and `handlerClassNoun(baseClass)` (facade
     `HandlerClasses`). `method` and `handlerClass` are ready backticked
@@ -150,7 +151,29 @@ check, so both report the same text. The processor loads the base class by name
   chose. In a consumer project the KSP processor gets `spine-server` only via
   `core-jvm-plugins` → `compiler-api`; with `.091` that was `.882`, which has no
   `Receptors`. Now `.885` and `spine-base` `.474`. 609 tests green.
-- [ ] Draft PR until core-jvm publishes `.885` and the Compiler `.092`;
+- [x] Terminology, as the owner chose: a base class *supports* the receptor
+  annotations it lists in `@Receptors` (`BaseClass.supports()`, was `reads()`);
+  the first rule reports *unsupported* receptors. core-jvm followed in `.890`
+  (`unsupportedReceptor()`, SpineEventEngine/core-jvm#1782).
+- [x] Measured on core-jvm (`.885`, A/B with the processor excluded): about
+  +0.12 s (5%) on `:server:kspKotlin`, nothing measurable on `:server:kspTestKotlin`,
+  about 0.6% of compiling the server main code. Most of the cost is resolving
+  all supertypes of each new concrete class (`hasResolvedSupertypes`); the
+  annotation index that JFR shows is shared with the other processors.
+- [x] False positive found in core-jvm (`WidenedPackageReactorProcess`): a class of
+  another package overrides a package-private receptor through a `public` override
+  in the package of the method. `Resolver.overrides()` tells only direct overrides,
+  so `InheritedReceptors` follows the chain of overrides, as Java does.
+- [x] Crash found in core-jvm, which forces its own `spine-server` (`.882`, without
+  `Receptors`) for all configurations, KSP ones included: `NoClassDefFoundError`.
+  The provider now creates `DisabledReceptorCheck` when `Receptors` cannot be loaded;
+  it warns once per task if the compiled code sees `Receptors`, and is silent otherwise.
+- [x] Both checked on a scratch copy of core-jvm with the republished `.126`:
+  `:server:kspTestKotlin` passes with no suppression on `WidenedPackageReactorProcess`;
+  with `.882` forced, no crash, `:core:kspKotlin` silent, each server KSP task warns.
+- [x] Moved to Compiler `.093` (SpineEventEngine/compiler#112), built on CoreJvm
+  `.890`; Base stays `.474`.
+- [ ] Draft PR until core-jvm publishes `.890` and the Compiler `.093`;
   re-run `/pre-pr` first.
 
 ## Log
@@ -168,3 +191,5 @@ check, so both report the same text. The processor loads the base class by name
 - 2026-12-04 — review fixes committed; adapted to the redesigned `HandlerKind`
 - 2026-12-04 — `master` merged, `config` pulled; errors tell of the runtime failure
 - 2026-12-07 — `master` merged, version `.126`; adapted to `@Receptors` in core-jvm `.885`
+- 2026-12-07 — Compiler `.092`; "supports" terminology; measured and fixed on core-jvm;
+  moved to Compiler `.093` and core-jvm `.890`

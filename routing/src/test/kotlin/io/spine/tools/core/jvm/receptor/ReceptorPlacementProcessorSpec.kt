@@ -31,10 +31,12 @@ import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldContainOnlyOnce
 import io.kotest.matchers.string.shouldNotContain
 import io.spine.logging.testing.ConsoleTap
+import io.spine.server.model.Receptors
 import io.spine.tools.core.jvm.routing.processor.compileSilently
 import io.spine.tools.core.jvm.routing.processor.javaFile
 import io.spine.tools.core.jvm.routing.processor.kotlinFile
 import io.spine.tools.core.jvm.routing.processor.newCompilation
+import java.net.URLClassLoader
 import org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.DisplayName
@@ -93,11 +95,53 @@ internal class ReceptorPlacementProcessorSpec {
 
     private fun compile(
         vararg sources: SourceFile,
-        withServer: Boolean = true
+        withServer: Boolean = true,
+        provider: SymbolProcessorProvider = ReceptorPlacementProcessorProvider()
     ): JvmCompilationResult =
-        newCompilation(ReceptorPlacementProcessorProvider(), withServer = withServer)
+        newCompilation(provider, withServer = withServer)
             .apply { this.sources = sources.toList() }
             .compileSilently()
+
+    /**
+     * Creates the Java process managers of another package for the tests of
+     * a package-private receptor overridden through a `public` override.
+     *
+     * `BaseInspection` declares a package-private `@React` method, and
+     * `WideningInspection` of the same package overrides it with a `public` method
+     * without the annotation. A class of another package cannot override the first
+     * method directly, but it overrides it through the second one.
+     */
+    private fun wideningInspection(): Array<SourceFile> = arrayOf(
+        SourceFile.java("io/spine/given/devices/base/BaseInspection.java", """
+            package io.spine.given.devices.base;
+
+            import io.spine.given.devices.DeviceId;
+            import io.spine.given.devices.Inspection;
+            import io.spine.given.devices.events.StatusReported;
+            import io.spine.server.event.React;
+            import io.spine.server.procman.ProcessManager;
+
+            public abstract class BaseInspection
+                    extends ProcessManager<DeviceId, Inspection, Inspection.Builder> {
+
+                @React
+                void on(StatusReported event) {
+                }
+            }
+            """.trimIndent()),
+        SourceFile.java("io/spine/given/devices/base/WideningInspection.java", """
+            package io.spine.given.devices.base;
+
+            import io.spine.given.devices.events.StatusReported;
+
+            public abstract class WideningInspection extends BaseInspection {
+
+                @Override
+                public void on(StatusReported event) {
+                }
+            }
+            """.trimIndent())
+    )
 
     private fun JvmCompilationResult.shouldCompile() {
         withClue(messages) {
@@ -106,7 +150,7 @@ internal class ReceptorPlacementProcessorSpec {
     }
 
     @Nested inner class
-    `report a receptor that the base class does not list` {
+    `report a receptor that the base class does not support` {
 
         @Test
         fun `in a Java process manager`() {
@@ -511,7 +555,7 @@ internal class ReceptorPlacementProcessorSpec {
     }
 
     @Test
-    fun `accept the receptors that the base classes list`() {
+    fun `accept the receptors that the base classes support`() {
         val result = compile(kotlinFile("Handlers", """
             package io.spine.given.devices
 
@@ -918,6 +962,26 @@ internal class ReceptorPlacementProcessorSpec {
         }
 
         @Test
+        fun `declared package-private and overridden through a public override without it`() {
+            val result = compile(*wideningInspection(), kotlinFile("ScheduledInspection", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.base.WideningInspection
+                import io.spine.given.devices.events.StatusReported
+
+                class ScheduledInspection : WideningInspection() {
+
+                    override fun on(event: StatusReported) = Unit
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContain
+                    "The method `$PKG.base.BaseInspection.on(StatusReported)` is annotated" +
+                    " with $REACT_REF, but it $DECLARED_IN_SUPERTYPE `$PKG.ScheduledInspection`"
+        }
+
+        @Test
         fun `of a library superclass overridden without the annotation`() {
             val result = compile(kotlinFile("RegistrationAssignee", """
                 package io.spine.given.devices
@@ -1172,6 +1236,25 @@ internal class ReceptorPlacementProcessorSpec {
                     @Override
                     void on(StatusReported event) {
                     }
+                }
+                """))
+
+            result.shouldCompile()
+        }
+
+        @Test
+        fun `declared package-private and overridden through a public override of the package`() {
+            val result = compile(*wideningInspection(), kotlinFile("ScheduledInspection", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.base.WideningInspection
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+
+                class ScheduledInspection : WideningInspection() {
+
+                    @React
+                    override fun on(event: StatusReported) = Unit
                 }
                 """))
 
@@ -1466,7 +1549,7 @@ internal class ReceptorPlacementProcessorSpec {
         }
 
         @Test
-        fun `class implementing an interface with an unread receptor`() {
+        fun `class implementing an interface with an unsupported receptor`() {
             val result = compile(kotlinFile("InspectionProcess", """
                 package io.spine.given.devices
 
@@ -1636,6 +1719,64 @@ internal class ReceptorPlacementProcessorSpec {
             """), withServer = false)
 
         result.shouldCompile()
+    }
+
+    @Nested inner class
+    `if the classpath of processors has no Receptors` {
+
+        /**
+         * The provider which finds no `Receptors`, as when a project forces an older
+         * server for its KSP configurations.
+         */
+        private val provider = ReceptorPlacementProcessorProvider(
+            classLoader = URLClassLoader(arrayOf(), null)
+        )
+
+        @Test
+        fun `warn that the check is off if the code uses the server with Receptors`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.core.Subscribe
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.procman.ProcessManager
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @Subscribe
+                    fun on(event: StatusReported) = Unit
+                }
+                """), provider = provider)
+
+            result.shouldCompile()
+            result.messages shouldContainOnlyOnce
+                    "Misplaced receptors are not checked at compile time"
+        }
+
+        @Test
+        fun `skip the check silently if the code does not use the server`() {
+            val result = compile(kotlinFile("StatusWatcher", """
+                package io.spine.given.devices
+
+                import io.spine.core.Subscribe
+                import io.spine.given.devices.events.StatusReported
+
+                class StatusWatcher {
+
+                    @Subscribe
+                    fun on(event: StatusReported) = Unit
+                }
+                """), withServer = false, provider = provider)
+
+            result.shouldCompile()
+            result.messages shouldNotContain "Misplaced receptors are not checked"
+        }
+    }
+
+    @Test
+    fun `look for Receptors by its name`() {
+        ReceptorPlacementProcessorProvider.RECEPTORS_CLASS shouldBe Receptors::class.java.name
     }
 
     /**

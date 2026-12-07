@@ -30,15 +30,16 @@ import io.spine.server.model.Receptors
  *
  * The processor reports the cases that the runtime rejects when it builds the model
  * of a handler class, as far as they are visible in the sources of the compiled module.
- * A handler class derives from a [base class][BaseClass], which lists in [Receptors]
- * the annotations of the receptors that the handler classes call.
+ * A handler class derives from a [base class][BaseClass], which supports the receptors
+ * with the annotations it lists in [Receptors]: the runtime calls no other receptors
+ * of the handler classes.
  *
  * Each error describes the problem with the text provided by the server, and tells
  * that the handler class would fail at runtime with [MisplacedReceptorError].
  * The cases are:
  *
  *  1. A function annotated with one of [Receptors.all] is declared in a handler class
- *     whose base class does not list the annotation.
+ *     whose base class does not support the annotation.
  *     For example, process managers do not subscribe to events, so a function annotated
  *     with [Subscribe][io.spine.core.Subscribe] in a process manager is never called.
  *     The error is reported at the function, whether its class is abstract or not.
@@ -47,12 +48,12 @@ import io.spine.server.model.Receptors
  *     at the class. See [InheritedReceptors].
  *
  * An interface has no base class, so a function of an interface annotated with
- * an annotation that the base class of an implementing class does not list is reported
+ * an annotation that the base class of an implementing class does not support is reported
  * at the concrete class, together with the second case.
  *
  * A receptor of a library superclass annotated with an annotation that the base class
- * does not list is left to the runtime: the first case covers only the functions
- * in the sources, and the second only the annotations that the base class lists.
+ * does not support is left to the runtime: the first case covers only the functions
+ * in the sources, and the second only the annotations that the base class supports.
  *
  * A function is not reported if it, a declaration enclosing it, or its file is annotated
  * with `@Suppress` or `@SuppressWarnings` listing [MisplacedReceptorError.SUPPRESSION_ID].
@@ -92,17 +93,17 @@ internal class ReceptorPlacementProcessor(
             return emptyList()
         }
         checkInheritedReceptors(resolver)
-        return checkUnreadReceptors(resolver)
+        return checkUnsupportedReceptors(resolver)
     }
 
     /**
      * Reports the functions annotated with a receptor annotation that the base class
-     * of their declaring class does not list.
+     * of their declaring class does not support.
      *
      * @return the functions whose declaring classes have unresolved supertypes.
      *  KSP passes them again in the next round.
      */
-    private fun checkUnreadReceptors(resolver: Resolver): List<KSAnnotated> {
+    private fun checkUnsupportedReceptors(resolver: Resolver): List<KSAnnotated> {
         // A function with several receptor annotations is deferred only once.
         val deferred = mutableSetOf<KSAnnotated>()
         for (annotation in Receptors.all) {
@@ -141,7 +142,7 @@ internal class ReceptorPlacementProcessor(
     private fun KSFunctionDeclaration.checkSupportedBy(annotation: Class<out Annotation>) {
         val base = (parentDeclaration as? KSClassDeclaration)?.let(BaseClass::of)
         if (base != null && !base.supports(annotation) && !isSuppressed()) {
-            val message = base.unreadReceptorError(
+            val message = base.unsupportedReceptorError(
                 method = reference,
                 annotation = annotation,
                 noun = noun

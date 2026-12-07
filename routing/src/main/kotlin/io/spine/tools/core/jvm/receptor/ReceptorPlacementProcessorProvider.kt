@@ -22,9 +22,55 @@ import com.google.devtools.ksp.processing.SymbolProcessorProvider
 /**
  * Creates [ReceptorPlacementProcessor], which rejects receptors that the runtime
  * would never call because of where they are declared.
+ *
+ * The processor needs the server which declares `Receptors` in the classpath of
+ * KSP processors. A project may force an older version of the server for all its
+ * configurations, the ones of KSP included. Then the processor could not run,
+ * and the provider creates a [DisabledReceptorCheck] instead.
+ *
+ * @param classLoader The class loader to look for `Receptors` in.
  */
 @AutoService(SymbolProcessorProvider::class)
-public class ReceptorPlacementProcessorProvider : SymbolProcessorProvider {
+public class ReceptorPlacementProcessorProvider internal constructor(
+    private val classLoader: ClassLoader?
+) : SymbolProcessorProvider {
+
+    /**
+     * Creates the provider which looks for `Receptors` in the classpath
+     * of the processor.
+     */
+    public constructor() : this(ReceptorPlacementProcessorProvider::class.java.classLoader)
+
     override fun create(environment: SymbolProcessorEnvironment): SymbolProcessor =
-        ReceptorPlacementProcessor(environment.logger)
+        if (canLoadReceptors()) {
+            ReceptorPlacementProcessor(environment.logger)
+        } else {
+            DisabledReceptorCheck(environment.logger)
+        }
+
+    /**
+     * Tells if `Receptors` can be loaded with the [classLoader].
+     *
+     * The class is looked up by name, without initializing it: a reference to
+     * the class itself would fail with [NoClassDefFoundError] if it is missing.
+     */
+    private fun canLoadReceptors(): Boolean =
+        try {
+            Class.forName(RECEPTORS_CLASS, false, classLoader)
+            true
+        } catch (ignored: ClassNotFoundException) {
+            false
+        }
+
+    internal companion object {
+
+        /**
+         * The name of the annotation which lists the receptors of a handler base class.
+         *
+         * It is a name, not a reference to the class: the classpath of KSP processors
+         * may have no such class, and a reference to it would fail with
+         * [NoClassDefFoundError] there.
+         */
+        internal const val RECEPTORS_CLASS = "io.spine.server.model.Receptors"
+    }
 }

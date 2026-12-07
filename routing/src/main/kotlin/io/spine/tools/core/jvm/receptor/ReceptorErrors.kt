@@ -18,7 +18,7 @@ import io.spine.server.model.MethodNoun
 import io.spine.server.model.MisplacedReceptorError
 import io.spine.server.model.handlerClassNoun
 import io.spine.server.model.inheritedReceptor
-import io.spine.server.model.unreadReceptor
+import io.spine.server.model.unsupportedReceptor
 import io.spine.string.Diags.backtick
 
 /**
@@ -28,26 +28,26 @@ import io.spine.string.Diags.backtick
 private val runtimeError: String = backtick(MisplacedReceptorError::class.java.simpleName)
 
 /**
- * Describes a function marked with a receptor annotation which the classes deriving
- * from this base class do not call, and the runtime failure it leads to.
+ * Describes a function marked with a receptor annotation which this base class
+ * does not support, and the runtime failure it leads to.
  *
- * The [description][unreadReceptor] of the problem is followed by the sentence
+ * The [description][unsupportedReceptor] of the problem is followed by the sentence
  * telling that the handler class would fail at runtime with [MisplacedReceptorError].
  *
  * @param method The reference to the function, ready for the text.
  * @param annotation The receptor annotation of the function.
- * @param noun The word for the function, as [unreadReceptor] expects it.
+ * @param noun The word for the function, as [unsupportedReceptor] expects it.
  * @param handlerClass The reference to the handler class which would fail, ready for
  *  the text, or `null` to name no class. A function declared in an abstract class fails
  *  every handler class derived from it, so no single class is named for it.
  */
-internal fun BaseClass.unreadReceptorError(
+internal fun BaseClass.unsupportedReceptorError(
     method: String,
     annotation: Class<out Annotation>,
     noun: MethodNoun,
     handlerClass: String? = null
 ): String {
-    val problem = unreadReceptor(
+    val problem = unsupportedReceptor(
         baseClass = cls,
         method = method,
         annotation = annotation,
@@ -58,7 +58,7 @@ internal fun BaseClass.unreadReceptorError(
 
 /**
  * Describes a function that a supertype of a handler class declares with a receptor
- * annotation which this base class lists, and the runtime failure it leads to.
+ * annotation which this base class supports, and the runtime failure it leads to.
  *
  * The [description][inheritedReceptor] of the problem is followed by the sentence
  * telling that the handler class would fail at runtime with [MisplacedReceptorError].
