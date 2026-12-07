@@ -14,6 +14,7 @@
 
 package io.spine.tools.core.jvm.signal
 
+import com.google.protobuf.Descriptors.Descriptor
 import com.google.protobuf.Descriptors.FileDescriptor
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.nulls.shouldNotBeNull
@@ -49,7 +50,9 @@ internal class SignalDiscoverySpec {
 
         // Compile-fail fixtures are excluded from the pipeline (see `defaultExclusions`),
         // so they must not be expected among the discovered signals either.
-        val excludedNames = defaultExclusions().map { it.fullName }.toSet()
+        val exclusions = defaultExclusions()
+        val excludedTypes = exclusions.filterIsInstance<Descriptor>().map { it.fullName }.toSet()
+        val excludedFiles = exclusions.filterIsInstance<FileDescriptor>().map { it.name }.toSet()
 
         // Create a file set with the descriptors for the proto files.
         val fileSet = FileSet.of(pipeline.request.sourceFileDescriptorsList)
@@ -70,11 +73,11 @@ internal class SignalDiscoverySpec {
                 viewStateClass: Class<out EntityState<File>>,
             ) {
                 val file = file()
-                if (!fileType.pattern().matches(file)) {
+                if (name in excludedFiles || !fileType.pattern().matches(file)) {
                     return
                 }
                 val allMessages = messageTypes
-                    .filterNot { it.fullName in excludedNames }
+                    .filterNot { it.fullName in excludedTypes }
                     .map { it.toMessageType() }
                 val state = context.select(viewStateClass).findById(file)
                 state.shouldNotBeNull()

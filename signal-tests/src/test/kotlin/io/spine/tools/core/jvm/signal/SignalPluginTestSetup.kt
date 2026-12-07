@@ -23,6 +23,8 @@ import io.spine.tools.core.jvm.PluginTestSetup
 import io.spine.tools.core.jvm.settings.SignalSettings
 import io.spine.tools.core.signal.given.command.EmptyIdCommand
 import io.spine.tools.core.signal.given.command.RepeatedIdCommand
+import io.spine.tools.core.signal.given.command.SingleFileCommandsProto
+import io.spine.tools.core.signal.given.event.DefaultSingleFileEventsProto
 import java.nio.file.Path
 
 /**
@@ -64,11 +66,17 @@ internal abstract class SignalPluginTestSetup(
      *
      * [RepeatedIdCommand] has a `repeated` target-entity ID field, rejected at
      * compile time and tested in `UnsupportedCommandIdTypeErrorSpec`.
+     *
+     * The file of [SingleFileCommandsProto] sets the `java_multiple_files` option to `false`,
+     * and the file of [DefaultSingleFileEventsProto] does not set it. They are tested in
+     * `SingleFileCommandsErrorSpec` and `DefaultSingleFileEventsErrorSpec`.
      */
     override fun defaultExclusions(): List<GenericDescriptor> =
         listOf(
             EmptyIdCommand.getDescriptor(),
             RepeatedIdCommand.getDescriptor(),
+            SingleFileCommandsProto.getDescriptor(),
+            DefaultSingleFileEventsProto.getDescriptor(),
         )
 }
 
