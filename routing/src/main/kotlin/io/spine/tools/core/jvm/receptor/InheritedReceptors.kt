@@ -185,19 +185,27 @@ internal class InheritedReceptors(
      * Tells if this function overrides the given [function], directly or through
      * one of the [inherited] functions.
      *
-     * The resolver tells only if a function overrides another one directly. Java counts
-     * an override through another override too, so this function also follows the chain
-     * of overrides among the inherited functions with the same name. The chain ends,
-     * since a function overrides only the functions of its supertypes.
+     * The resolver follows the overrides through other functions too, but it does not count
+     * an override of a function that is not visible from this one, such as a package-private
+     * method of another package. Java counts such an override if it goes through another
+     * override, for example, a `public` one declared in the package of the method. So this
+     * function also follows the chain of overrides among the inherited functions with
+     * the same name.
+     *
+     * Each of the inherited functions is explored once, since whether it overrides
+     * the given function does not depend on the path to it. The functions explored
+     * so far are kept in [explored].
      */
     private fun KSFunctionDeclaration.overrides(
         function: KSFunctionDeclaration,
-        inherited: List<KSFunctionDeclaration>
+        inherited: List<KSFunctionDeclaration>,
+        explored: MutableSet<KSFunctionDeclaration> = mutableSetOf()
     ): Boolean =
         resolver.overrides(this, function) || inherited.any { between ->
             between !== this && between !== function &&
                     between.simpleName.asString() == function.simpleName.asString() &&
                     resolver.overrides(this, between) &&
-                    between.overrides(function, inherited)
+                    explored.add(between) &&
+                    between.overrides(function, inherited, explored)
         }
 }
