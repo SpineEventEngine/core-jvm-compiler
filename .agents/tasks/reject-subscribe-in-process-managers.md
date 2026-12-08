@@ -175,8 +175,13 @@ check, so both report the same text. The processor loads the base class by name
   `.890`; Base stays `.474`.
 - [x] Pre-PR review fixes: named arguments, the binary name of a nested base class,
   `DisabledReceptorCheck` kept off the helpers that refer to server types, wording.
-- [ ] Draft PR until core-jvm publishes `.890` and the Compiler `.093`;
-  re-run `/pre-pr` first.
+- [x] Draft PR SpineEventEngine/core-jvm-compiler#147 opened.
+- [x] Review nits settled one by one with the owner: the error wrappers take
+  the declarations, `noun` checks the origin, a test for a nested base class,
+  KDoc wording, `Base.versionForBuildScript` at `.474`.
+- [x] core-jvm `.890` and Compiler `.093` published; the published classes match
+  the ones built against from Maven Local.
+- [ ] Mark the PR ready once CI passes; re-run `/pre-pr` first.
 
 ## Log
 
@@ -196,3 +201,4 @@ check, so both report the same text. The processor loads the base class by name
 - 2026-12-07 — Compiler `.092`; "supports" terminology; measured and fixed on core-jvm;
   moved to Compiler `.093` and core-jvm `.890`
 - 2026-12-08 — pre-PR review fixes applied; draft PR opened
+- 2026-12-08 — review nits applied; dependencies published

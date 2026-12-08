@@ -32,6 +32,8 @@ import io.kotest.matchers.string.shouldContainOnlyOnce
 import io.kotest.matchers.string.shouldNotContain
 import io.spine.logging.testing.ConsoleTap
 import io.spine.server.model.Receptors
+import io.spine.tools.core.jvm.receptor.given.NestedBases
+import io.spine.tools.core.jvm.routing.processor.classpathFile
 import io.spine.tools.core.jvm.routing.processor.compileSilently
 import io.spine.tools.core.jvm.routing.processor.javaFile
 import io.spine.tools.core.jvm.routing.processor.kotlinFile
@@ -1806,6 +1808,37 @@ internal class ReceptorPlacementProcessorSpec {
 
         result.shouldCompile()
     }
+
+    /**
+     * The binary name of a nested class differs from its qualified name. The processor
+     * loads the base class by the binary name, so it finds a nested base class too.
+     */
+    @Test
+    fun `load a nested base class`() {
+        val result = newCompilation(ReceptorPlacementProcessorProvider()).apply {
+            classpaths = classpaths + NestedBases::class.java.classpathFile()
+            sources = listOf(kotlinFile("StatusMonitor", """
+                package io.spine.given.devices
+
+                import io.spine.core.Subscribe
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.tools.core.jvm.receptor.given.NestedBases
+
+                class StatusMonitor : NestedBases.StatusReactor() {
+
+                    @Subscribe
+                    fun on(event: StatusReported) = Unit
+                }
+                """))
+        }.compileSilently()
+
+        result.exitCode shouldBe COMPILATION_ERROR
+        result.messages shouldContain "The function `$PKG.StatusMonitor.on(StatusReported)`" +
+                " is annotated with $SUBSCRIBE_REF, but status reactors do not subscribe" +
+                " to events, so the function would never be called. Please use $REACT_REF" +
+                " to handle events in a status reactor. Any status reactor class with this" +
+                " function would fail at runtime with $RUNTIME_ERROR."
+    }
 }
 
 /**
@@ -1827,7 +1860,7 @@ private class GeneratingProcessorProvider : SymbolProcessorProvider {
                     generated = true
                     environment.codeGenerator
                         .createNewFile(
-                            Dependencies(aggregating = false),
+                            dependencies = Dependencies(aggregating = false),
                             packageName = "io.spine.given.devices",
                             fileName = "GeneratedInspection"
                         )

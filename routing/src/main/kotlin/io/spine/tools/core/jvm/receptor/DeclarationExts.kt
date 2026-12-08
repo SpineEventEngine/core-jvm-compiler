@@ -23,14 +23,8 @@ import com.google.devtools.ksp.symbol.KSAnnotated
 import com.google.devtools.ksp.symbol.KSAnnotation
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSDeclaration
-import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSTypeAlias
 import com.google.devtools.ksp.symbol.Modifier
-import io.spine.server.model.MethodNoun
-import io.spine.string.Diags.backtick
-import io.spine.string.Diags.join
-import io.spine.tools.core.jvm.ksp.processor.msg
-import io.spine.tools.core.jvm.ksp.processor.shortName
 
 /**
  * Obtains the declaration of the class with the given qualified name,
@@ -151,33 +145,3 @@ internal fun KSAnnotated.hasAnnotation(annotation: Class<out Annotation>): Boole
 internal fun KSAnnotation.isOf(annotation: Class<out Annotation>): Boolean =
     annotationType.resolve().declaration.actualClass()?.qualifiedName?.asString() ==
             annotation.canonicalName
-
-/**
- * Obtains the reference to this function in diagnostic messages.
- *
- * The reference gives the qualified name of the declaring class, the name of
- * the function, and the simple names of the parameter types, wrapped in backticks.
- * For example: `` `com.acme.TaskProcess.on(TaskAdded)` ``.
- *
- * The format is close to the one in which the runtime references methods.
- * Unlike the runtime, it names nested classes with dots and gives parameter types
- * as declared in the code, for example, a type variable instead of its bound.
- */
-internal val KSFunctionDeclaration.reference: String
-    get() {
-        val declaringClass = parentDeclaration?.qualifiedName?.asString()
-        val name = listOfNotNull(declaringClass, shortName).joinToString(".")
-        val parameterTypes = parameters.map {
-            it.type.resolve().declaration.simpleName.asString()
-        }
-        return backtick("$name(${join(parameterTypes)})")
-    }
-
-/**
- * Obtains the noun for this function in diagnostic messages:
- * [MethodNoun.KOTLIN] for Kotlin code, [MethodNoun.JAVA] for Java.
- *
- * The language is told by [msg], which picks the name of the noun.
- */
-internal val KSFunctionDeclaration.noun: MethodNoun
-    get() = MethodNoun.valueOf(msg(kotlin = MethodNoun.KOTLIN.name, java = MethodNoun.JAVA.name))

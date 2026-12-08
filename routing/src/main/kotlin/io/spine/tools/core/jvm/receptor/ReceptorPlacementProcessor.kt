@@ -38,27 +38,28 @@ import io.spine.server.model.Receptors
  * that the handler class would fail at runtime with [MisplacedReceptorError].
  * The cases are:
  *
- *  1. A function annotated with one of [Receptors.all] is declared in a handler class
- *     whose base class does not support the annotation.
+ *  1. **Unsupported receptor.** A function annotated with one of [Receptors.all]
+ *     is declared in a handler class whose base class does not support the annotation.
  *     For example, process managers do not subscribe to events, so a function annotated
  *     with [Subscribe][io.spine.core.Subscribe] in a process manager is never called.
  *     The error is reported at the function, whether its class is abstract or not.
- *  2. A concrete handler class inherits a receptor from a superclass or an interface
- *     and does not override it with the same annotation. The error is reported
- *     at the class. See [InheritedReceptors].
+ *  2. **Inherited receptor.** A concrete handler class inherits a receptor from
+ *     a superclass or an interface and does not override it with the same annotation.
+ *     The error is reported at the class. See [InheritedReceptors].
  *
  * An interface has no base class, so a function of an interface annotated with
  * an annotation that the base class of an implementing class does not support is reported
- * at the concrete class, together with the second case.
+ * at the concrete class, together with the inherited receptors.
  *
  * A receptor of a library superclass annotated with an annotation that the base class
- * does not support is left to the runtime: the first case covers only the functions
- * in the sources, and the second only the annotations that the base class supports.
+ * does not support is left to the runtime: unsupported receptors are checked only
+ * among the functions in the sources, and inherited ones only for the annotations
+ * that the base class supports.
  *
  * A function is not reported if it, a declaration enclosing it, or its file is annotated
  * with `@Suppress` or `@SuppressWarnings` listing [MisplacedReceptorError.SUPPRESSION_ID].
  * Such an annotation on a class, or on a declaration or file enclosing it, turns off
- * the second case for the class. See [InheritedReceptors] for the details.
+ * the check of inherited receptors for the class. See [InheritedReceptors] for the details.
  *
  * The check is skipped if [Receptors] is not in the compilation classpath.
  * This is the case for a module that does not depend on the server.
@@ -142,11 +143,7 @@ internal class ReceptorPlacementProcessor(
     private fun KSFunctionDeclaration.checkSupportedBy(annotation: Class<out Annotation>) {
         val base = (parentDeclaration as? KSClassDeclaration)?.let(BaseClass::of)
         if (base != null && !base.supports(annotation) && !isSuppressed()) {
-            val message = base.unsupportedReceptorError(
-                method = reference,
-                annotation = annotation,
-                noun = noun
-            )
+            val message = base.unsupportedReceptorError(function = this, annotation = annotation)
             logger.error(message, this)
         }
     }

@@ -40,7 +40,7 @@ internal class RouteProcessor(
      * Enables all the API features of KSP, which KSP recommends for every processor.
      *
      * The route checks read only the value [parameters][KSFunctionDeclaration.parameters]
-     * of the annotated functions, which do not depend on these features.
+     * of the annotated functions, and these features do not change those parameters.
      * Enabling context parameters makes the validation of the functions also cover
      * the types of their context parameters.
      */
@@ -50,7 +50,7 @@ internal class RouteProcessor(
     }
 
     override fun process(resolver: Resolver): List<KSAnnotated> {
-        val (valid, deferred) = resolver.getSymbolsWithAnnotation(Route::class.java.name)
+        val (valid, deferred) = resolver.getSymbolsWithAnnotation(Route::class.java.canonicalName)
             .partition { it.validate(apiFeatures = apiFeatures) }
 
         val environment = Environment(resolver, logger, codeGenerator)

@@ -55,8 +55,9 @@ internal class DisabledReceptorCheck(
     /**
      * Tells if the compiled module sees `Receptors`.
      *
-     * The class is looked up without the helpers of the package, which are declared
-     * next to the code referring to the types of the server model.
+     * The class is looked up directly rather than with the helpers of the package,
+     * so that this processor depends on no code that might refer to the types
+     * of the server model.
      */
     private fun Resolver.seesReceptors(): Boolean =
         getClassDeclarationByName(getKSNameFromString(RECEPTORS_CLASS)) != null

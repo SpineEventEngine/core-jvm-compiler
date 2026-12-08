@@ -14,12 +14,18 @@
 
 package io.spine.tools.core.jvm.receptor
 
+import com.google.devtools.ksp.symbol.KSClassDeclaration
+import com.google.devtools.ksp.symbol.KSFunctionDeclaration
+import com.google.devtools.ksp.symbol.Origin
 import io.spine.server.model.MethodNoun
 import io.spine.server.model.MisplacedReceptorError
 import io.spine.server.model.handlerClassNoun
 import io.spine.server.model.inheritedReceptor
 import io.spine.server.model.unsupportedReceptor
 import io.spine.string.Diags.backtick
+import io.spine.string.Diags.join
+import io.spine.tools.core.jvm.ksp.processor.diagRef
+import io.spine.tools.core.jvm.ksp.processor.shortName
 
 /**
  * The name of the error that the runtime throws for a handler class with misplaced
@@ -28,72 +34,105 @@ import io.spine.string.Diags.backtick
 private val runtimeError: String = backtick(MisplacedReceptorError::class.java.simpleName)
 
 /**
- * Describes a function marked with a receptor annotation that this base class
+ * Describes the given function marked with a receptor annotation that this base class
  * does not support, and the runtime failure it leads to.
  *
  * The [description][unsupportedReceptor] of the problem is followed by the sentence
  * saying that the handler class would fail at runtime with [MisplacedReceptorError].
  *
- * @param method The reference to the function, ready for the text.
+ * @param function The function marked with the annotation.
  * @param annotation The receptor annotation of the function.
- * @param noun The word for the function, as [unsupportedReceptor] expects it.
- * @param handlerClass The reference to the handler class that would fail, ready for
- *  the text, or `null` to name no class. A function declared in an abstract class fails
- *  every handler class derived from it, so no single class is named for it.
+ * @param handlerClass The handler class that would fail, or `null` to name no class.
+ *  A function declared in an abstract class fails every handler class derived from it,
+ *  so no single class is named for it.
  */
 internal fun BaseClass.unsupportedReceptorError(
-    method: String,
+    function: KSFunctionDeclaration,
     annotation: Class<out Annotation>,
-    noun: MethodNoun,
-    handlerClass: String? = null
+    handlerClass: KSClassDeclaration? = null
 ): String {
     val problem = unsupportedReceptor(
         baseClass = cls,
-        method = method,
+        method = function.reference,
         annotation = annotation,
-        noun = noun
+        noun = function.noun
     )
-    return "$problem ${runtimeFailure(handlerClass = handlerClass, noun = noun)}"
+    return "$problem ${runtimeFailure(function = function, handlerClass = handlerClass)}"
 }
 
 /**
- * Describes a function that a supertype of a handler class declares with a receptor
- * annotation that this base class supports, and the runtime failure it leads to.
+ * Describes the given function that a supertype of the given handler class declares
+ * with a receptor annotation that this base class supports, and the runtime failure
+ * it leads to.
  *
  * The [description][inheritedReceptor] of the problem is followed by the sentence
  * saying that the handler class would fail at runtime with [MisplacedReceptorError].
  *
- * @param method The reference to the function, ready for the text.
+ * @param function The function marked with the annotation.
  * @param annotation The receptor annotation of the function.
- * @param handlerClass The reference to the handler class, ready for the text.
- * @param noun The word for the function, as [inheritedReceptor] expects it.
+ * @param handlerClass The handler class that inherits the function.
  */
 internal fun BaseClass.inheritedReceptorError(
-    method: String,
+    function: KSFunctionDeclaration,
     annotation: Class<out Annotation>,
-    handlerClass: String,
-    noun: MethodNoun
+    handlerClass: KSClassDeclaration
 ): String {
     val problem = inheritedReceptor(
         baseClass = cls,
-        method = method,
+        method = function.reference,
         annotation = annotation,
-        handlerClass = handlerClass,
-        noun = noun
+        handlerClass = handlerClass.diagRef,
+        noun = function.noun
     )
-    return "$problem ${runtimeFailure(handlerClass = handlerClass, noun = noun)}"
+    return "$problem ${runtimeFailure(function = function, handlerClass = handlerClass)}"
 }
 
 /**
  * Says that the given handler class deriving from this base class, or any such class
- * with the function if [handlerClass] is `null`, would fail at runtime.
+ * with the given [function] if [handlerClass] is `null`, would fail at runtime.
  */
-private fun BaseClass.runtimeFailure(handlerClass: String?, noun: MethodNoun): String {
+private fun BaseClass.runtimeFailure(
+    function: KSFunctionDeclaration,
+    handlerClass: KSClassDeclaration?
+): String {
     val classNoun = handlerClassNoun(cls)
     val failing = if (handlerClass != null) {
-        "The $classNoun class $handlerClass"
+        "The $classNoun class ${handlerClass.diagRef}"
     } else {
-        "Any $classNoun class with this $noun"
+        "Any $classNoun class with this ${function.noun}"
     }
     return "$failing would fail at runtime with $runtimeError."
 }
+
+/**
+ * Obtains the reference to this function in diagnostic messages.
+ *
+ * The reference gives the qualified name of the declaring class, the name of
+ * the function, and the simple names of the parameter types, wrapped in backticks.
+ * For example: `` `com.acme.TaskProcess.on(TaskAdded)` ``.
+ *
+ * The format is close to the one in which the runtime references methods.
+ * Unlike the runtime, it names nested classes with dots and gives parameter types
+ * as declared in the code, for example, a type variable instead of its bound.
+ */
+private val KSFunctionDeclaration.reference: String
+    get() {
+        val declaringClass = parentDeclaration?.qualifiedName?.asString()
+        val name = listOfNotNull(declaringClass, shortName).joinToString(".")
+        val parameterTypes = parameters.map {
+            it.type.resolve().declaration.simpleName.asString()
+        }
+        return backtick("$name(${join(parameterTypes)})")
+    }
+
+/**
+ * Obtains the noun for this function in diagnostic messages:
+ * [MethodNoun.JAVA] for a function declared in Java code, in the sources or
+ * in a library, and [MethodNoun.KOTLIN] otherwise.
+ */
+private val KSFunctionDeclaration.noun: MethodNoun
+    get() = if (origin == Origin.JAVA || origin == Origin.JAVA_LIB) {
+        MethodNoun.JAVA
+    } else {
+        MethodNoun.KOTLIN
+    }

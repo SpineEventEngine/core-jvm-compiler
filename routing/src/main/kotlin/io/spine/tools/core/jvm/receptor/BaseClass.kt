@@ -18,7 +18,7 @@ import com.google.devtools.ksp.symbol.KSClassDeclaration
 import io.spine.server.model.Receptors
 
 /**
- * The base class of handler classes, which declares [Receptors].
+ * A class that declares [Receptors], from which handler classes derive.
  *
  * The base class of a handler class is the nearest class among the handler class and
  * its superclasses that declares [Receptors]. The base classes come from the server

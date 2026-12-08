@@ -21,7 +21,6 @@ import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import io.spine.server.model.MisplacedReceptorError
 import io.spine.server.model.Receptors
-import io.spine.tools.core.jvm.ksp.processor.diagRef
 
 /**
  * Reports the receptors that a concrete handler class inherits from its supertypes
@@ -57,9 +56,9 @@ import io.spine.tools.core.jvm.ksp.processor.diagRef
  *
  * The class is not checked if it, a declaration enclosing it, or its file is annotated
  * with `@Suppress` or `@SuppressWarnings` listing [MisplacedReceptorError.SUPPRESSION_ID].
- * A function of a supertype annotated so, or enclosed in such a declaration or file,
- * is not reported. It still hides the declarations it overrides, so they are not
- * reported either.
+ * A function of a supertype is not reported if it, a declaration enclosing it, or its file
+ * carries such an annotation. It still hides the declarations it overrides, so they are
+ * not reported either.
  *
  * @param resolver The resolver of the current round, which tells if a function
  *  overrides another one.
@@ -103,10 +102,9 @@ internal class InheritedReceptors(
         functions.forEach { function ->
             unsupported.filter { function.hasAnnotation(it) }.forEach { annotation ->
                 val message = base.unsupportedReceptorError(
-                    method = function.reference,
+                    function = function,
                     annotation = annotation,
-                    noun = function.noun,
-                    handlerClass = cls.diagRef
+                    handlerClass = cls
                 )
                 logger.error(message, cls)
             }
@@ -166,10 +164,9 @@ internal class InheritedReceptors(
         annotation: Class<out Annotation>
     ) {
         val message = base.inheritedReceptorError(
-            method = candidate.reference,
+            function = candidate,
             annotation = annotation,
-            handlerClass = cls.diagRef,
-            noun = candidate.noun
+            handlerClass = cls
         )
         logger.error(message, cls)
     }

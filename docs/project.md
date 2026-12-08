@@ -50,9 +50,8 @@ The repo is a multi-module Gradle build
   `ksp` infrastructure. Also hosts the KSP check that rejects receptors
   placed where the runtime never calls them, such as `@Subscribe` functions
   in process managers. It shares the rules and the messages with the runtime
-  through `@Receptors` and `MisplacedReceptors` of the CoreJvm server, and each
-  of its errors says that the class would fail at runtime with
-  `MisplacedReceptorError`.
+  through `@Receptors` and `MisplacedReceptors` of the CoreJvm server. Each
+  error says that the class would fail at runtime with `MisplacedReceptorError`.
 - `*-tests` — paired test-only modules for feature modules. They exist
   because tests need vanilla (non-enhanced) Protobuf code; see
   [`TESTING.md`](../TESTING.md) for the rationale.

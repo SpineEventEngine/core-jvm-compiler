@@ -68,11 +68,11 @@ public class ReceptorPlacementProcessorProvider internal constructor(
          * The name of the annotation that lists the receptors of a handler base class.
          *
          * The provider and [DisabledReceptorCheck] run even when the classpath of KSP
-         * processors has no such class. So they refer to it by this name, and they call
-         * no code that refers to the types of the server model: such a reference would
-         * fail there with [NoClassDefFoundError]. The rest of the check refers to these
-         * types directly, since it runs only after the provider finds the class.
+         * processors has no such class. They refer to it by this name and call no code
+         * that refers to the types of the server model, since such a reference would fail
+         * there with [NoClassDefFoundError]. The rest of the check runs only after
+         * the provider finds the class, so it refers to these types directly.
          */
-        internal const val RECEPTORS_CLASS = "io.spine.server.model.Receptors"
+        const val RECEPTORS_CLASS = "io.spine.server.model.Receptors"
     }
 }
