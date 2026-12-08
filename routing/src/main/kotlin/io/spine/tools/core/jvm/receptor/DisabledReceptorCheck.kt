@@ -24,10 +24,13 @@ import io.spine.tools.core.jvm.receptor.ReceptorPlacementProcessorProvider.Compa
  * Stands for [ReceptorPlacementProcessor] when the classpath of KSP processors
  * has no `Receptors`, so the check could not run.
  *
- * If the compiled module sees `Receptors`, it is built against a server which
+ * If the compiled module sees `Receptors`, it is built against a server that
  * rejects misplaced receptors at runtime, so the processor warns that the check
  * at compile time is off. Otherwise, the module does not use such a server,
  * and there is nothing to check.
+ *
+ * The processor calls no code that refers to the types of the server model,
+ * since the classpath of KSP processors may have no such types.
  *
  * @param logger The logger to report the warning to.
  */
@@ -42,17 +45,26 @@ internal class DisabledReceptorCheck(
     private var warned = false
 
     override fun process(resolver: Resolver): List<KSAnnotated> {
-        if (!warned && resolver.classByName(RECEPTORS_CLASS) != null) {
+        if (!warned && resolver.seesReceptors()) {
             logger.warn(WARNING)
             warned = true
         }
         return emptyList()
     }
 
+    /**
+     * Tells if the compiled module sees `Receptors`.
+     *
+     * The class is looked up without the helpers of the package, which are declared
+     * next to the code referring to the types of the server model.
+     */
+    private fun Resolver.seesReceptors(): Boolean =
+        getClassDeclarationByName(getKSNameFromString(RECEPTORS_CLASS)) != null
+
     private companion object {
 
         /**
-         * The warning telling that the check is off.
+         * The warning saying that the check is off.
          */
         const val WARNING = "Misplaced receptors are not checked at compile time:" +
                 " the classpath of KSP processors has a version of `spine-server`" +

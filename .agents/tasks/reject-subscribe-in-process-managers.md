@@ -173,6 +173,8 @@ check, so both report the same text. The processor loads the base class by name
   with `.882` forced, no crash, `:core:kspKotlin` silent, each server KSP task warns.
 - [x] Moved to Compiler `.093` (SpineEventEngine/compiler#112), built on CoreJvm
   `.890`; Base stays `.474`.
+- [x] Pre-PR review fixes: named arguments, the binary name of a nested base class,
+  `DisabledReceptorCheck` kept off the helpers that refer to server types, wording.
 - [ ] Draft PR until core-jvm publishes `.890` and the Compiler `.093`;
   re-run `/pre-pr` first.
 
@@ -193,3 +195,4 @@ check, so both report the same text. The processor loads the base class by name
 - 2026-12-07 — `master` merged, version `.126`; adapted to `@Receptors` in core-jvm `.885`
 - 2026-12-07 — Compiler `.092`; "supports" terminology; measured and fixed on core-jvm;
   moved to Compiler `.093` and core-jvm `.890`
+- 2026-12-08 — pre-PR review fixes applied; draft PR opened

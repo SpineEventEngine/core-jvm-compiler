@@ -34,7 +34,7 @@ import io.spine.server.model.Receptors
  * with the annotations it lists in [Receptors]: the runtime calls no other receptors
  * of the handler classes.
  *
- * Each error describes the problem with the text provided by the server, and tells
+ * Each error describes the problem with the text provided by the server, and says
  * that the handler class would fail at runtime with [MisplacedReceptorError].
  * The cases are:
  *

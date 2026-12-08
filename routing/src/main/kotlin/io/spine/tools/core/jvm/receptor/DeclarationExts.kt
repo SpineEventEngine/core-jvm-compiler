@@ -27,7 +27,6 @@ import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSTypeAlias
 import com.google.devtools.ksp.symbol.Modifier
 import io.spine.server.model.MethodNoun
-import io.spine.server.model.Receptors
 import io.spine.string.Diags.backtick
 import io.spine.string.Diags.join
 import io.spine.tools.core.jvm.ksp.processor.msg

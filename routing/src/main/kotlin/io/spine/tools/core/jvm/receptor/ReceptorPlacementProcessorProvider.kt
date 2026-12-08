@@ -23,7 +23,7 @@ import com.google.devtools.ksp.processing.SymbolProcessorProvider
  * Creates [ReceptorPlacementProcessor], which rejects receptors that the runtime
  * would never call because of where they are declared.
  *
- * The processor needs the server which declares `Receptors` in the classpath of
+ * The processor needs the server that declares `Receptors` in the classpath of
  * KSP processors. A project may force an older version of the server for all its
  * configurations, the ones of KSP included. Then the processor could not run,
  * and the provider creates a [DisabledReceptorCheck] instead.
@@ -36,7 +36,7 @@ public class ReceptorPlacementProcessorProvider internal constructor(
 ) : SymbolProcessorProvider {
 
     /**
-     * Creates the provider which looks for `Receptors` in the classpath
+     * Creates the provider that looks for `Receptors` in the classpath
      * of the processor.
      */
     public constructor() : this(ReceptorPlacementProcessorProvider::class.java.classLoader)
@@ -65,13 +65,13 @@ public class ReceptorPlacementProcessorProvider internal constructor(
     internal companion object {
 
         /**
-         * The name of the annotation which lists the receptors of a handler base class.
+         * The name of the annotation that lists the receptors of a handler base class.
          *
          * The provider and [DisabledReceptorCheck] run even when the classpath of KSP
-         * processors has no such class, so they refer to it by this name: a reference
-         * to the class itself would fail there with [NoClassDefFoundError].
-         * The rest of the check refers to the class directly, since it runs only
-         * after the provider finds the class.
+         * processors has no such class. So they refer to it by this name, and they call
+         * no code that refers to the types of the server model: such a reference would
+         * fail there with [NoClassDefFoundError]. The rest of the check refers to these
+         * types directly, since it runs only after the provider finds the class.
          */
         internal const val RECEPTORS_CLASS = "io.spine.server.model.Receptors"
     }

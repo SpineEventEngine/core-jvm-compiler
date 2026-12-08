@@ -48,7 +48,7 @@ import org.junit.jupiter.api.Test
  * the runtime never calls them, and only those.
  *
  * The texts of the diagnostics come from `MisplacedReceptors` of the CoreJvm server, followed by
- * the sentence telling that the handler class would fail at runtime with
+ * the sentence saying that the handler class would fail at runtime with
  * `MisplacedReceptorError`. They are spelled out here, so that the tests pin the text
  * the developers see.
  *
@@ -88,7 +88,7 @@ internal class ReceptorPlacementProcessorSpec {
         private const val PKG = "io.spine.given.devices"
 
         /**
-         * The reference to the error which the runtime throws for a misplaced receptor.
+         * The reference to the error that the runtime throws for a misplaced receptor.
          */
         private const val RUNTIME_ERROR = "`MisplacedReceptorError`"
     }
@@ -1725,7 +1725,7 @@ internal class ReceptorPlacementProcessorSpec {
     `if the classpath of processors has no Receptors` {
 
         /**
-         * The provider which finds no `Receptors`, as when a project forces an older
+         * The provider that finds no `Receptors`, as when a project forces an older
          * server for its KSP configurations.
          */
         private val provider = ReceptorPlacementProcessorProvider(

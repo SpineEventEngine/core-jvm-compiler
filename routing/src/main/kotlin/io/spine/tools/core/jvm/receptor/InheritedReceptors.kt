@@ -135,8 +135,20 @@ internal class InheritedReceptors(
             val otherCandidates = candidates.filter { it !== candidate }
             receptors
                 .filter { candidate.hasAnnotation(it) }
-                .filterNot { otherCandidates.anyOverrides(candidate, it, inherited) }
-                .filterNot { ownFunctions.anyOverrides(candidate, it, inherited) }
+                .filterNot {
+                    otherCandidates.anyOverrides(
+                        function = candidate,
+                        annotation = it,
+                        inherited = inherited
+                    )
+                }
+                .filterNot {
+                    ownFunctions.anyOverrides(
+                        function = candidate,
+                        annotation = it,
+                        inherited = inherited
+                    )
+                }
                 .forEach {
                     reportInherited(cls = cls, base = base, candidate = candidate, annotation = it)
                 }

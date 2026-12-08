@@ -22,22 +22,22 @@ import io.spine.server.model.unsupportedReceptor
 import io.spine.string.Diags.backtick
 
 /**
- * The name of the error which the runtime throws for a handler class with misplaced
+ * The name of the error that the runtime throws for a handler class with misplaced
  * receptors, wrapped in backticks.
  */
 private val runtimeError: String = backtick(MisplacedReceptorError::class.java.simpleName)
 
 /**
- * Describes a function marked with a receptor annotation which this base class
+ * Describes a function marked with a receptor annotation that this base class
  * does not support, and the runtime failure it leads to.
  *
  * The [description][unsupportedReceptor] of the problem is followed by the sentence
- * telling that the handler class would fail at runtime with [MisplacedReceptorError].
+ * saying that the handler class would fail at runtime with [MisplacedReceptorError].
  *
  * @param method The reference to the function, ready for the text.
  * @param annotation The receptor annotation of the function.
  * @param noun The word for the function, as [unsupportedReceptor] expects it.
- * @param handlerClass The reference to the handler class which would fail, ready for
+ * @param handlerClass The reference to the handler class that would fail, ready for
  *  the text, or `null` to name no class. A function declared in an abstract class fails
  *  every handler class derived from it, so no single class is named for it.
  */
@@ -58,10 +58,10 @@ internal fun BaseClass.unsupportedReceptorError(
 
 /**
  * Describes a function that a supertype of a handler class declares with a receptor
- * annotation which this base class supports, and the runtime failure it leads to.
+ * annotation that this base class supports, and the runtime failure it leads to.
  *
  * The [description][inheritedReceptor] of the problem is followed by the sentence
- * telling that the handler class would fail at runtime with [MisplacedReceptorError].
+ * saying that the handler class would fail at runtime with [MisplacedReceptorError].
  *
  * @param method The reference to the function, ready for the text.
  * @param annotation The receptor annotation of the function.
@@ -85,7 +85,7 @@ internal fun BaseClass.inheritedReceptorError(
 }
 
 /**
- * Tells that the given handler class deriving from this base class, or any such class
+ * Says that the given handler class deriving from this base class, or any such class
  * with the function if [handlerClass] is `null`, would fail at runtime.
  */
 private fun BaseClass.runtimeFailure(handlerClass: String?, noun: MethodNoun): String {

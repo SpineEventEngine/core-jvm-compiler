@@ -21,7 +21,7 @@ import io.spine.server.model.Receptors
  * The base class of handler classes, which declares [Receptors].
  *
  * The base class of a handler class is the nearest class among the handler class and
- * its superclasses which declares [Receptors]. The base classes come from the server
+ * its superclasses that declares [Receptors]. The base classes come from the server
  * library, so the base class is loaded from the classpath of the processor.
  * The loaded class tells which receptors the handler classes call, and it is passed
  * to the texts of the errors.
@@ -39,7 +39,7 @@ internal class BaseClass private constructor(
      * Tells if this base class supports receptors with the given annotation.
      *
      * The runtime calls such receptors of the classes deriving from this base class,
-     * and never calls the receptors with an annotation which the base class
+     * and never calls the receptors with an annotation that the base class
      * does not support.
      */
     fun supports(annotation: Class<out Annotation>): Boolean = annotation in receptors
@@ -53,18 +53,33 @@ internal class BaseClass private constructor(
          * Like the runtime, looks only at the annotations that the classes declare,
          * not at the ones they inherit.
          *
-         * The base class is loaded by name, without initializing it. If the processor
-         * cannot load it, or the loaded class does not declare [Receptors], `null` is
-         * returned too. This is the case for a class declared in the compiled sources,
-         * or for a base class which the version of the server used by the processor
-         * does not have.
+         * The base class is loaded by its binary name, without initializing it.
+         * If the processor cannot load it, or the loaded class does not declare
+         * [Receptors], `null` is returned too. This is the case for a class declared
+         * in the compiled sources, or for a base class that the version of the server
+         * used by the processor does not have.
          */
         fun of(cls: KSClassDeclaration): BaseClass? {
             val declaring = (sequenceOf(cls) + cls.superclasses())
                 .firstOrNull { it.hasAnnotation(Receptors::class.java) }
-            val name = declaring?.qualifiedName?.asString() ?: return null
+            val name = declaring?.binaryName ?: return null
             return load(name)
         }
+
+        /**
+         * Obtains the binary name of this class, which [Class.forName] takes,
+         * or `null` if the class has no qualified name.
+         *
+         * Unlike the qualified name, the binary name separates a nested class
+         * from its enclosing class with `$`.
+         */
+        private val KSClassDeclaration.binaryName: String?
+            get() {
+                val qualified = qualifiedName?.asString() ?: return null
+                val pkg = packageName.asString()
+                val prefix = if (pkg.isEmpty()) "" else "$pkg."
+                return prefix + qualified.removePrefix(prefix).replace('.', '$')
+            }
 
         /**
          * Loads the base class with the given name from the classpath of the processor,
