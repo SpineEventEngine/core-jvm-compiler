@@ -131,8 +131,7 @@ private val KSFunctionDeclaration.reference: String
  * in a library, and [MethodNoun.KOTLIN] otherwise.
  */
 private val KSFunctionDeclaration.noun: MethodNoun
-    get() = if (origin == Origin.JAVA || origin == Origin.JAVA_LIB) {
-        MethodNoun.JAVA
-    } else {
-        MethodNoun.KOTLIN
+    get() = when (origin) {
+        Origin.JAVA, Origin.JAVA_LIB -> MethodNoun.JAVA
+        else -> MethodNoun.KOTLIN
     }

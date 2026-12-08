@@ -18,7 +18,7 @@ import io.spine.server.event.React
 import io.spine.server.model.Receptors
 
 /**
- * Holds a base class of handler classes nested in another class.
+ * Holds a nested base class of handler classes.
  *
  * The binary name of a nested class differs from its qualified name, so the tests
  * use this base class to check that the processor loads base classes by the binary name.

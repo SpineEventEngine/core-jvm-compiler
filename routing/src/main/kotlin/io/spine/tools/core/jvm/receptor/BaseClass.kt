@@ -54,10 +54,11 @@ internal class BaseClass private constructor(
          * not at the ones they inherit.
          *
          * The base class is loaded by its binary name, without initializing it.
-         * If the processor cannot load it, or the loaded class does not declare
+         * If the processor cannot load or link it, or the loaded class does not declare
          * [Receptors], `null` is returned too. This is the case for a class declared
-         * in the compiled sources, or for a base class that the version of the server
-         * used by the processor does not have.
+         * in the compiled sources, for a base class that the version of the server
+         * used by the processor does not have, or for one that derives from a class
+         * missing there.
          */
         fun of(cls: KSClassDeclaration): BaseClass? {
             val declaring = (sequenceOf(cls) + cls.superclasses())
@@ -94,12 +95,19 @@ internal class BaseClass private constructor(
 
         /**
          * Loads the class with the given name from the classpath of the processor,
-         * without initializing it, or returns `null` if there is no such class there.
+         * without initializing it, or returns `null` if there is no such class there,
+         * or if it cannot be linked.
+         *
+         * Loading a class, even without initializing it, loads its supertypes too.
+         * If one of them is missing, loading fails with [NoClassDefFoundError],
+         * which is a [LinkageError].
          */
         private fun loadClass(name: String): Class<*>? =
             try {
                 Class.forName(name, false, Receptors::class.java.classLoader)
             } catch (ignored: ClassNotFoundException) {
+                null
+            } catch (ignored: LinkageError) {
                 null
             }
     }
