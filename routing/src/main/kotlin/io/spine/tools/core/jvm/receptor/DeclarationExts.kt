@@ -25,6 +25,7 @@ import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSDeclaration
 import com.google.devtools.ksp.symbol.KSTypeAlias
 import com.google.devtools.ksp.symbol.Modifier
+import com.google.devtools.ksp.symbol.Origin
 
 /**
  * Obtains the declaration of the class with the given qualified name,
@@ -37,7 +38,8 @@ internal fun Resolver.classByName(name: String): KSClassDeclaration? =
  * Obtains the concrete classes declared in the files new in the current round,
  * nested classes included.
  *
- * A concrete class is a class that is neither abstract nor sealed, or an object.
+ * A concrete class is a class that is neither abstract nor a sealed class of Kotlin,
+ * or an object.
  */
 internal fun Resolver.newConcreteClasses(): Sequence<KSClassDeclaration> =
     getNewFiles()
@@ -55,10 +57,19 @@ private fun Sequence<KSDeclaration>.classes(): Sequence<KSClassDeclaration> =
 /**
  * Tells if an instance of this class may be created, so that the runtime may
  * build the model of the class.
+ *
+ * A sealed class of Kotlin is abstract, while a sealed class of Java is abstract
+ * only if it is declared so.
  */
 private val KSClassDeclaration.isConcrete: Boolean
     get() = classKind == ClassKind.OBJECT ||
-            (classKind == ClassKind.CLASS && !isAbstract() && Modifier.SEALED !in modifiers)
+            (classKind == ClassKind.CLASS && !isAbstract() && !isKotlinSealed)
+
+/**
+ * Tells if this class is a sealed class of Kotlin.
+ */
+private val KSClassDeclaration.isKotlinSealed: Boolean
+    get() = Modifier.SEALED in modifiers && origin != Origin.JAVA && origin != Origin.JAVA_LIB
 
 /**
  * Tells if all the supertypes of this class are resolved.
