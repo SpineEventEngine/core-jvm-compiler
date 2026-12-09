@@ -329,6 +329,27 @@ internal class ReceptorDeclarationSpec {
         }
 
         @Test
+        fun `an accessor with the suppression through a use-site target`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @set:Suppress("MisplacedReceptorAnnotation")
+                    @set:React
+                    var lastStatus: StatusReported = StatusReported.getDefaultInstance()
+                }
+                """))
+
+            result.shouldCompile()
+        }
+
+        @Test
         fun `an accessor of a class that is not a handler`() {
             val result = compile(kotlinFile("StatusHolder", """
                 package io.spine.given.devices
