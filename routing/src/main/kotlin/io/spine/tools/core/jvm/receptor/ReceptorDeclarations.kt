@@ -23,6 +23,7 @@ import com.google.devtools.ksp.symbol.KSPropertyAccessor
 import com.google.devtools.ksp.symbol.KSPropertyDeclaration
 import com.google.devtools.ksp.symbol.KSType
 import com.google.devtools.ksp.symbol.KSTypeAlias
+import com.google.devtools.ksp.symbol.KSTypeParameter
 import com.google.devtools.ksp.symbol.Modifier
 import io.spine.server.model.PropertyAccessor
 
@@ -107,6 +108,45 @@ internal fun KSPropertyDeclaration.accessorsWith(
 )
 
 /**
+ * Tells if the accessors of this property are compiled to static methods.
+ *
+ * Such is a property of a companion object annotated with [JvmStatic].
+ */
+internal val KSPropertyDeclaration.isStatic: Boolean
+    get() = hasAnnotation(JvmStatic::class.java)
+
+/**
+ * Obtains the class whose methods the accessors of this property are, as the runtime
+ * sees them, or `null` if the property is not a member of a class.
+ *
+ * It is the declaring class, except for a property of a companion object annotated
+ * with [JvmStatic]. The accessors of such a property are also compiled to static methods
+ * of the enclosing class, with the same annotations.
+ */
+internal val KSPropertyDeclaration.modelClass: KSClassDeclaration?
+    get() {
+        val parent = parentDeclaration as? KSClassDeclaration ?: return null
+        return if (parent.isCompanionObject && isStatic) {
+            parent.parentDeclaration as? KSClassDeclaration
+        } else {
+            parent
+        }
+    }
+
+/**
+ * Obtains the name the Kotlin compiler gives by default to the method
+ * of the given accessor of this property.
+ */
+internal fun KSPropertyDeclaration.defaultJvmName(kind: PropertyAccessor): String {
+    val name = simpleName.asString()
+    val prefix = when (kind) {
+        PropertyAccessor.GETTER -> "get"
+        PropertyAccessor.SETTER -> "set"
+    }
+    return prefix + name.replaceFirstChar { it.uppercaseChar() }
+}
+
+/**
  * The key which tells this property apart from the other properties.
  *
  * Extension properties declared in the same class for different receivers share
@@ -134,53 +174,89 @@ private fun KSPropertyDeclaration.accessorWith(
 }
 
 /**
- * Obtains the first of the given classes found in this type, or `null` if there is none.
+ * A search for classes in a type, made the way the runtime looks for them in
+ * the result type of a receptor.
  *
- * Like the runtime, looks at the class of the type, its type arguments, recursively,
- * and the supertypes of a class which is not a Protobuf message, such as the element type
- * of a class extending `ArrayList<Nothing>`. An array is a class with a type argument
- * in Kotlin, so its component type is a type argument. A type alias is resolved to
- * the type it stands for.
+ * Like the runtime, the search looks at the class of the type, its type arguments,
+ * recursively, the bounds of a type variable, and the supertypes of a class which is not
+ * a Protobuf message, such as the element type of a class extending `ArrayList<Nothing>`.
+ * An array is a class with a type argument in Kotlin, so its component type is a type
+ * argument. A type alias is resolved to the type it stands for.
+ *
+ * A search goes to each class and each type variable once, so it ends for types that
+ * refer to themselves, such as `Comparable<T>`.
  *
  * @param classes The qualified names of the classes to find.
  */
-internal fun KSType.findClass(classes: Set<String>): String? =
-    findClass(classes, mutableSetOf())
+internal class TypeSearch(private val classes: Set<String>) {
 
-private fun KSType.findClass(classes: Set<String>, visited: MutableSet<String>): String? =
-    when (val declaration = declaration) {
-        is KSTypeAlias ->
-            (sequenceOf(declaration.type.resolve()) + argumentTypes()).findClass(classes, visited)
-        is KSClassDeclaration ->
-            declaration.qualifiedName?.asString()?.takeIf { it in classes }
-                ?: argumentTypes().findClass(classes, visited)
-                ?: declaration.supertypesToVisit(visited).findClass(classes, visited)
-        else -> null
+    /**
+     * The classes, by their qualified names, and the type variables already visited.
+     */
+    private val visited = mutableSetOf<Any>()
+
+    /**
+     * Tells if the search met a type which is not resolved, such as a class that
+     * another processor generates in a later round.
+     *
+     * A search which finds no class and met such a type is not conclusive.
+     */
+    var metUnresolved: Boolean = false
+        private set
+
+    /**
+     * Obtains the first of the [classes] found in the given type, or `null` if there is none.
+     */
+    fun find(type: KSType): String? {
+        if (type.isError) {
+            metUnresolved = true
+            return null
+        }
+        return when (val declaration = type.declaration) {
+            is KSTypeAlias -> find(sequenceOf(declaration.type.resolve()) + type.argumentTypes())
+            is KSTypeParameter -> find(boundsToVisit(declaration))
+            is KSClassDeclaration ->
+                declaration.qualifiedName?.asString()?.takeIf { it in classes }
+                    ?: find(type.argumentTypes())
+                    ?: find(supertypesToVisit(declaration))
+            else -> null
+        }
     }
 
-/**
- * Obtains the first of the given classes found in these types, or `null` if there is none.
- */
-private fun Sequence<KSType>.findClass(classes: Set<String>, visited: MutableSet<String>) =
-    firstNotNullOfOrNull { it.findClass(classes, visited) }
+    /**
+     * Obtains the first of the [classes] found in the given types, or `null` if there is none.
+     */
+    private fun find(types: Sequence<KSType>): String? =
+        types.firstNotNullOfOrNull { find(it) }
+
+    /**
+     * Obtains the bounds of the given type variable, unless it was visited before.
+     */
+    private fun boundsToVisit(variable: KSTypeParameter): Sequence<KSType> =
+        if (visited.add(variable)) variable.bounds.map { it.resolve() } else emptySequence()
+
+    /**
+     * Obtains the supertypes of the given class to look into for the classes of a type.
+     *
+     * There are none for a Protobuf message, whose supertypes are not the types it holds,
+     * and for a class visited before.
+     */
+    private fun supertypesToVisit(cls: KSClassDeclaration): Sequence<KSType> {
+        val name = cls.qualifiedName?.asString()
+        val unseen = name != null && visited.add(name)
+        return if (unseen && !cls.isMessage) {
+            cls.superTypes.map { it.resolve() }
+        } else {
+            emptySequence()
+        }
+    }
+}
 
 /**
  * Obtains the types of the arguments of this type, skipping star projections.
  */
 private fun KSType.argumentTypes(): Sequence<KSType> =
     arguments.asSequence().mapNotNull { it.type?.resolve() }
-
-/**
- * Obtains the supertypes of this class to look into for the classes of a type.
- *
- * There are none for a Protobuf message, whose supertypes are not the types it holds,
- * and for a class visited before, which the given [visited] names.
- */
-private fun KSClassDeclaration.supertypesToVisit(visited: MutableSet<String>): Sequence<KSType> {
-    val name = qualifiedName?.asString()
-    val unseen = name != null && visited.add(name)
-    return if (unseen && !isMessage) superTypes.map { it.resolve() } else emptySequence()
-}
 
 /**
  * Tells if this class is a Protobuf message.

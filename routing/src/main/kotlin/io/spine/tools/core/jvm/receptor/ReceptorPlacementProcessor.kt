@@ -125,7 +125,8 @@ internal class ReceptorPlacementProcessor(
     /**
      * Checks the functions and property accessors annotated with receptor annotations.
      *
-     * @return the symbols whose declaring classes have unresolved supertypes.
+     * @return the symbols whose declaring classes have unresolved supertypes,
+     *  and the receptors whose result types are not resolved yet.
      *  KSP passes them again in the next round.
      */
     private fun checkReceptors(resolver: Resolver): List<KSAnnotated> {
@@ -137,18 +138,38 @@ internal class ReceptorPlacementProcessor(
             val (checkable, waiting) = resolver
                 .getSymbolsWithAnnotation(annotation.canonicalName)
                 .partition { it.hasResolvedDeclaringClass() }
-            checkable.filterIsInstance<KSFunctionDeclaration>().forEach {
-                val base = it.checkPlacement(annotation)
-                if (base != null && resultChecked.add(it)) {
-                    it.checkResult(base)
-                }
-            }
+            deferred += checkable.filterIsInstance<KSFunctionDeclaration>()
+                .filterNot { it.check(annotation, resultChecked) }
             checkable.mapNotNull { it.property }
                 .distinctBy { it.identity }
                 .forEach { it.checkAccessors(annotation, resolver) }
             deferred += waiting
         }
         return deferred.toList()
+    }
+
+    /**
+     * Checks the placement of this function annotated with the given [annotation],
+     * and, once per function, its result type.
+     *
+     * @param resultChecked The functions whose result types are already checked.
+     *   The function is added to them if its result type is checked now.
+     * @return `false` if the result type of the function is not resolved yet,
+     *   so the function is to be checked again in the next round, `true` otherwise.
+     */
+    private fun KSFunctionDeclaration.check(
+        annotation: Class<out Annotation>,
+        resultChecked: MutableSet<KSFunctionDeclaration>
+    ): Boolean {
+        val base = checkPlacement(annotation)
+        if (base == null || this in resultChecked) {
+            return true
+        }
+        val checked = checkResult(base)
+        if (checked) {
+            resultChecked += this
+        }
+        return checked
     }
 
     /**
@@ -165,7 +186,7 @@ internal class ReceptorPlacementProcessor(
     private fun KSAnnotated.hasResolvedDeclaringClass(): Boolean {
         val declaringClass = when (this) {
             is KSFunctionDeclaration -> modelClass
-            else -> property?.parentDeclaration as? KSClassDeclaration
+            else -> property?.modelClass
         } ?: return true
         return declaringClass.hasResolvedSupertypes()
     }
@@ -207,18 +228,29 @@ internal class ReceptorPlacementProcessor(
     /**
      * Reports an error if this receptor of a class deriving from the given [base] class
      * returns one of the deprecated signal types.
+     *
+     * The result type may refer to a type which is not resolved yet, such as a class that
+     * another processor generates in a later round. If the type has no deprecated type
+     * but such a type, the check is not conclusive, and the receptor is to be deferred.
+     *
+     * @return `true` if the result type is checked, `false` if the receptor is to be
+     *   checked again in the next round.
      */
-    private fun KSFunctionDeclaration.checkResult(base: BaseClass) {
-        val returnType = returnType?.resolve() ?: return
-        val deprecated = returnType.findClass(DeprecatedResultError.replacements.keys)
+    private fun KSFunctionDeclaration.checkResult(base: BaseClass): Boolean {
+        val search = TypeSearch(DeprecatedResultError.replacements.keys)
+        val deprecated = returnType?.resolve()?.let(search::find)
         if (deprecated != null) {
             logger.error(base.deprecatedResultError(this, deprecated), this)
         }
+        return deprecated != null || !search.metUnresolved
     }
 
     /**
      * Reports the accessors of this property annotated with the given [annotation],
      * if the property is declared in a handler class.
+     *
+     * The accessors of a property of a companion object annotated with [JvmStatic] are
+     * also static methods of the enclosing class, so they are checked as such.
      *
      * The name of the method of an accessor comes from [Resolver.getJvmName], which
      * KSP marks as experimental. It applies the rules of the Kotlin compiler, such as
@@ -230,44 +262,46 @@ internal class ReceptorPlacementProcessor(
         annotation: Class<out Annotation>,
         resolver: Resolver
     ) {
-        val base = (parentDeclaration as? KSClassDeclaration)?.let(BaseClass::of)
-        if (base == null) {
-            return
-        }
-        accessorsWith(annotation).forEach { (declaration, kind) ->
-            if ((declaration ?: this).isSuppressed()) {
-                return@forEach
-            }
-            val message = if (base.supports(annotation)) {
-                base.accessorReceptorError(
-                    property = this,
-                    accessor = kind,
-                    annotation = annotation
-                )
-            } else {
+        val base = modelClass?.let(BaseClass::of) ?: return
+        accessorsWith(annotation)
+            .filterNot { (declaration, _) -> (declaration ?: this).isSuppressed() }
+            .forEach { (declaration, kind) ->
                 val jvmName = declaration?.let(resolver::getJvmName) ?: defaultJvmName(kind)
-                base.unsupportedAccessorError(
-                    property = this,
-                    accessor = kind,
-                    jvmName = jvmName,
-                    annotation = annotation
-                )
+                val message = accessorMisplacement(base, annotation, kind, jvmName)
+                logger.error(message, declaration ?: this)
             }
-            logger.error(message, declaration ?: this)
-        }
     }
 
     /**
-     * Obtains the name the Kotlin compiler gives by default to the method
-     * of the given accessor of this property.
+     * Describes the problem with the given accessor of this property marked with
+     * the given [annotation] in a class deriving from the given [base] class.
+     *
+     * Like the runtime, it reports an unsupported annotation first, then a static
+     * method, and then an accessor.
      */
-    private fun KSPropertyDeclaration.defaultJvmName(kind: PropertyAccessor): String {
-        val name = simpleName.asString()
-        val prefix = when (kind) {
-            PropertyAccessor.GETTER -> "get"
-            PropertyAccessor.SETTER -> "set"
-        }
-        return prefix + name.replaceFirstChar { it.uppercaseChar() }
+    private fun KSPropertyDeclaration.accessorMisplacement(
+        base: BaseClass,
+        annotation: Class<out Annotation>,
+        kind: PropertyAccessor,
+        jvmName: String
+    ): String = when {
+        !base.supports(annotation) -> base.unsupportedAccessorError(
+            property = this,
+            accessor = kind,
+            jvmName = jvmName,
+            annotation = annotation
+        )
+        isStatic -> base.staticAccessorError(
+            property = this,
+            accessor = kind,
+            jvmName = jvmName,
+            annotation = annotation
+        )
+        else -> base.accessorReceptorError(
+            property = this,
+            accessor = kind,
+            annotation = annotation
+        )
     }
 
     /**

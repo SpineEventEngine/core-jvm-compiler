@@ -14,6 +14,12 @@
 
 package io.spine.tools.core.jvm.receptor
 
+import com.google.devtools.ksp.processing.Dependencies
+import com.google.devtools.ksp.processing.Resolver
+import com.google.devtools.ksp.processing.SymbolProcessor
+import com.google.devtools.ksp.processing.SymbolProcessorEnvironment
+import com.google.devtools.ksp.processing.SymbolProcessorProvider
+import com.google.devtools.ksp.symbol.KSAnnotated
 import com.tschuchort.compiletesting.JvmCompilationResult
 import com.tschuchort.compiletesting.KotlinCompilation
 import com.tschuchort.compiletesting.KotlinCompilation.ExitCode.COMPILATION_ERROR
@@ -25,6 +31,7 @@ import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldContainOnlyOnce
 import io.kotest.matchers.string.shouldNotContain
 import io.spine.logging.testing.ConsoleTap
+import io.spine.server.model.PropertyAccessor
 import io.spine.tools.core.jvm.routing.processor.compileSilently
 import io.spine.tools.core.jvm.routing.processor.javaFile
 import io.spine.tools.core.jvm.routing.processor.kotlinFile
@@ -520,6 +527,120 @@ internal class ReceptorDeclarationSpec {
     }
 
     @Nested inner class
+    `report an accessor of a static property of a companion object` {
+
+        @Test
+        fun `as a static method of the enclosing class`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    companion object {
+
+                        @JvmStatic
+                        @get:React
+                        val lastStatus: StatusReported = StatusReported.getDefaultInstance()
+                    }
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContainOnlyOnce
+                    "The function `$PKG.InspectionProcess.getLastStatus()` is annotated" +
+                    " with $REACT_REF, but it is static, and only instance functions can be" +
+                    " receptors. Please declare it in the class without `@JvmStatic`." +
+                    " Any process manager class with this property would fail at runtime" +
+                    " with $MISPLACED_ERROR."
+        }
+
+        @Test
+        fun `for a setter`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    companion object {
+
+                        @JvmStatic
+                        @set:React
+                        var lastStatus: StatusReported = StatusReported.getDefaultInstance()
+                    }
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContainOnlyOnce
+                    "The function `$PKG.InspectionProcess.setLastStatus(StatusReported)`" +
+                    " is annotated with $REACT_REF, but it is static"
+        }
+
+        @Test
+        fun `as unsupported, if the base class does not support the annotation`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.core.Subscribe
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.procman.ProcessManager
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    companion object {
+
+                        @JvmStatic
+                        @get:Subscribe
+                        val lastStatus: StatusReported = StatusReported.getDefaultInstance()
+                    }
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages.let {
+                it shouldContain "The function `$PKG.InspectionProcess.getLastStatus()`" +
+                        " is annotated with $SUBSCRIBE_REF, but process managers do not" +
+                        " subscribe to events"
+                it shouldNotContain "but it is static"
+            }
+        }
+
+        @Test
+        fun `unless it is not static`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    companion object {
+
+                        @get:React
+                        val lastStatus: StatusReported = StatusReported.getDefaultInstance()
+                    }
+                }
+                """))
+
+            result.shouldCompile()
+        }
+    }
+
+    @Nested inner class
     `report a receptor returning the deprecated` {
 
         @Test
@@ -654,6 +775,64 @@ internal class ReceptorDeclarationSpec {
         }
 
         @Test
+        fun `'Nothing' as the bound of a type variable`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @Suppress("DEPRECATION", "FINAL_UPPER_BOUND")
+                    @React
+                    fun <T : io.spine.server.model.Nothing> on(event: StatusReported): List<T> =
+                        listOf()
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContainOnlyOnce
+                    "returns the deprecated `io.spine.server.model.Nothing`"
+        }
+
+        @Test
+        fun `'Nothing' in a class generated in a later round`() {
+            val generator = SourceGeneratingProvider("Skips", """
+                package io.spine.given.devices
+
+                @Suppress("DEPRECATION")
+                class Skips : ArrayList<io.spine.server.model.Nothing>()
+                """.trimIndent())
+            val result = newCompilation(
+                generator,
+                ReceptorPlacementProcessorProvider(),
+                withServer = true
+            ).apply {
+                sources = listOf(kotlinFile("InspectionProcess", """
+                    package io.spine.given.devices
+
+                    import io.spine.given.devices.events.StatusReported
+                    import io.spine.server.event.React
+                    import io.spine.server.procman.ProcessManager
+
+                    class InspectionProcess :
+                        ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                        @React
+                        fun on(event: StatusReported): Skips = Skips()
+                    }
+                    """))
+            }.compileSilently()
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContainOnlyOnce
+                    "returns the deprecated `io.spine.server.model.Nothing`"
+        }
+
+        @Test
         fun `even if misplaced receptors are suppressed`() {
             val result = compile(kotlinFile("InspectionProcess", """
                 package io.spine.given.devices
@@ -676,4 +855,99 @@ internal class ReceptorDeclarationSpec {
             result.messages shouldContain "returns the deprecated `io.spine.server.model.Nothing`"
         }
     }
+
+    @Nested inner class
+    `turn off the check` {
+
+        @Test
+        fun `if the server in the classpath of processors is too old for it`() {
+            val tooOld = ReceptorPlacementProcessorProvider(
+                classLoader = HidingClassLoader(
+                    hidden = PropertyAccessor::class.java.name,
+                    parent = ReceptorPlacementProcessorProvider::class.java.classLoader
+                )
+            )
+            val result = newCompilation(tooOld, withServer = true).apply {
+                sources = listOf(kotlinFile("InspectionProcess", """
+                    package io.spine.given.devices
+
+                    import io.spine.given.devices.events.StatusReported
+                    import io.spine.server.event.React
+                    import io.spine.server.procman.ProcessManager
+
+                    class InspectionProcess :
+                        ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                        companion object {
+
+                            @JvmStatic
+                            @React
+                            fun on(event: StatusReported) = Unit
+                        }
+                    }
+                    """))
+            }.compileSilently()
+
+            result.shouldCompile()
+            result.messages shouldContainOnlyOnce
+                    "Misplaced receptors are not checked at compile time"
+        }
+
+        @Test
+        fun `naming the classes of the server API it needs`() {
+            val classLoader = ReceptorPlacementProcessorProvider::class.java.classLoader
+            ReceptorPlacementProcessorProvider.SERVER_API_CLASSES.forEach {
+                Class.forName(it, false, classLoader).name shouldBe it
+            }
+        }
+    }
+}
+
+/**
+ * A class loader which does not find the class with the [hidden] name,
+ * as the class loader of an older server would not.
+ */
+private class HidingClassLoader(
+    private val hidden: String,
+    parent: ClassLoader
+) : ClassLoader(parent) {
+
+    override fun loadClass(name: String, resolve: Boolean): Class<*> {
+        if (name == hidden) {
+            throw ClassNotFoundException(name)
+        }
+        return super.loadClass(name, resolve)
+    }
+}
+
+/**
+ * Generates a Kotlin file with the given [code] in the first round.
+ *
+ * The types of the file are not resolved in the first round, so the checks which
+ * read them run in the next round.
+ */
+private class SourceGeneratingProvider(
+    private val fileName: String,
+    private val code: String
+) : SymbolProcessorProvider {
+
+    override fun create(environment: SymbolProcessorEnvironment): SymbolProcessor =
+        object : SymbolProcessor {
+
+            private var generated = false
+
+            override fun process(resolver: Resolver): List<KSAnnotated> {
+                if (!generated) {
+                    generated = true
+                    environment.codeGenerator
+                        .createNewFile(
+                            dependencies = Dependencies(aggregating = false),
+                            packageName = "io.spine.given.devices",
+                            fileName = fileName
+                        )
+                        .use { it.write(code.toByteArray()) }
+                }
+                return emptyList()
+            }
+        }
 }

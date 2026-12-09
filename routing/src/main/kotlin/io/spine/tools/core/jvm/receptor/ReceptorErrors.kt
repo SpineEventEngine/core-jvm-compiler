@@ -162,6 +162,32 @@ internal fun BaseClass.staticReceptorError(
 }
 
 /**
+ * Describes the given accessor of a property of a companion object annotated with
+ * [JvmStatic], marked with a receptor annotation, and the runtime failure it leads to.
+ *
+ * The runtime sees the accessor as a static method of the enclosing class, so
+ * the [description][receptorAnnotationOnStatic] refers to that method.
+ *
+ * @param property The property whose accessor is marked with the annotation.
+ * @param accessor The accessor marked with the annotation.
+ * @param jvmName The name of the method of the accessor.
+ * @param annotation The receptor annotation of the accessor.
+ */
+internal fun BaseClass.staticAccessorError(
+    property: KSPropertyDeclaration,
+    accessor: PropertyAccessor,
+    jvmName: String,
+    annotation: Class<out Annotation>
+): String {
+    val problem = receptorAnnotationOnStatic(
+        method = property.accessorReference(accessor, jvmName),
+        annotation = annotation,
+        noun = MethodNoun.KOTLIN
+    )
+    return "$problem ${runtimeFailure(subject = PROPERTY, handlerClass = null)}"
+}
+
+/**
  * Describes the given accessor of a property marked with a receptor annotation,
  * and the runtime failure it leads to.
  *
@@ -279,7 +305,7 @@ private fun KSPropertyDeclaration.accessorReference(
     accessor: PropertyAccessor,
     jvmName: String
 ): String {
-    val declaringClass = parentDeclaration?.qualifiedName?.asString()
+    val declaringClass = (modelClass ?: parentDeclaration)?.qualifiedName?.asString()
     val name = listOfNotNull(declaringClass, jvmName).joinToString(".")
     val receiver = extensionReceiver?.simpleTypeName()
     val value = when (accessor) {
