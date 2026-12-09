@@ -17,6 +17,7 @@ package io.spine.tools.core.jvm.receptor
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSPropertyDeclaration
+import com.google.devtools.ksp.symbol.KSTypeReference
 import com.google.devtools.ksp.symbol.Origin
 import io.spine.server.model.DeprecatedResultError
 import io.spine.server.model.MethodNoun
@@ -270,6 +271,9 @@ private val KSPropertyDeclaration.reference: String
  * wrapped in backticks.
  *
  * For example: `` `com.acme.TaskProcess.setLastStatus(StatusReported)` ``.
+ *
+ * The method of an accessor of an extension property takes the receiver
+ * as its first parameter, for example: `` `com.acme.TaskProcess.getLabel(Task)` ``.
  */
 private fun KSPropertyDeclaration.accessorReference(
     accessor: PropertyAccessor,
@@ -277,12 +281,20 @@ private fun KSPropertyDeclaration.accessorReference(
 ): String {
     val declaringClass = parentDeclaration?.qualifiedName?.asString()
     val name = listOfNotNull(declaringClass, jvmName).joinToString(".")
-    val parameters = when (accessor) {
-        PropertyAccessor.GETTER -> ""
-        PropertyAccessor.SETTER -> type.resolve().declaration.simpleName.asString()
+    val receiver = extensionReceiver?.simpleTypeName()
+    val value = when (accessor) {
+        PropertyAccessor.GETTER -> null
+        PropertyAccessor.SETTER -> type.simpleTypeName()
     }
-    return backtick("$name($parameters)")
+    val parameters = listOfNotNull(receiver, value)
+    return backtick("$name(${join(parameters)})")
 }
+
+/**
+ * Obtains the simple name of the type this reference points to.
+ */
+private fun KSTypeReference.simpleTypeName(): String =
+    resolve().declaration.simpleName.asString()
 
 /**
  * Obtains the noun for this function in diagnostic messages:

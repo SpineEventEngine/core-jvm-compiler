@@ -16,6 +16,7 @@ package io.spine.tools.core.jvm.receptor
 
 import com.google.devtools.ksp.symbol.KSAnnotated
 import com.google.devtools.ksp.symbol.KSDeclaration
+import com.google.devtools.ksp.symbol.KSPropertyAccessor
 import com.google.devtools.ksp.symbol.KSValueArgument
 import io.spine.server.model.MisplacedReceptorAnnotationError
 
@@ -31,7 +32,7 @@ private val suppressions: List<Class<out Annotation>> = listOf(
  * The ID of the suppression used before CoreJvm renamed it
  * to [MisplacedReceptorAnnotationError.SUPPRESSION_ID].
  *
- * It is still honoured, so that the code which suppresses the check with
+ * It is still honored, so that the code which suppresses the check with
  * the former ID stays suppressed. New code should use the current ID.
  */
 private const val LEGACY_SUPPRESSION_ID = "MisplacedReceptor"
@@ -50,7 +51,7 @@ private val suppressionIds: Set<String> = setOf(
  * The reporting is suppressed with `@Suppress` (Kotlin) or `@SuppressWarnings` (Java)
  * listing [MisplacedReceptorAnnotationError.SUPPRESSION_ID], placed at this symbol,
  * at a declaration enclosing it, or, in Kotlin, at its file.
- * The former ID, `"MisplacedReceptor"`, is still honoured.
+ * The former ID, `"MisplacedReceptor"`, is still honored.
  */
 internal fun KSAnnotated.isSuppressed(): Boolean =
     generateSequence(this) { it.enclosing() }
@@ -59,9 +60,14 @@ internal fun KSAnnotated.isSuppressed(): Boolean =
 /**
  * Obtains the declaration enclosing this one or, for a top-level declaration,
  * its file.
+ *
+ * A property accessor is enclosed by its property.
  */
-private fun KSAnnotated.enclosing(): KSAnnotated? =
-    (this as? KSDeclaration)?.let { it.parentDeclaration ?: it.containingFile }
+private fun KSAnnotated.enclosing(): KSAnnotated? = when (this) {
+    is KSPropertyAccessor -> receiver
+    is KSDeclaration -> parentDeclaration ?: containingFile
+    else -> null
+}
 
 /**
  * Tells if this symbol suppresses reporting with any of the given IDs.

@@ -67,8 +67,8 @@ import io.spine.server.model.Receptors
  * by itself or as a type argument of its return type, such as `Just<Nothing>`.
  * The runtime rejects such a receptor with [DeprecatedResultError], and the error uses
  * the same text. It is reported at the function, once, and only if the function has
- * a receptor annotation with no problem of the placement. Otherwise, the runtime does
- * not get to the result: it rejects the placement or ignores the function first.
+ * a receptor annotation with no problem of the placement. Otherwise, the runtime rejects
+ * the placement, or ignores the function, before it checks the result.
  *
  * An interface has no base class, so a function of an interface annotated with
  * an annotation that the base class of an implementing class does not support is reported
@@ -79,12 +79,12 @@ import io.spine.server.model.Receptors
  * among the functions in the sources, and inherited ones only for the annotations
  * that the base class supports.
  *
- * A misplaced receptor annotation is not reported if its function or property,
+ * A misplaced receptor annotation is not reported if its function, accessor, or property,
  * a declaration enclosing it, or its file is annotated with `@Suppress` or
  * `@SuppressWarnings` listing [MisplacedReceptorAnnotationError.SUPPRESSION_ID].
- * A deprecated result cannot be suppressed, as there is no reason to keep one.
- * Such an annotation on a class, or on a declaration or file enclosing it, turns off
+ * The same annotation on a class, or on a declaration or file enclosing it, turns off
  * the check of inherited receptors for the class. See [InheritedReceptors] for the details.
+ * A deprecated result cannot be suppressed, as there is no reason to keep one.
  *
  * The check is skipped if [Receptors] is not in the compilation classpath.
  * This is the case for a module that does not depend on the server.
@@ -231,10 +231,13 @@ internal class ReceptorPlacementProcessor(
         resolver: Resolver
     ) {
         val base = (parentDeclaration as? KSClassDeclaration)?.let(BaseClass::of)
-        if (base == null || isSuppressed()) {
+        if (base == null) {
             return
         }
         accessorsWith(annotation).forEach { (declaration, kind) ->
+            if ((declaration ?: this).isSuppressed()) {
+                return@forEach
+            }
             val message = if (base.supports(annotation)) {
                 base.accessorReceptorError(
                     property = this,

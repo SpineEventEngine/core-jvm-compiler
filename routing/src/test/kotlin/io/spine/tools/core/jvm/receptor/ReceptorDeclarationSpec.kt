@@ -305,6 +305,30 @@ internal class ReceptorDeclarationSpec {
         }
 
         @Test
+        fun `an accessor with the suppression`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    var lastStatus: StatusReported = StatusReported.getDefaultInstance()
+                        @Suppress("MisplacedReceptorAnnotation")
+                        @React
+                        set(value) {
+                            field = value
+                        }
+                }
+                """))
+
+            result.shouldCompile()
+        }
+
+        @Test
         fun `an accessor of a class that is not a handler`() {
             val result = compile(kotlinFile("StatusHolder", """
                 package io.spine.given.devices
@@ -447,6 +471,30 @@ internal class ReceptorDeclarationSpec {
                         " at runtime with $MISPLACED_ERROR."
                 it shouldNotContain "property accessors cannot be receptors"
             }
+        }
+
+        @Test
+        fun `an accessor of an extension property with the receiver as a parameter`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.core.Subscribe
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.procman.ProcessManager
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @get:Subscribe
+                    val StatusReported.label: String
+                        get() = toString()
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContain "The function" +
+                    " `$PKG.InspectionProcess.getLabel(StatusReported)` is annotated" +
+                    " with $SUBSCRIBE_REF"
         }
     }
 
