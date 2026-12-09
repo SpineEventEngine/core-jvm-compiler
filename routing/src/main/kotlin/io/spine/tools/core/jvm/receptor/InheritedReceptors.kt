@@ -1,0 +1,211 @@
+/*
+ * Copyright 2026 CodeMatters, Lda.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file
+ * except in compliance with the License. You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under
+ * the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
+ * either express or implied. See the License for the specific language governing permissions
+ * and limitations under the License.
+ */
+
+package io.spine.tools.core.jvm.receptor
+
+import com.google.devtools.ksp.getDeclaredFunctions
+import com.google.devtools.ksp.processing.KSPLogger
+import com.google.devtools.ksp.processing.Resolver
+import com.google.devtools.ksp.symbol.KSClassDeclaration
+import com.google.devtools.ksp.symbol.KSFunctionDeclaration
+import io.spine.server.model.MisplacedReceptorError
+import io.spine.server.model.Receptors
+
+/**
+ * Reports the receptors that a concrete handler class inherits from its supertypes
+ * without overriding them.
+ *
+ * The supertypes are the superclasses of the class below its [base class][BaseClass],
+ * and the interfaces implemented by the class or by these superclasses, directly or
+ * through superinterfaces. The interfaces implemented only by the base class
+ * or by its ancestors are not checked.
+ *
+ * The runtime collects the receptors of a handler class only among the methods
+ * declared in the class itself. A receptor declared in a supertype is called only
+ * if the class overrides it with the same annotation. A private or static method
+ * cannot be overridden, so it is always reported.
+ *
+ * As in Java, a function overrides a method also through another override of it.
+ * For example, a class of another package cannot override a package-private method
+ * directly, but it overrides the method by overriding a `public` override of it
+ * declared in the package of the method.
+ *
+ * A supertype declares the contract of a receptor for its descendants with
+ * [ContractFor][io.spine.core.ContractFor]. It is not a receptor annotation,
+ * so a method that carries only `@ContractFor` is not reported.
+ *
+ * If a method overridden in the supertypes carries the same receptor annotation
+ * in several of its declarations, only the most derived of them is reported.
+ *
+ * An interface has no base class, so a function of an interface annotated with
+ * a receptor annotation that the base class of the class does not support is reported
+ * here too, rather than at the function.
+ *
+ * All the errors are reported at the class.
+ *
+ * The class is not checked if it, a declaration enclosing it, or its file is annotated
+ * with `@Suppress` or `@SuppressWarnings` listing [MisplacedReceptorError.SUPPRESSION_ID].
+ * A function of a supertype is not reported if it, a declaration enclosing it, or its file
+ * carries such an annotation. It still hides the declarations it overrides, so they are
+ * not reported either.
+ *
+ * @param resolver The resolver of the current round, which tells if a function
+ *  overrides another one.
+ * @param logger The logger to report errors to.
+ */
+internal class InheritedReceptors(
+    private val resolver: Resolver,
+    private val logger: KSPLogger
+) {
+
+    /**
+     * Reports the receptors that the given class deriving from the given [base] class
+     * inherits without overriding, and the functions of the interfaces it implements
+     * annotated with a receptor annotation that the base class does not support.
+     */
+    fun check(cls: KSClassDeclaration, base: BaseClass) {
+        if (cls.isSuppressed()) {
+            return
+        }
+        val superclasses = cls.superclasses()
+            .takeWhile { it.qualifiedName?.asString() != base.cls.canonicalName }
+            .toList()
+        val interfaces = (listOf(cls) + superclasses).interfaces()
+        checkUnsupported(cls = cls, base = base, interfaces = interfaces)
+        checkInherited(cls = cls, base = base, supertypes = superclasses + interfaces)
+    }
+
+    /**
+     * Reports the functions of the given interfaces annotated with a receptor annotation
+     * that the [base] class does not support.
+     */
+    private fun checkUnsupported(
+        cls: KSClassDeclaration,
+        base: BaseClass,
+        interfaces: List<KSClassDeclaration>
+    ) {
+        val unsupported = Receptors.all.filterNot { base.supports(it) }
+        val functions = interfaces
+            .flatMap { it.getDeclaredFunctions() }
+            .filterNot { it.isSuppressed() }
+        functions.forEach { function ->
+            unsupported.filter { function.hasAnnotation(it) }.forEach { annotation ->
+                val message = base.unsupportedReceptorError(
+                    function = function,
+                    annotation = annotation,
+                    handlerClass = cls
+                )
+                logger.error(message, cls)
+            }
+        }
+    }
+
+    /**
+     * Reports the functions of the given supertypes that carry an annotation
+     * the [base] class supports, unless the class overrides them with the same annotation.
+     *
+     * A suppressed function is not reported, but it still hides the functions
+     * it overrides.
+     */
+    private fun checkInherited(
+        cls: KSClassDeclaration,
+        base: BaseClass,
+        supertypes: List<KSClassDeclaration>
+    ) {
+        val receptors = base.receptors
+        val ownFunctions = cls.getDeclaredFunctions().toList()
+        val inherited = supertypes.flatMap { it.getDeclaredFunctions() }
+        val candidates = inherited.filter { function ->
+            receptors.any { function.hasAnnotation(it) }
+        }
+        candidates.filterNot { it.isSuppressed() }.forEach { candidate ->
+            val otherCandidates = candidates.filter { it !== candidate }
+            receptors
+                .filter { candidate.hasAnnotation(it) }
+                .filterNot {
+                    otherCandidates.anyOverrides(
+                        function = candidate,
+                        annotation = it,
+                        inherited = inherited
+                    )
+                }
+                .filterNot {
+                    ownFunctions.anyOverrides(
+                        function = candidate,
+                        annotation = it,
+                        inherited = inherited
+                    )
+                }
+                .forEach {
+                    reportInherited(cls = cls, base = base, candidate = candidate, annotation = it)
+                }
+        }
+    }
+
+    /**
+     * Reports that the given class inherits the [candidate] annotated with
+     * the given [annotation] without overriding it.
+     */
+    private fun reportInherited(
+        cls: KSClassDeclaration,
+        base: BaseClass,
+        candidate: KSFunctionDeclaration,
+        annotation: Class<out Annotation>
+    ) {
+        val message = base.inheritedReceptorError(
+            function = candidate,
+            annotation = annotation,
+            handlerClass = cls
+        )
+        logger.error(message, cls)
+    }
+
+    /**
+     * Tells if one of these functions carries the given [annotation] and overrides
+     * the given [function], directly or through the [inherited] functions.
+     */
+    private fun List<KSFunctionDeclaration>.anyOverrides(
+        function: KSFunctionDeclaration,
+        annotation: Class<out Annotation>,
+        inherited: List<KSFunctionDeclaration>
+    ): Boolean = any { it.hasAnnotation(annotation) && it.overrides(function, inherited) }
+
+    /**
+     * Tells if this function overrides the given [function], directly or through
+     * one of the [inherited] functions.
+     *
+     * The resolver follows the overrides through other functions too, but it does not count
+     * an override of a function that is not visible from this one, such as a package-private
+     * method of another package. Java counts such an override if it goes through another
+     * override, for example, a `public` one declared in the package of the method. So this
+     * function also follows the chain of overrides among the inherited functions with
+     * the same name.
+     *
+     * Each of the inherited functions is explored once, since whether it overrides
+     * the given function does not depend on the path to it. The functions explored
+     * so far are kept in [explored].
+     */
+    private fun KSFunctionDeclaration.overrides(
+        function: KSFunctionDeclaration,
+        inherited: List<KSFunctionDeclaration>,
+        explored: MutableSet<KSFunctionDeclaration> = mutableSetOf()
+    ): Boolean =
+        resolver.overrides(this, function) || inherited.any { between ->
+            between !== this && between !== function &&
+                    between.simpleName.asString() == function.simpleName.asString() &&
+                    resolver.overrides(this, between) &&
+                    explored.add(between) &&
+                    between.overrides(function, inherited, explored)
+        }
+}
