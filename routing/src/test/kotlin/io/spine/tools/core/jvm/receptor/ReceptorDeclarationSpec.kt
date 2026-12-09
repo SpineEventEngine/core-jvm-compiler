@@ -1,0 +1,512 @@
+/*
+ * Copyright 2026 CodeMatters, Lda.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file
+ * except in compliance with the License. You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under
+ * the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
+ * either express or implied. See the License for the specific language governing permissions
+ * and limitations under the License.
+ */
+
+
+package io.spine.tools.core.jvm.receptor
+
+import com.tschuchort.compiletesting.JvmCompilationResult
+import com.tschuchort.compiletesting.KotlinCompilation
+import com.tschuchort.compiletesting.KotlinCompilation.ExitCode.COMPILATION_ERROR
+import com.tschuchort.compiletesting.KotlinCompilation.ExitCode.OK
+import com.tschuchort.compiletesting.SourceFile
+import io.kotest.assertions.withClue
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldContainOnlyOnce
+import io.kotest.matchers.string.shouldNotContain
+import io.spine.logging.testing.ConsoleTap
+import io.spine.tools.core.jvm.routing.processor.compileSilently
+import io.spine.tools.core.jvm.routing.processor.javaFile
+import io.spine.tools.core.jvm.routing.processor.kotlinFile
+import io.spine.tools.core.jvm.routing.processor.newCompilation
+import org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi
+import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Nested
+import org.junit.jupiter.api.Test
+
+/**
+ * Checks that [ReceptorPlacementProcessor] rejects receptor annotations put on static
+ * methods and property accessors, and receptors returning deprecated signal types.
+ *
+ * The texts of the diagnostics come from the CoreJvm server, followed by the sentence
+ * saying that the handler class would fail at runtime. They are spelled out here, so that
+ * the tests pin the text the developers see.
+ *
+ * The tests use types from the Protobuf code generated for the `given.devices` proto package.
+ */
+@OptIn(ExperimentalCompilerApi::class)
+@DisplayName("`ReceptorPlacementProcessor` should")
+internal class ReceptorDeclarationSpec {
+
+    companion object {
+
+        /**
+         * Suppresses excessive console output produced by [KotlinCompilation.compile].
+         *
+         * @see compileSilently
+         */
+        @BeforeAll
+        @JvmStatic
+        fun redirectStreams() {
+            ConsoleTap.install()
+        }
+
+        private const val REACT_REF = "`@React`"
+        private const val SUBSCRIBE_REF = "`@Subscribe`"
+
+        /**
+         * The package of the classes declared in the tests.
+         */
+        private const val PKG = "io.spine.given.devices"
+
+        /**
+         * The reference to the error that the runtime throws for a misplaced receptor
+         * annotation.
+         */
+        private const val MISPLACED_ERROR = "`MisplacedReceptorAnnotationError`"
+
+        /**
+         * The reference to the error that the runtime throws for a receptor returning
+         * a deprecated signal type.
+         */
+        private const val DEPRECATED_ERROR = "`DeprecatedResultError`"
+    }
+
+    private fun compile(vararg sources: SourceFile): JvmCompilationResult =
+        newCompilation(ReceptorPlacementProcessorProvider(), withServer = true)
+            .apply { this.sources = sources.toList() }
+            .compileSilently()
+
+    private fun JvmCompilationResult.shouldCompile() {
+        withClue(messages) {
+            exitCode shouldBe OK
+        }
+    }
+
+    @Nested inner class
+    `report a static receptor` {
+
+        @Test
+        fun `declared in Java`() {
+            val result = compile(javaFile("InspectionProcess", """
+                package io.spine.given.devices;
+
+                import io.spine.given.devices.events.StatusReported;
+                import io.spine.server.event.React;
+                import io.spine.server.event.NoReaction;
+                import io.spine.server.procman.ProcessManager;
+
+                class InspectionProcess
+                        extends ProcessManager<DeviceId, Inspection, Inspection.Builder> {
+
+                    @React
+                    static NoReaction on(StatusReported event) {
+                        return NoReaction.getDefaultInstance();
+                    }
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContain
+                    "The method `$PKG.InspectionProcess.on(StatusReported)` is annotated" +
+                    " with $REACT_REF, but it is static, and only instance methods can be" +
+                    " receptors. Please remove the `static` modifier." +
+                    " Any process manager class with this method would fail at runtime" +
+                    " with $MISPLACED_ERROR."
+        }
+
+        @Test
+        fun `of a companion object as a method of the enclosing class`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.NoReaction
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    companion object {
+
+                        @JvmStatic
+                        @React
+                        fun on(event: StatusReported): NoReaction =
+                            NoReaction.getDefaultInstance()
+                    }
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContainOnlyOnce
+                    "The function `$PKG.InspectionProcess.on(StatusReported)` is annotated" +
+                    " with $REACT_REF, but it is static, and only instance functions can be" +
+                    " receptors. Please declare it in the class without `@JvmStatic`." +
+                    " Any process manager class with this function would fail at runtime" +
+                    " with $MISPLACED_ERROR."
+        }
+
+        @Test
+        fun `with an unsupported annotation as unsupported`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.core.Subscribe
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.procman.ProcessManager
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    companion object {
+
+                        @JvmStatic
+                        @Subscribe
+                        fun on(event: StatusReported) = Unit
+                    }
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages.let {
+                it shouldContain "The function `$PKG.InspectionProcess.on(StatusReported)`" +
+                        " is annotated with $SUBSCRIBE_REF, but process managers do not" +
+                        " subscribe to events"
+                it shouldNotContain "but it is static"
+            }
+        }
+
+        @Test
+        fun `of an interface at the implementing class`() {
+            val result = compile(
+                javaFile("StatusHandler", """
+                    package io.spine.given.devices;
+
+                    import io.spine.given.devices.events.StatusReported;
+                    import io.spine.server.event.NoReaction;
+                    import io.spine.server.event.React;
+
+                    interface StatusHandler {
+
+                        @React
+                        static NoReaction on(StatusReported event) {
+                            return NoReaction.getDefaultInstance();
+                        }
+                    }
+                    """),
+                javaFile("InspectionProcess", """
+                    package io.spine.given.devices;
+
+                    import io.spine.server.procman.ProcessManager;
+
+                    class InspectionProcess
+                            extends ProcessManager<DeviceId, Inspection, Inspection.Builder>
+                            implements StatusHandler {
+                    }
+                    """)
+            )
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages.let {
+                it shouldContainOnlyOnce
+                        "The method `$PKG.StatusHandler.on(StatusReported)` is annotated" +
+                        " with $REACT_REF, but it is static, and only instance methods can" +
+                        " be receptors. Please remove the `static` modifier." +
+                        " The process manager class `$PKG.InspectionProcess` would fail" +
+                        " at runtime with $MISPLACED_ERROR."
+                it shouldNotContain "is declared in a supertype of"
+            }
+        }
+    }
+
+    @Nested inner class
+    `not report` {
+
+        @Test
+        fun `a function of a companion object without 'JvmStatic'`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.NoReaction
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    companion object {
+
+                        @React
+                        fun on(event: StatusReported): NoReaction =
+                            NoReaction.getDefaultInstance()
+                    }
+                }
+                """))
+
+            result.shouldCompile()
+        }
+
+        @Test
+        fun `a suppressed static receptor`() {
+            val result = compile(javaFile("InspectionProcess", """
+                package io.spine.given.devices;
+
+                import io.spine.given.devices.events.StatusReported;
+                import io.spine.server.event.NoReaction;
+                import io.spine.server.event.React;
+                import io.spine.server.procman.ProcessManager;
+
+                class InspectionProcess
+                        extends ProcessManager<DeviceId, Inspection, Inspection.Builder> {
+
+                    @React
+                    @SuppressWarnings("MisplacedReceptorAnnotation")
+                    static NoReaction on(StatusReported event) {
+                        return NoReaction.getDefaultInstance();
+                    }
+                }
+                """))
+
+            result.shouldCompile()
+        }
+
+        @Test
+        fun `a suppressed accessor`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @Suppress("MisplacedReceptorAnnotation")
+                    @set:React
+                    var lastStatus: StatusReported = StatusReported.getDefaultInstance()
+                }
+                """))
+
+            result.shouldCompile()
+        }
+
+        @Test
+        fun `an accessor of a class that is not a handler`() {
+            val result = compile(kotlinFile("StatusHolder", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+
+                class StatusHolder {
+
+                    @set:React
+                    var lastStatus: StatusReported = StatusReported.getDefaultInstance()
+                }
+                """))
+
+            result.shouldCompile()
+        }
+
+        @Test
+        fun `a receptor returning 'NoReaction'`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.NoReaction
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @React
+                    fun on(event: StatusReported): NoReaction = NoReaction.getDefaultInstance()
+                }
+                """))
+
+            result.shouldCompile()
+        }
+    }
+
+    @Nested inner class
+    `report a receptor annotation on` {
+
+        @Test
+        fun `a setter`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @set:React
+                    var lastStatus: StatusReported = StatusReported.getDefaultInstance()
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContainOnlyOnce
+                    "The setter of the property `$PKG.InspectionProcess.lastStatus` is" +
+                    " annotated with $REACT_REF, but property accessors cannot be receptors." +
+                    " Please annotate a function with $REACT_REF instead." +
+                    " Any process manager class with this property would fail at runtime" +
+                    " with $MISPLACED_ERROR."
+        }
+
+        @Test
+        fun `a getter`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @get:React
+                    val lastStatus: StatusReported = StatusReported.getDefaultInstance()
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContainOnlyOnce
+                    "The getter of the property `$PKG.InspectionProcess.lastStatus` is" +
+                    " annotated with $REACT_REF, but property accessors cannot be receptors."
+        }
+
+        @Test
+        fun `an accessor as unsupported, if the base class does not support the annotation`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.core.Subscribe
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.procman.ProcessManager
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @set:Subscribe
+                    var lastStatus: StatusReported = StatusReported.getDefaultInstance()
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages.let {
+                it shouldContain "The function" +
+                        " `$PKG.InspectionProcess.setLastStatus(StatusReported)` is annotated" +
+                        " with $SUBSCRIBE_REF, but process managers do not subscribe to events"
+                it shouldContain "Any process manager class with this property would fail" +
+                        " at runtime with $MISPLACED_ERROR."
+                it shouldNotContain "property accessors cannot be receptors"
+            }
+        }
+    }
+
+    @Nested inner class
+    `report a receptor returning the deprecated` {
+
+        @Test
+        fun `'Nothing'`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @Suppress("DEPRECATION")
+                    @React
+                    fun on(event: StatusReported): io.spine.server.model.Nothing =
+                        io.spine.server.model.Nothing.getDefaultInstance()
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContainOnlyOnce
+                    "The function `$PKG.InspectionProcess.on(StatusReported)` returns" +
+                    " the deprecated `io.spine.server.model.Nothing`." +
+                    " Please use `io.spine.server.event.NoReaction` instead." +
+                    " Any process manager class with this function would fail at runtime" +
+                    " with $DEPRECATED_ERROR."
+        }
+
+        @Test
+        fun `'DoNothing' as a type argument`() {
+            val result = compile(javaFile("StatusCommander", """
+                package io.spine.given.devices;
+
+                import io.spine.given.devices.events.StatusReported;
+                import io.spine.server.command.AbstractCommander;
+                import io.spine.server.command.Command;
+                import java.util.Optional;
+
+                @SuppressWarnings("deprecation")
+                class StatusCommander extends AbstractCommander {
+
+                    @Command
+                    Optional<io.spine.server.model.DoNothing> on(StatusReported event) {
+                        return Optional.empty();
+                    }
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContainOnlyOnce
+                    "The method `$PKG.StatusCommander.on(StatusReported)` returns" +
+                    " the deprecated `io.spine.server.model.DoNothing`." +
+                    " Please use `io.spine.server.command.DoNothing` instead." +
+                    " Any commander class with this method would fail at runtime" +
+                    " with $DEPRECATED_ERROR."
+        }
+
+        @Test
+        fun `even if misplaced receptors are suppressed`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @Suppress("DEPRECATION", "MisplacedReceptorAnnotation")
+                    @React
+                    fun on(event: StatusReported): List<io.spine.server.model.Nothing> =
+                        listOf()
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContain "returns the deprecated `io.spine.server.model.Nothing`"
+        }
+    }
+}

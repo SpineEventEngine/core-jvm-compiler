@@ -15,6 +15,7 @@
 package io.spine.tools.core.jvm.receptor
 
 import com.google.devtools.ksp.ApiFeatures
+import com.google.devtools.ksp.KspExperimental
 import com.google.devtools.ksp.buildApiFeatures
 import com.google.devtools.ksp.processing.KSPLogger
 import com.google.devtools.ksp.processing.Resolver
@@ -22,7 +23,10 @@ import com.google.devtools.ksp.processing.SymbolProcessor
 import com.google.devtools.ksp.symbol.KSAnnotated
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
+import com.google.devtools.ksp.symbol.KSPropertyDeclaration
+import io.spine.server.model.DeprecatedResultError
 import io.spine.server.model.MisplacedReceptorAnnotationError
+import io.spine.server.model.PropertyAccessor
 import io.spine.server.model.Receptors
 
 /**
@@ -43,9 +47,27 @@ import io.spine.server.model.Receptors
  *     For example, process managers do not subscribe to events, so a function annotated
  *     with [Subscribe][io.spine.core.Subscribe] in a process manager is never called.
  *     The error is reported at the function, whether its class is abstract or not.
- *  2. **Inherited receptor.** A concrete handler class inherits a receptor from
+ *  2. **Static receptor.** A static method is annotated with one of [Receptors.all]:
+ *     a `static` method of Java, or a Kotlin function annotated with [JvmStatic].
+ *     Such a function of a companion object is compiled to a static method of
+ *     the enclosing class too, so it is checked as a method of that class.
+ *     The error is reported at the function.
+ *  3. **Property accessor.** An accessor of a Kotlin property is annotated with one of
+ *     [Receptors.all] through the `@get:` or `@set:` use-site target.
+ *     The error is reported at the accessor, or at the property if KSP gives
+ *     no accessor.
+ *  4. **Inherited receptor.** A concrete handler class inherits a receptor from
  *     a superclass or an interface and does not override it with the same annotation.
  *     The error is reported at the class. See [InheritedReceptors].
+ *
+ * Like the runtime, the processor reports one of these problems per declaration and
+ * annotation, in this order.
+ *
+ * The processor also reports a receptor which returns one of the deprecated signal types,
+ * by itself or as a type argument of its return type, such as `Just<Nothing>`.
+ * The runtime rejects such a receptor with [DeprecatedResultError], and the error uses
+ * the same text. It is reported at the function, and only for a receptor with no problem
+ * of the placement, since the runtime would reject the placement first.
  *
  * An interface has no base class, so a function of an interface annotated with
  * an annotation that the base class of an implementing class does not support is reported
@@ -56,9 +78,10 @@ import io.spine.server.model.Receptors
  * among the functions in the sources, and inherited ones only for the annotations
  * that the base class supports.
  *
- * A function is not reported if it, a declaration enclosing it, or its file is annotated
- * with `@Suppress` or `@SuppressWarnings` listing
- * [MisplacedReceptorAnnotationError.SUPPRESSION_ID].
+ * A misplaced receptor annotation is not reported if its function or property,
+ * a declaration enclosing it, or its file is annotated with `@Suppress` or
+ * `@SuppressWarnings` listing [MisplacedReceptorAnnotationError.SUPPRESSION_ID].
+ * A deprecated result cannot be suppressed, as there is no reason to keep one.
  * Such an annotation on a class, or on a declaration or file enclosing it, turns off
  * the check of inherited receptors for the class. See [InheritedReceptors] for the details.
  *
@@ -95,58 +118,142 @@ internal class ReceptorPlacementProcessor(
             return emptyList()
         }
         checkInheritedReceptors(resolver)
-        return checkUnsupportedReceptors(resolver)
+        return checkReceptors(resolver)
     }
 
     /**
-     * Reports the functions annotated with a receptor annotation that the base class
-     * of their declaring class does not support.
+     * Checks the functions and property accessors annotated with receptor annotations.
      *
-     * @return the functions whose declaring classes have unresolved supertypes.
+     * @return the symbols whose declaring classes have unresolved supertypes.
      *  KSP passes them again in the next round.
      */
-    private fun checkUnsupportedReceptors(resolver: Resolver): List<KSAnnotated> {
-        // A function with several receptor annotations is deferred only once.
+    private fun checkReceptors(resolver: Resolver): List<KSAnnotated> {
+        // A symbol with several receptor annotations is deferred only once.
         val deferred = mutableSetOf<KSAnnotated>()
+        // A function with several receptor annotations is checked for its result only once.
+        val resultChecked = mutableSetOf<KSFunctionDeclaration>()
         for (annotation in Receptors.all) {
             val (checkable, waiting) = resolver
                 .getSymbolsWithAnnotation(annotation.canonicalName)
                 .partition { it.hasResolvedDeclaringClass() }
-            checkable.filterIsInstance<KSFunctionDeclaration>()
-                .forEach { it.checkSupportedBy(annotation) }
+            checkable.filterIsInstance<KSFunctionDeclaration>().forEach {
+                val placed = it.checkPlacement(annotation)
+                if (placed && resultChecked.add(it)) {
+                    it.checkResult()
+                }
+            }
+            checkable.mapNotNull { it.property }
+                .distinctBy { it.qualifiedName?.asString() }
+                .forEach { it.checkAccessors(annotation, resolver) }
             deferred += waiting
         }
         return deferred.toList()
     }
 
     /**
-     * Tells if all the supertypes of the class declaring this function are resolved.
+     * Tells if all the supertypes of the class declaring this symbol are resolved.
      *
-     * The check of a function reads nothing but these supertypes. If one of them
+     * The check of a symbol reads nothing but these supertypes. If one of them
      * is not available yet, for example, because another processor generates it
      * in a later round, the check could not tell the base class of the class,
-     * so the function is deferred.
+     * so the symbol is deferred.
      *
-     * Returns `true` for a symbol that is not a member function, as there is nothing
+     * Returns `true` for a symbol that is not a member of a class, as there is nothing
      * to wait for.
      */
     private fun KSAnnotated.hasResolvedDeclaringClass(): Boolean {
-        val function = this as? KSFunctionDeclaration
-        val declaringClass = function?.parentDeclaration as? KSClassDeclaration
-            ?: return true
+        val declaringClass = when (this) {
+            is KSFunctionDeclaration -> modelClass
+            else -> property?.parentDeclaration as? KSClassDeclaration
+        } ?: return true
         return declaringClass.hasResolvedSupertypes()
     }
 
     /**
      * Reports an error if this function, annotated with the given [annotation],
-     * is declared in a handler class whose base class does not support the annotation.
+     * is misplaced in a handler class: the base class of the class does not support
+     * the annotation, or the function is static.
+     *
+     * @return `true` if the function is a receptor of a handler class with no problem
+     *   of the placement, `false` otherwise.
      */
-    private fun KSFunctionDeclaration.checkSupportedBy(annotation: Class<out Annotation>) {
-        val base = (parentDeclaration as? KSClassDeclaration)?.let(BaseClass::of)
-        if (base != null && !base.supports(annotation) && !isSuppressed()) {
-            val message = base.unsupportedReceptorError(function = this, annotation = annotation)
+    private fun KSFunctionDeclaration.checkPlacement(
+        annotation: Class<out Annotation>
+    ): Boolean {
+        val base = modelClass?.let(BaseClass::of) ?: return false
+        val message = misplacement(base, annotation)
+        if (message != null && !isSuppressed()) {
             logger.error(message, this)
         }
+        return message == null
+    }
+
+    /**
+     * Describes the problem with the placement of this function annotated with
+     * the given [annotation] in a class deriving from the given [base] class,
+     * or returns `null` if there is none.
+     */
+    private fun KSFunctionDeclaration.misplacement(
+        base: BaseClass,
+        annotation: Class<out Annotation>
+    ): String? = when {
+        !base.supports(annotation) -> base.unsupportedReceptorError(this, annotation)
+        isStatic -> base.staticReceptorError(this, annotation)
+        else -> null
+    }
+
+    /**
+     * Reports an error if this receptor returns one of the deprecated signal types.
+     */
+    private fun KSFunctionDeclaration.checkResult() {
+        val base = modelClass?.let(BaseClass::of) ?: return
+        val returnType = returnType?.resolve() ?: return
+        val deprecated = returnType.findClass(DeprecatedResultError.replacements.keys)
+        if (deprecated != null) {
+            logger.error(base.deprecatedResultError(this, deprecated), this)
+        }
+    }
+
+    /**
+     * Reports the accessors of this property annotated with the given [annotation],
+     * if the property is declared in a handler class.
+     *
+     * The name of the method of an accessor comes from [Resolver.getJvmName], which
+     * KSP marks as experimental. It applies the rules of the Kotlin compiler, such as
+     * the names of the accessors of an `is`-prefixed property and [JvmName], which
+     * would otherwise have to be repeated here.
+     */
+    @OptIn(KspExperimental::class)
+    private fun KSPropertyDeclaration.checkAccessors(
+        annotation: Class<out Annotation>,
+        resolver: Resolver
+    ) {
+        val base = (parentDeclaration as? KSClassDeclaration)?.let(BaseClass::of)
+        if (base == null || isSuppressed()) {
+            return
+        }
+        accessorsWith(annotation).forEach { (declaration, kind) ->
+            val message = if (base.supports(annotation)) {
+                base.accessorReceptorError(this, kind, annotation)
+            } else {
+                val jvmName = declaration?.let(resolver::getJvmName) ?: defaultJvmName(kind)
+                base.unsupportedAccessorError(this, kind, jvmName, annotation)
+            }
+            logger.error(message, declaration ?: this)
+        }
+    }
+
+    /**
+     * Obtains the name the Kotlin compiler gives by default to the method
+     * of the given accessor of this property.
+     */
+    private fun KSPropertyDeclaration.defaultJvmName(kind: PropertyAccessor): String {
+        val name = simpleName.asString()
+        val prefix = when (kind) {
+            PropertyAccessor.GETTER -> "get"
+            PropertyAccessor.SETTER -> "set"
+        }
+        return prefix + name.replaceFirstChar { it.uppercaseChar() }
     }
 
     /**

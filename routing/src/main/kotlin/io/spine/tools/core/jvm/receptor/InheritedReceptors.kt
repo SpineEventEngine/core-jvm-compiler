@@ -17,6 +17,7 @@ package io.spine.tools.core.jvm.receptor
 import com.google.devtools.ksp.getDeclaredFunctions
 import com.google.devtools.ksp.processing.KSPLogger
 import com.google.devtools.ksp.processing.Resolver
+import com.google.devtools.ksp.symbol.ClassKind.INTERFACE
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import io.spine.server.model.MisplacedReceptorAnnotationError
@@ -127,9 +128,10 @@ internal class InheritedReceptors(
         val receptors = base.receptors
         val ownFunctions = cls.getDeclaredFunctions().toList()
         val inherited = supertypes.flatMap { it.getDeclaredFunctions() }
-        val candidates = inherited.filter { function ->
-            receptors.any { function.hasAnnotation(it) }
-        }
+        val (statics, candidates) = inherited
+            .filter { function -> receptors.any { function.hasAnnotation(it) } }
+            .partition { it.isStatic }
+        reportStatic(cls = cls, base = base, statics = statics)
         candidates.filterNot { it.isSuppressed() }.forEach { candidate ->
             val otherCandidates = candidates.filter { it !== candidate }
             receptors
@@ -152,6 +154,35 @@ internal class InheritedReceptors(
                     reportInherited(cls = cls, base = base, candidate = candidate, annotation = it)
                 }
         }
+    }
+
+    /**
+     * Reports the static functions of interfaces among the given ones, annotated with
+     * receptor annotations that the [base] class supports.
+     *
+     * A static function is not inherited, so it is not an inherited receptor. A static
+     * function of a class deriving from the base class is reported at the function itself.
+     * An interface has no base class, so its static functions are reported at
+     * the implementing class.
+     */
+    private fun reportStatic(
+        cls: KSClassDeclaration,
+        base: BaseClass,
+        statics: List<KSFunctionDeclaration>
+    ) {
+        statics
+            .filter { (it.parentDeclaration as? KSClassDeclaration)?.classKind == INTERFACE }
+            .filterNot { it.isSuppressed() }
+            .forEach { function ->
+                base.receptors.filter { function.hasAnnotation(it) }.forEach { annotation ->
+                    val message = base.staticReceptorError(
+                        function = function,
+                        annotation = annotation,
+                        handlerClass = cls
+                    )
+                    logger.error(message, cls)
+                }
+            }
     }
 
     /**
