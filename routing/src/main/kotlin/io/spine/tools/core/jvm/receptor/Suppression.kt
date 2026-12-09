@@ -17,7 +17,7 @@ package io.spine.tools.core.jvm.receptor
 import com.google.devtools.ksp.symbol.KSAnnotated
 import com.google.devtools.ksp.symbol.KSDeclaration
 import com.google.devtools.ksp.symbol.KSValueArgument
-import io.spine.server.model.MisplacedReceptorError
+import io.spine.server.model.MisplacedReceptorAnnotationError
 
 /**
  * The annotation classes that suppress compiler warnings and errors by their IDs.
@@ -28,15 +28,33 @@ private val suppressions: List<Class<out Annotation>> = listOf(
 )
 
 /**
+ * The ID of the suppression used before CoreJvm renamed it
+ * to [MisplacedReceptorAnnotationError.SUPPRESSION_ID].
+ *
+ * Deprecated, but still honoured, so that the code suppressing the check with
+ * the former ID keeps compiling. Use the current ID in new code.
+ */
+private const val LEGACY_SUPPRESSION_ID = "MisplacedReceptor"
+
+/**
+ * The IDs of the suppression which turns off the check of misplaced receptors.
+ */
+private val suppressionIds: Set<String> = setOf(
+    MisplacedReceptorAnnotationError.SUPPRESSION_ID,
+    LEGACY_SUPPRESSION_ID
+)
+
+/**
  * Tells if reporting a misplaced receptor at this symbol is suppressed.
  *
  * The reporting is suppressed with `@Suppress` (Kotlin) or `@SuppressWarnings` (Java)
- * listing [MisplacedReceptorError.SUPPRESSION_ID], placed at this symbol, at a declaration
- * enclosing it, or, in Kotlin, at its file.
+ * listing [MisplacedReceptorAnnotationError.SUPPRESSION_ID], placed at this symbol,
+ * at a declaration enclosing it, or, in Kotlin, at its file.
+ * The former ID, `"MisplacedReceptor"`, is still honoured.
  */
 internal fun KSAnnotated.isSuppressed(): Boolean =
     generateSequence(this) { it.enclosing() }
-        .any { it.suppresses(MisplacedReceptorError.SUPPRESSION_ID) }
+        .any { it.suppresses(suppressionIds) }
 
 /**
  * Obtains the declaration enclosing this one or, for a top-level declaration,
@@ -46,13 +64,14 @@ private fun KSAnnotated.enclosing(): KSAnnotated? =
     (this as? KSDeclaration)?.let { it.parentDeclaration ?: it.containingFile }
 
 /**
- * Tells if this symbol suppresses reporting with the given ID.
+ * Tells if this symbol suppresses reporting with any of the given IDs.
  */
-private fun KSAnnotated.suppresses(id: String): Boolean =
+private fun KSAnnotated.suppresses(ids: Set<String>): Boolean =
     annotations
         .filter { annotation -> suppressions.any { annotation.isOf(it) } }
         .flatMap { it.arguments }
-        .any { id in it.values() }
+        .flatMap { it.values() }
+        .any { it in ids }
 
 /**
  * Obtains the values of this argument as a list.

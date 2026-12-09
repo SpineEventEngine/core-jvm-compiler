@@ -19,7 +19,7 @@ import com.google.devtools.ksp.processing.KSPLogger
 import com.google.devtools.ksp.processing.Resolver
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
-import io.spine.server.model.MisplacedReceptorError
+import io.spine.server.model.MisplacedReceptorAnnotationError
 import io.spine.server.model.Receptors
 
 /**
@@ -55,7 +55,8 @@ import io.spine.server.model.Receptors
  * All the errors are reported at the class.
  *
  * The class is not checked if it, a declaration enclosing it, or its file is annotated
- * with `@Suppress` or `@SuppressWarnings` listing [MisplacedReceptorError.SUPPRESSION_ID].
+ * with `@Suppress` or `@SuppressWarnings` listing
+ * [MisplacedReceptorAnnotationError.SUPPRESSION_ID].
  * A function of a supertype is not reported if it, a declaration enclosing it, or its file
  * carries such an annotation. It still hides the declarations it overrides, so they are
  * not reported either.

@@ -22,7 +22,7 @@ import com.google.devtools.ksp.processing.SymbolProcessor
 import com.google.devtools.ksp.symbol.KSAnnotated
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
-import io.spine.server.model.MisplacedReceptorError
+import io.spine.server.model.MisplacedReceptorAnnotationError
 import io.spine.server.model.Receptors
 
 /**
@@ -35,7 +35,7 @@ import io.spine.server.model.Receptors
  * of the handler classes.
  *
  * Each error describes the problem with the text provided by the server, and says
- * that the handler class would fail at runtime with [MisplacedReceptorError].
+ * that the handler class would fail at runtime with [MisplacedReceptorAnnotationError].
  * The cases are:
  *
  *  1. **Unsupported receptor.** A function annotated with one of [Receptors.all]
@@ -57,7 +57,8 @@ import io.spine.server.model.Receptors
  * that the base class supports.
  *
  * A function is not reported if it, a declaration enclosing it, or its file is annotated
- * with `@Suppress` or `@SuppressWarnings` listing [MisplacedReceptorError.SUPPRESSION_ID].
+ * with `@Suppress` or `@SuppressWarnings` listing
+ * [MisplacedReceptorAnnotationError.SUPPRESSION_ID].
  * Such an annotation on a class, or on a declaration or file enclosing it, turns off
  * the check of inherited receptors for the class. See [InheritedReceptors] for the details.
  *

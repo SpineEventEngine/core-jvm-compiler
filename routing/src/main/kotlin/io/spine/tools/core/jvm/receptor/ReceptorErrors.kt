@@ -18,10 +18,10 @@ import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.Origin
 import io.spine.server.model.MethodNoun
-import io.spine.server.model.MisplacedReceptorError
+import io.spine.server.model.MisplacedReceptorAnnotationError
 import io.spine.server.model.handlerClassNoun
-import io.spine.server.model.inheritedReceptor
-import io.spine.server.model.unsupportedReceptor
+import io.spine.server.model.inheritedReceptorAnnotation
+import io.spine.server.model.unsupportedReceptorAnnotation
 import io.spine.string.Diags.backtick
 import io.spine.string.Diags.join
 import io.spine.tools.core.jvm.ksp.processor.diagRef
@@ -31,14 +31,14 @@ import io.spine.tools.core.jvm.ksp.processor.shortName
  * The name of the error that the runtime throws for a handler class with misplaced
  * receptors, wrapped in backticks.
  */
-private val runtimeError: String = backtick(MisplacedReceptorError::class.java.simpleName)
+private val runtimeError: String = backtick(MisplacedReceptorAnnotationError::class.java.simpleName)
 
 /**
  * Describes the given function marked with a receptor annotation that this base class
  * does not support, and the runtime failure it leads to.
  *
- * The [description][unsupportedReceptor] of the problem is followed by the sentence
- * saying that the handler class would fail at runtime with [MisplacedReceptorError].
+ * The [description][unsupportedReceptorAnnotation] of the problem is followed by the sentence
+ * saying that the handler class would fail at runtime with [MisplacedReceptorAnnotationError].
  *
  * @param function The function marked with the annotation.
  * @param annotation The receptor annotation of the function.
@@ -51,7 +51,7 @@ internal fun BaseClass.unsupportedReceptorError(
     annotation: Class<out Annotation>,
     handlerClass: KSClassDeclaration? = null
 ): String {
-    val problem = unsupportedReceptor(
+    val problem = unsupportedReceptorAnnotation(
         baseClass = cls,
         method = function.reference,
         annotation = annotation,
@@ -65,8 +65,8 @@ internal fun BaseClass.unsupportedReceptorError(
  * with a receptor annotation that this base class supports, and the runtime failure
  * it leads to.
  *
- * The [description][inheritedReceptor] of the problem is followed by the sentence
- * saying that the handler class would fail at runtime with [MisplacedReceptorError].
+ * The [description][inheritedReceptorAnnotation] of the problem is followed by the sentence
+ * saying that the handler class would fail at runtime with [MisplacedReceptorAnnotationError].
  *
  * @param function The function marked with the annotation.
  * @param annotation The receptor annotation of the function.
@@ -77,7 +77,7 @@ internal fun BaseClass.inheritedReceptorError(
     annotation: Class<out Annotation>,
     handlerClass: KSClassDeclaration
 ): String {
-    val problem = inheritedReceptor(
+    val problem = inheritedReceptorAnnotation(
         baseClass = cls,
         method = function.reference,
         annotation = annotation,

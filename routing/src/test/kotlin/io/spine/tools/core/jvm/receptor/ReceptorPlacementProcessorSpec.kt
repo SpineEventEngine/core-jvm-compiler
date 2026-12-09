@@ -49,10 +49,10 @@ import org.junit.jupiter.api.Test
  * Checks that [ReceptorPlacementProcessor] rejects receptors placed where
  * the runtime never calls them, and only those.
  *
- * The texts of the diagnostics come from `MisplacedReceptors` of the CoreJvm server, followed by
- * the sentence saying that the handler class would fail at runtime with
- * `MisplacedReceptorError`. They are spelled out here, so that the tests pin the text
- * the developers see.
+ * The texts of the diagnostics come from `MisplacedReceptorAnnotations` of the CoreJvm
+ * server, followed by the sentence saying that the handler class would fail at runtime
+ * with `MisplacedReceptorAnnotationError`. They are spelled out here, so that the tests
+ * pin the text the developers see.
  *
  * The tests use types from the Protobuf code generated for the `given.devices` proto package.
  */
@@ -92,7 +92,7 @@ internal class ReceptorPlacementProcessorSpec {
         /**
          * The reference to the error that the runtime throws for a misplaced receptor.
          */
-        private const val RUNTIME_ERROR = "`MisplacedReceptorError`"
+        private const val RUNTIME_ERROR = "`MisplacedReceptorAnnotationError`"
     }
 
     private fun compile(
@@ -1564,7 +1564,7 @@ internal class ReceptorPlacementProcessorSpec {
                     ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
 
                     @Subscribe
-                    @Suppress("unused", "MisplacedReceptor")
+                    @Suppress("unused", "MisplacedReceptorAnnotation")
                     fun on(event: StatusReported) = Unit
                 }
                 """))
@@ -1585,9 +1585,30 @@ internal class ReceptorPlacementProcessorSpec {
                         extends ProcessManager<DeviceId, Inspection, Inspection.Builder> {
 
                     @Subscribe
-                    @SuppressWarnings("MisplacedReceptor")
+                    @SuppressWarnings("MisplacedReceptorAnnotation")
                     void on(StatusReported event) {
                     }
+                }
+                """))
+
+            result.shouldCompile()
+        }
+
+        @Test
+        fun `function suppressed with the former ID`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.core.Subscribe
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.procman.ProcessManager
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @Subscribe
+                    @Suppress("unused", "MisplacedReceptor")
+                    fun on(event: StatusReported) = Unit
                 }
                 """))
 
@@ -1603,7 +1624,7 @@ internal class ReceptorPlacementProcessorSpec {
                 import io.spine.given.devices.events.StatusReported
                 import io.spine.server.procman.ProcessManager
 
-                @Suppress("MisplacedReceptor")
+                @Suppress("MisplacedReceptorAnnotation")
                 class InspectionProcess :
                     ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
 
@@ -1618,7 +1639,7 @@ internal class ReceptorPlacementProcessorSpec {
         @Test
         fun `function in a suppressed file`() {
             val result = compile(kotlinFile("InspectionProcess", """
-                @file:Suppress("MisplacedReceptor")
+                @file:Suppress("MisplacedReceptorAnnotation")
 
                 package io.spine.given.devices
 
@@ -1653,7 +1674,7 @@ internal class ReceptorPlacementProcessorSpec {
                     fun on(event: StatusReported) = Unit
                 }
 
-                @Suppress("MisplacedReceptor")
+                @Suppress("MisplacedReceptorAnnotation")
                 class ScheduledInspection : BaseInspection()
                 """))
 
@@ -1675,7 +1696,7 @@ internal class ReceptorPlacementProcessorSpec {
                     fun on(event: StatusReported) = Unit
                 }
 
-                @Suppress("MisplacedReceptor")
+                @Suppress("MisplacedReceptorAnnotation")
                 class InspectionProcess :
                     ProcessManager<DeviceId, Inspection, Inspection.Builder>(),
                     StatusSubscriber
@@ -1697,7 +1718,7 @@ internal class ReceptorPlacementProcessorSpec {
                     ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
 
                     @React
-                    @Suppress("MisplacedReceptor")
+                    @Suppress("MisplacedReceptorAnnotation")
                     fun on(event: StatusReported) = Unit
                 }
 
@@ -1719,7 +1740,7 @@ internal class ReceptorPlacementProcessorSpec {
                 interface StatusSubscriber {
 
                     @Subscribe
-                    @Suppress("MisplacedReceptor")
+                    @Suppress("MisplacedReceptorAnnotation")
                     fun on(event: StatusReported) = Unit
                 }
 
@@ -1751,7 +1772,7 @@ internal class ReceptorPlacementProcessorSpec {
                     StatusReactor {
 
                     @React
-                    @Suppress("MisplacedReceptor")
+                    @Suppress("MisplacedReceptorAnnotation")
                     override fun on(event: StatusReported) = Unit
                 }
 
