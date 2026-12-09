@@ -12,7 +12,6 @@
  * and limitations under the License.
  */
 
-
 package io.spine.tools.core.jvm.receptor
 
 import com.google.devtools.ksp.getAllSuperTypes

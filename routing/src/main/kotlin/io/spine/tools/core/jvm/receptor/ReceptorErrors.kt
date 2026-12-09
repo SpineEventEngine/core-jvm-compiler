@@ -246,13 +246,7 @@ private fun BaseClass.runtimeFailure(
  */
 private val KSFunctionDeclaration.reference: String
     get() {
-        val owner = parentDeclaration?.let {
-            if (isStatic && it is KSClassDeclaration && it.isCompanionObject) {
-                it.parentDeclaration
-            } else {
-                it
-            }
-        }
+        val owner = modelClass ?: parentDeclaration
         val declaringClass = owner?.qualifiedName?.asString()
         val name = listOfNotNull(declaringClass, shortName).joinToString(".")
         val parameterTypes = parameters.map {

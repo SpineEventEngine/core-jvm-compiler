@@ -137,13 +137,13 @@ internal class ReceptorPlacementProcessor(
                 .getSymbolsWithAnnotation(annotation.canonicalName)
                 .partition { it.hasResolvedDeclaringClass() }
             checkable.filterIsInstance<KSFunctionDeclaration>().forEach {
-                val placed = it.checkPlacement(annotation)
-                if (placed && resultChecked.add(it)) {
-                    it.checkResult()
+                val base = it.checkPlacement(annotation)
+                if (base != null && resultChecked.add(it)) {
+                    it.checkResult(base)
                 }
             }
             checkable.mapNotNull { it.property }
-                .distinctBy { it.qualifiedName?.asString() }
+                .distinctBy { it.qualifiedName?.asString() ?: it }
                 .forEach { it.checkAccessors(annotation, resolver) }
             deferred += waiting
         }
@@ -174,18 +174,19 @@ internal class ReceptorPlacementProcessor(
      * is misplaced in a handler class: the base class of the class does not support
      * the annotation, or the function is static.
      *
-     * @return `true` if the function is a receptor of a handler class with no problem
-     *   of the placement, `false` otherwise.
+     * @return the base class of the handler class declaring the function if the function
+     *   has no problem of the placement, `null` if it has one or if the function is
+     *   not a member of a handler class.
      */
     private fun KSFunctionDeclaration.checkPlacement(
         annotation: Class<out Annotation>
-    ): Boolean {
-        val base = modelClass?.let(BaseClass::of) ?: return false
+    ): BaseClass? {
+        val base = modelClass?.let(BaseClass::of) ?: return null
         val message = misplacement(base, annotation)
         if (message != null && !isSuppressed()) {
             logger.error(message, this)
         }
-        return message == null
+        return base.takeIf { message == null }
     }
 
     /**
@@ -203,10 +204,10 @@ internal class ReceptorPlacementProcessor(
     }
 
     /**
-     * Reports an error if this receptor returns one of the deprecated signal types.
+     * Reports an error if this receptor of a class deriving from the given [base] class
+     * returns one of the deprecated signal types.
      */
-    private fun KSFunctionDeclaration.checkResult() {
-        val base = modelClass?.let(BaseClass::of) ?: return
+    private fun KSFunctionDeclaration.checkResult(base: BaseClass) {
         val returnType = returnType?.resolve() ?: return
         val deprecated = returnType.findClass(DeprecatedResultError.replacements.keys)
         if (deprecated != null) {

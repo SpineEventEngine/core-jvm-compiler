@@ -12,7 +12,6 @@
  * and limitations under the License.
  */
 
-
 package io.spine.tools.core.jvm.receptor
 
 import com.tschuchort.compiletesting.JvmCompilationResult
@@ -343,6 +342,30 @@ internal class ReceptorDeclarationSpec {
 
             result.shouldCompile()
         }
+        @Test
+        fun `a receptor returning a type referring to itself`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.NoReaction
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                class Reactions : ArrayList<NoReaction>(), Comparable<Reactions> {
+                    override fun compareTo(other: Reactions): Int = size - other.size
+                }
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @React
+                    fun on(event: StatusReported): Reactions = Reactions()
+                }
+                """))
+
+            result.shouldCompile()
+        }
     }
 
     @Nested inner class
@@ -484,6 +507,80 @@ internal class ReceptorDeclarationSpec {
                     " Please use `io.spine.server.command.DoNothing` instead." +
                     " Any commander class with this method would fail at runtime" +
                     " with $DEPRECATED_ERROR."
+        }
+
+        @Test
+        fun `'Nothing' through a type alias`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                @Suppress("DEPRECATION")
+                typealias Skip = io.spine.server.model.Nothing
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @React
+                    fun on(event: StatusReported): List<Skip> = listOf()
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContainOnlyOnce
+                    "returns the deprecated `io.spine.server.model.Nothing`"
+        }
+
+        @Test
+        fun `'Nothing' as a type argument of a supertype`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                @Suppress("DEPRECATION")
+                class Skips : ArrayList<io.spine.server.model.Nothing>()
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @React
+                    fun on(event: StatusReported): Skips = Skips()
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContainOnlyOnce
+                    "returns the deprecated `io.spine.server.model.Nothing`"
+        }
+
+        @Test
+        fun `'Nothing' as an array element`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @Suppress("DEPRECATION")
+                    @React
+                    fun on(event: StatusReported): Array<io.spine.server.model.Nothing> =
+                        arrayOf()
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContainOnlyOnce
+                    "returns the deprecated `io.spine.server.model.Nothing`"
         }
 
         @Test
