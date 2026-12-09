@@ -342,6 +342,7 @@ internal class ReceptorDeclarationSpec {
 
             result.shouldCompile()
         }
+
         @Test
         fun `a receptor returning a type referring to itself`() {
             val result = compile(kotlinFile("InspectionProcess", """

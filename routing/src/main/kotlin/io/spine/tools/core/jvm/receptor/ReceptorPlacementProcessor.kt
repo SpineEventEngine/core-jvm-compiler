@@ -66,8 +66,9 @@ import io.spine.server.model.Receptors
  * The processor also reports a receptor which returns one of the deprecated signal types,
  * by itself or as a type argument of its return type, such as `Just<Nothing>`.
  * The runtime rejects such a receptor with [DeprecatedResultError], and the error uses
- * the same text. It is reported at the function, and only for a receptor with no problem
- * of the placement, since the runtime would reject the placement first.
+ * the same text. It is reported at the function, once, and only if the function has
+ * a receptor annotation with no problem of the placement. Otherwise, the runtime does
+ * not get to the result: it rejects the placement or ignores the function first.
  *
  * An interface has no base class, so a function of an interface annotated with
  * an annotation that the base class of an implementing class does not support is reported
@@ -143,7 +144,7 @@ internal class ReceptorPlacementProcessor(
                 }
             }
             checkable.mapNotNull { it.property }
-                .distinctBy { it.qualifiedName?.asString() ?: it }
+                .distinctBy { it.identity }
                 .forEach { it.checkAccessors(annotation, resolver) }
             deferred += waiting
         }
@@ -235,10 +236,19 @@ internal class ReceptorPlacementProcessor(
         }
         accessorsWith(annotation).forEach { (declaration, kind) ->
             val message = if (base.supports(annotation)) {
-                base.accessorReceptorError(this, kind, annotation)
+                base.accessorReceptorError(
+                    property = this,
+                    accessor = kind,
+                    annotation = annotation
+                )
             } else {
                 val jvmName = declaration?.let(resolver::getJvmName) ?: defaultJvmName(kind)
-                base.unsupportedAccessorError(this, kind, jvmName, annotation)
+                base.unsupportedAccessorError(
+                    property = this,
+                    accessor = kind,
+                    jvmName = jvmName,
+                    annotation = annotation
+                )
             }
             logger.error(message, declaration ?: this)
         }

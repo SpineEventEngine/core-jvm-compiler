@@ -92,9 +92,31 @@ internal data class AnnotatedAccessor(
 internal fun KSPropertyDeclaration.accessorsWith(
     annotation: Class<out Annotation>
 ): List<AnnotatedAccessor> = listOfNotNull(
-    accessorWith(annotation, getter, PropertyAccessor.GETTER, AnnotationUseSiteTarget.GET),
-    accessorWith(annotation, setter, PropertyAccessor.SETTER, AnnotationUseSiteTarget.SET)
+    accessorWith(
+        annotation = annotation,
+        accessor = getter,
+        kind = PropertyAccessor.GETTER,
+        target = AnnotationUseSiteTarget.GET
+    ),
+    accessorWith(
+        annotation = annotation,
+        accessor = setter,
+        kind = PropertyAccessor.SETTER,
+        target = AnnotationUseSiteTarget.SET
+    )
 )
+
+/**
+ * The key which tells this property apart from the other properties.
+ *
+ * Extension properties declared in the same class for different receivers share
+ * the qualified name, so the key also holds the receiver type, as written in the code.
+ * A property without a qualified name, such as one of a local class, is its own key.
+ */
+internal val KSPropertyDeclaration.identity: Any
+    get() = qualifiedName?.asString()
+        ?.let { name -> name to extensionReceiver?.toString() }
+        ?: this
 
 /**
  * Obtains the given accessor of this property if it is marked with the given annotation,
