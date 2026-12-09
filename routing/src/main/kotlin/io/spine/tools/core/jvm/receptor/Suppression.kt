@@ -31,8 +31,8 @@ private val suppressions: List<Class<out Annotation>> = listOf(
  * The ID of the suppression used before CoreJvm renamed it
  * to [MisplacedReceptorAnnotationError.SUPPRESSION_ID].
  *
- * Deprecated, but still honoured, so that the code suppressing the check with
- * the former ID keeps compiling. Use the current ID in new code.
+ * It is still honoured, so that the code which suppresses the check with
+ * the former ID stays suppressed. New code should use the current ID.
  */
 private const val LEGACY_SUPPRESSION_ID = "MisplacedReceptor"
 
