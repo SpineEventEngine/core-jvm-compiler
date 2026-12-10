@@ -78,6 +78,8 @@ receptor that the runtime of CoreJvm rejects, with the same wording as the runti
   - [x] `ReceptorSignatureSpec`, comparing the errors with the ones of the runtime.
   - [x] Fix the fixtures of the other specs which the new rules reject.
 - [ ] Phase 3 (next PR): argument filters, clashing filters, duplicate receptors.
+      The overloads generated for a receptor annotated with `@JvmOverloads` are duplicates
+      when they all match the rules, and the runtime rejects them with `DuplicateReceptorError`.
 - [ ] Build once; open a new PR from `claude/angry-hofstadter-945a6d` (PR #149 was closed).
 
 ## Log

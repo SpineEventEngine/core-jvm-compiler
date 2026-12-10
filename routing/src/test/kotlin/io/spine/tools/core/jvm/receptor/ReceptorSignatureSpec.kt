@@ -1198,6 +1198,22 @@ internal class ReceptorSignatureSpec {
         }
 
         @Test
+        fun `'protected' of a method which fulfills a contract under its JVM name`() {
+            kotlin("""
+                abstract class Base : AbstractSubscriber() {
+                    @ContractFor(handler = Subscribe::class)
+                    protected fun accept(event: EventMessage) = Unit
+                }
+
+                class Handler : Base() {
+                    @JvmName("accept")
+                    @Subscribe
+                    protected fun on(event: StatusReported) = Unit
+                }
+                """).shouldBeAccepted() shouldNotContain "The access modifier is"
+        }
+
+        @Test
         fun `'protected' of a method which fulfills a contract for any type`() {
             java("""
                 abstract class Base<E> extends AbstractSubscriber {
@@ -1213,6 +1229,28 @@ internal class ReceptorSignatureSpec {
                 }
                 """).shouldBeAccepted() shouldNotContain "The access modifier is"
         }
+    }
+
+    @Test
+    fun `report a wrong overload generated for a receptor`() {
+        val source = kotlin("""
+            internal class Handler : AbstractSubscriber() {
+                @JvmOverloads
+                @Subscribe
+                fun on(event: StatusReported = StatusReported.getDefaultInstance()) = Unit
+            }
+            """)
+        val result = compile(source)
+
+        result.exitCode shouldBe COMPILATION_ERROR
+        result.messages shouldContainOnlyOnce
+                "The method `$HANDLER.on()` is declared with an issue:" +
+                System.lineSeparator() + wrongParameters("Subscribe")
+        result.messages shouldNotContain "`$HANDLER.on(StatusReported)`"
+        // The runtime also takes the overload for a `public` method,
+        // see https://github.com/SpineEventEngine/core-jvm/issues/1796.
+        shouldThrow<SignatureMismatchException> { source.buildModel() }
+            .message shouldContain "`$HANDLER.on()`"
     }
 
     @Test

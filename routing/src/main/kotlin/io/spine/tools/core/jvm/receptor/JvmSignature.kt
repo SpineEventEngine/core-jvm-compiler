@@ -21,22 +21,27 @@ import com.google.devtools.ksp.processing.Resolver
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSType
+import com.google.devtools.ksp.symbol.KSValueParameter
 import com.google.devtools.ksp.symbol.Modifier
 import com.google.devtools.ksp.symbol.Origin
 import com.google.devtools.ksp.symbol.Visibility
 import io.spine.server.model.AccessModifier
 
 /**
- * The signature of the method to which a function is compiled.
+ * The signature of a method to which a function is compiled.
  *
  * @property function The function.
  * @property owner The class with the method.
+ * @property valueParameters The parameters of the function which the method takes.
+ *   The overloads generated for a function annotated with [JvmOverloads] take only some
+ *   of them. See [JvmSignature.of].
  * @param resolver The resolver of the current round.
  * @param types Gives the types the runtime sees.
  */
-internal class JvmSignature(
+internal class JvmSignature private constructor(
     val function: KSFunctionDeclaration,
     val owner: KSClassDeclaration,
+    val valueParameters: List<KSValueParameter>,
     private val resolver: Resolver,
     private val types: JvmTypes
 ) {
@@ -50,7 +55,8 @@ internal class JvmSignature(
      * The types of the parameters as declared in the code, in the order of
      * the parameters of the method.
      */
-    private val declaredParameters: List<KSType> = function.methodParameters()
+    private val declaredParameters: List<KSType> =
+        function.methodParameters(valueParameters)
 
     /**
      * The result type as declared in the code.
@@ -142,16 +148,26 @@ internal class JvmSignature(
      * This requirement is left to the runtime.
      */
     private fun overridesInherited(): Boolean {
-        val name = function.simpleName.asString()
+        val name = function.jvmName
         return owner.superclasses()
             .filterNot { it.fullName == anyClass }
             .flatMap { it.getDeclaredFunctions() }
-            .filter { it.simpleName.asString() == name }
+            .filter { it.jvmName == name }
             .any { acceptsParametersOf(it) }
     }
 
+    /**
+     * The name of the method of this function, which [JvmName] may set.
+     *
+     * The function which obtains it is experimental. It applies the rules of the Kotlin
+     * compiler, which would otherwise have to be repeated here.
+     */
+    @OptIn(KspExperimental::class)
+    private val KSFunctionDeclaration.jvmName: String
+        get() = resolver.getJvmName(this) ?: simpleName.asString()
+
     private fun acceptsParametersOf(inherited: KSFunctionDeclaration): Boolean {
-        val accepted = inherited.methodParameters().map(types::erase)
+        val accepted = inherited.methodParameters(inherited.parameters).map(types::erase)
         return accepted.size == parameters.size &&
                 parameters.zip(accepted).all { (own, type) ->
                     type.className == anyClass ||
@@ -160,17 +176,62 @@ internal class JvmSignature(
     }
 
     /**
-     * Obtains the types of the parameters of the method of this function.
+     * Obtains the types of the parameters of the method of this function which takes
+     * the given parameters of the function.
      *
-     * They are the types of the context parameters, the receiver, and the parameters.
+     * They are the types of the context parameters, the receiver, and the given parameters.
      * A `vararg` parameter is compiled to an array.
      */
-    private fun KSFunctionDeclaration.methodParameters(): List<KSType> =
+    private fun KSFunctionDeclaration.methodParameters(
+        valueParameters: List<KSValueParameter>
+    ): List<KSType> =
         contextParameters.map { it.type.resolve() } +
                 listOfNotNull(extensionReceiver?.resolve()) +
-                parameters.map {
+                valueParameters.map {
                     if (it.isVararg) resolver.builtIns.arrayType else it.type.resolve()
                 }
+
+    companion object {
+
+        /**
+         * Obtains the signatures of the methods to which the given function of
+         * the given class is compiled.
+         *
+         * For a function annotated with [JvmOverloads], the Kotlin compiler also generates
+         * an overload for each parameter with a default value, starting from the last one.
+         * Each overload drops this parameter and the ones with default values after it,
+         * and has the annotations of the function, so the runtime checks it too.
+         */
+        fun of(
+            function: KSFunctionDeclaration,
+            owner: KSClassDeclaration,
+            resolver: Resolver,
+            types: JvmTypes
+        ): List<JvmSignature> = function.overloadedParameters().map {
+            JvmSignature(
+                function = function,
+                owner = owner,
+                valueParameters = it,
+                resolver = resolver,
+                types = types
+            )
+        }
+
+        /**
+         * Obtains the parameters taken by each of the methods of this function,
+         * starting from all of them.
+         */
+        private fun KSFunctionDeclaration.overloadedParameters(): List<List<KSValueParameter>> {
+            if (!hasAnnotation(JvmOverloads::class.java)) {
+                return listOf(parameters)
+            }
+            val defaults = parameters.filter { it.hasDefault }
+            return (0..defaults.size).map { dropped ->
+                val omitted = defaults.takeLast(dropped).toSet()
+                parameters.filterNot { it in omitted }
+            }
+        }
+    }
 }
 
 /**

@@ -82,15 +82,15 @@ internal class SignatureCheck(
         if (!owner.isConcrete) {
             return true
         }
-        val signature = JvmSignature(
+        val signatures = JvmSignature.of(
             function = function,
             owner = owner,
             resolver = resolver,
             types = types
         )
-        val resolved = signature.isResolved
+        val resolved = signatures.all { it.isResolved }
         if (resolved) {
-            report(base = base, signature = signature, annotation = annotation)
+            signatures.forEach { report(base = base, signature = it, annotation = annotation) }
         }
         return resolved
     }
