@@ -175,8 +175,7 @@ internal class ReceptorPlacementProcessorSpec {
             result.exitCode shouldBe COMPILATION_ERROR
             result.messages shouldContain
                     "The method `$PKG.InspectionProcess.on(StatusReported)` is annotated" +
-                    " with $SUBSCRIBE_REF, but process managers do not subscribe to events," +
-                    " so the method would never be called." +
+                    " with $SUBSCRIBE_REF, but process managers do not subscribe to events." +
                     " Please use $REACT_REF to handle events in a process manager." +
                     " Any process manager class with this method would fail at runtime" +
                     " with $RUNTIME_ERROR."
@@ -209,7 +208,6 @@ internal class ReceptorPlacementProcessorSpec {
                         "DeviceRegistered)` is annotated with $SUBSCRIBE_REF"
                 it shouldContain "The function `$PKG.InspectionProcess.onStatus(" +
                         "StatusReported)` is annotated with $SUBSCRIBE_REF"
-                it shouldContain "so the function would never be called"
                 it shouldContain "Any process manager class with this function would fail" +
                         " at runtime with $RUNTIME_ERROR."
             }
@@ -311,8 +309,7 @@ internal class ReceptorPlacementProcessorSpec {
                 it shouldContainOnlyOnce "is annotated with $SUBSCRIBE_REF"
                 it shouldContain
                         "The function `$PKG.StatusSubscriber.on(StatusReported)` is annotated" +
-                        " with $SUBSCRIBE_REF, but process managers do not subscribe to events," +
-                        " so the function would never be called." +
+                        " with $SUBSCRIBE_REF, but process managers do not subscribe to events." +
                         " Please use $REACT_REF to handle events in a process manager." +
                         " The process manager class `$PKG.InspectionProcess` would fail" +
                         " at runtime with $RUNTIME_ERROR."
@@ -346,11 +343,11 @@ internal class ReceptorPlacementProcessorSpec {
             result.messages.let {
                 it shouldContain "The method `$PKG.DeviceAggregate.on(StatusReported)`" +
                         " is annotated with $SUBSCRIBE_REF, but aggregates do not subscribe" +
-                        " to events, so the method would never be called." +
+                        " to events." +
                         " Please use $REACT_REF to handle events in an aggregate."
                 it shouldContain "The method `$PKG.DeviceAggregate.transform(ReportStatus)`" +
                         " is annotated with $COMMAND_REF, but aggregates do not generate" +
-                        " commands, so the method would never be called."
+                        " commands."
             }
         }
 
@@ -383,8 +380,8 @@ internal class ReceptorPlacementProcessorSpec {
             result.exitCode shouldBe COMPILATION_ERROR
             result.messages.let {
                 it shouldContain "`$PKG.StatusProjection.react(StatusReported)` is annotated" +
-                        " with $REACT_REF, but projections do not react to events, so the" +
-                        " function would never be called. Please use $SUBSCRIBE_REF to" +
+                        " with $REACT_REF, but projections do not react to events." +
+                        " Please use $SUBSCRIBE_REF to" +
                         " handle events in a projection."
                 it shouldContain "`$PKG.StatusProjection.assign(RegisterDevice)` is annotated" +
                         " with $ASSIGN_REF, but projections are not command assignees"
@@ -421,12 +418,12 @@ internal class ReceptorPlacementProcessorSpec {
             result.exitCode shouldBe COMPILATION_ERROR
             result.messages.let {
                 it shouldContain "`$PKG.StatusReactor.subscribe(StatusReported)` is annotated" +
-                        " with $SUBSCRIBE_REF, but event reactors do not subscribe to events," +
-                        " so the function would never be called. Please use $REACT_REF" +
+                        " with $SUBSCRIBE_REF, but event reactors do not subscribe to events." +
+                        " Please use $REACT_REF" +
                         " to handle events in an event reactor."
                 it shouldContain "The function `$PKG.StatusReactor.handle(RegisterDevice)`" +
                         " is annotated with $ASSIGN_REF, but event reactors are not command" +
-                        " assignees, so the function would never be called."
+                        " assignees."
                 it shouldContain "`$PKG.StatusReactor.command(StatusReported)` is annotated" +
                         " with $COMMAND_REF, but event reactors do not generate commands"
             }
@@ -464,7 +461,7 @@ internal class ReceptorPlacementProcessorSpec {
             result.messages.let {
                 it shouldContain "The method `$PKG.StatusWatcher.react(StatusReported)` is" +
                         " annotated with $REACT_REF, but subscribers do not react to" +
-                        " events, so the method would never be called. Please use" +
+                        " events. Please use" +
                         " $SUBSCRIBE_REF to handle events in a subscriber."
                 it shouldContain "`$PKG.StatusWatcher.assign(RegisterDevice)` is annotated" +
                         " with $ASSIGN_REF, but subscribers are not command assignees"
@@ -502,10 +499,10 @@ internal class ReceptorPlacementProcessorSpec {
             result.messages.let {
                 it shouldContain "`$PKG.RegistrationAssignee.subscribe(StatusReported)` is" +
                         " annotated with $SUBSCRIBE_REF, but assignees do not" +
-                        " subscribe to events, so the function would never be called."
+                        " subscribe to events."
                 it shouldContain "`$PKG.RegistrationAssignee.react(StatusReported)` is" +
                         " annotated with $REACT_REF, but assignees do not react" +
-                        " to events, so the function would never be called."
+                        " to events."
                 it shouldContain "`$PKG.RegistrationAssignee.command(RegisterDevice)` is" +
                         " annotated with $COMMAND_REF, but assignees do not" +
                         " generate commands"
@@ -544,13 +541,13 @@ internal class ReceptorPlacementProcessorSpec {
             result.messages.let {
                 it shouldContain "`$PKG.StatusCommander.subscribe(StatusReported)` is" +
                         " annotated with $SUBSCRIBE_REF, but commanders do not subscribe" +
-                        " to events, so the function would never be called." +
+                        " to events." +
                         " Please use $COMMAND_REF to handle events in a commander."
                 it shouldContain "`$PKG.StatusCommander.react(StatusReported)` is" +
                         " annotated with $REACT_REF, but commanders do not react to events"
                 it shouldContain "`$PKG.StatusCommander.assign(RegisterDevice)` is" +
                         " annotated with $ASSIGN_REF, but commanders are not command" +
-                        " assignees, so the function would never be called." +
+                        " assignees." +
                         " Please use $COMMAND_REF to handle commands in a commander."
             }
         }
@@ -1981,7 +1978,7 @@ internal class ReceptorPlacementProcessorSpec {
         result.exitCode shouldBe COMPILATION_ERROR
         result.messages shouldContain "The function `$PKG.StatusMonitor.on(StatusReported)`" +
                 " is annotated with $SUBSCRIBE_REF, but status reactors do not subscribe" +
-                " to events, so the function would never be called. Please use $REACT_REF" +
+                " to events. Please use $REACT_REF" +
                 " to handle events in a status reactor. Any status reactor class with this" +
                 " function would fail at runtime with $RUNTIME_ERROR."
     }

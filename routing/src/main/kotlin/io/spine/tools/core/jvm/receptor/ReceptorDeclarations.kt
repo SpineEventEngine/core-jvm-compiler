@@ -28,6 +28,7 @@ import com.google.devtools.ksp.symbol.KSTypeParameter
 import com.google.devtools.ksp.symbol.Modifier
 import com.google.devtools.ksp.symbol.Origin
 import io.spine.server.model.PropertyAccessor
+import io.spine.server.model.Receptors
 
 /**
  * The qualified name of the interface which all Protobuf messages implement.
@@ -39,6 +40,12 @@ private const val MESSAGE_CLASS = "com.google.protobuf.Message"
  * the accessors in a special way.
  */
 private const val IS_PREFIX = "is"
+
+/**
+ * Obtains the receptor annotations of this symbol, in the order of [Receptors.all].
+ */
+internal val KSAnnotated.receptorAnnotations: List<Class<out Annotation>>
+    get() = Receptors.all.filter { hasAnnotation(it) }
 
 /**
  * Tells if this function is compiled to a static method.
@@ -128,10 +135,12 @@ internal class AccessorMethod(val declaration: KSPropertyAccessor) {
      * Tells if the accessor is compiled to a static method.
      *
      * [JvmStatic] put on the property applies to both its accessors, while the one put
-     * on an accessor applies to this accessor only.
+     * on an accessor, directly or through the `@get:` or `@set:` use-site target, applies
+     * to this accessor only. KSP gives an annotation with such a target as an annotation
+     * of the accessor, and not of the property.
      */
     val isStatic: Boolean
-        get() = isMarkedWith(JvmStatic::class.java) ||
+        get() = declaration.hasAnnotation(JvmStatic::class.java) ||
                 property.hasAnnotation(JvmStatic::class.java)
 
     /**
@@ -144,16 +153,6 @@ internal class AccessorMethod(val declaration: KSPropertyAccessor) {
      */
     val modelClass: KSClassDeclaration?
         get() = property.classOfMethod(isStatic)
-
-    /**
-     * Tells if the accessor is marked with the given annotation, either directly, or
-     * through the `@get:` or `@set:` use-site target of an annotation of the property.
-     *
-     * KSP gives an annotation with such a target as an annotation of the accessor, and
-     * not of the property.
-     */
-    fun isMarkedWith(annotation: Class<out Annotation>): Boolean =
-        declaration.hasAnnotation(annotation)
 }
 
 /**

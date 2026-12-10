@@ -29,7 +29,8 @@ import io.spine.server.model.MisplacedReceptorAnnotationError
 import io.spine.server.model.Receptors
 
 /**
- * Reports receptors that the runtime would never call because of where they are declared.
+ * Reports methods which are marked with receptor annotations, but cannot be receptors
+ * of their handler classes.
  *
  * The processor reports the cases that the runtime rejects when it builds the model
  * of a handler class, as far as they are visible in the sources of the compiled module.
@@ -41,38 +42,40 @@ import io.spine.server.model.Receptors
  * that the handler class would fail at runtime with [MisplacedReceptorAnnotationError].
  * The cases are:
  *
- *  1. **Unsupported receptor.** A function annotated with one of [Receptors.all]
+ *  1. **Several receptor annotations.** A function, or an accessor of a property, is
+ *     annotated with more than one of [Receptors.all]. The error is reported
+ *     at the function or the accessor.
+ *  2. **Unsupported receptor.** A function annotated with one of [Receptors.all]
  *     is declared in a handler class whose base class does not support the annotation.
  *     For example, process managers do not subscribe to events, so a function annotated
  *     with [Subscribe][io.spine.core.Subscribe] in a process manager is never called.
  *     The error is reported at the function, whether its class is abstract or not.
- *  2. **Static receptor.** A static method is annotated with one of [Receptors.all]:
+ *  3. **Static receptor.** A static method is annotated with one of [Receptors.all]:
  *     a `static` method of Java, or a Kotlin function annotated with [JvmStatic].
  *     Such a function of a companion object is compiled to a static method of
  *     the enclosing class too, so it is checked as a method of that class.
  *     The error is reported at the function.
- *  3. **Property accessor.** An accessor of a Kotlin property is annotated with one of
+ *  4. **Property accessor.** An accessor of a Kotlin property is annotated with one of
  *     [Receptors.all] through the `@get:` or `@set:` use-site target.
  *     The error is reported at the accessor. A default accessor of a private property
  *     is skipped, since the Kotlin compiler generates no method for it.
- *  4. **Inherited receptor.** A concrete handler class inherits a receptor from
+ *  5. **Inherited receptor.** A concrete handler class inherits a receptor from
  *     a superclass or an interface and does not override it with the same annotation.
  *     The error is reported at the class. See [InheritedReceptors].
  *
- * Like the runtime, the processor reports one of these problems per declaration and
- * annotation, in this order. A declaration with several receptor annotations may have
- * a problem for each of them.
+ * Like the runtime, the processor checks these cases in this order, and reports only
+ * the first one that applies to a method.
  *
  * The processor also reports a receptor which returns one of the deprecated signal types,
  * by itself or as a type argument of its return type, such as `Just<Nothing>`.
  * The runtime rejects such a receptor with [DeprecatedResultError], and the error uses
- * the same text. It is reported at the function, once, and only if the function has
- * a receptor annotation with no problem of the placement. Otherwise, the runtime rejects
- * the placement, or ignores the function, before it checks the result.
+ * the same text. It is reported at the function, and only if the function has no problem
+ * of the placement. Otherwise, the runtime rejects the placement before it checks the result.
  *
  * An interface has no base class, so a function of an interface annotated with
- * an annotation that the base class of an implementing class does not support is reported
- * at the concrete class, together with the inherited receptors.
+ * an annotation that the base class of an implementing class does not support, or with
+ * several receptor annotations, is reported at the concrete class, together with
+ * the inherited receptors.
  *
  * A receptor of a library superclass annotated with an annotation that the base class
  * does not support is left to the runtime: unsupported receptors are checked only
@@ -130,46 +133,29 @@ internal class ReceptorPlacementProcessor(
      *  KSP passes them again in the next round.
      */
     private fun checkReceptors(resolver: Resolver): List<KSAnnotated> {
-        // A symbol with several receptor annotations is deferred only once.
-        val deferred = mutableSetOf<KSAnnotated>()
-        // A function with several receptor annotations is checked for its result only once.
-        val resultChecked = mutableSetOf<KSFunctionDeclaration>()
-        for (annotation in Receptors.all) {
-            val (checkable, waiting) = resolver
-                .getSymbolsWithAnnotation(annotation.canonicalName)
-                .partition { it.hasResolvedDeclaringClass() }
-            deferred += checkable.filterIsInstance<KSFunctionDeclaration>()
-                .filterNot { it.check(annotation, resultChecked) }
-            checkable.mapNotNull { it.property }
-                .distinctBy { it.identity }
-                .forEach { it.checkAccessors(annotation, resolver) }
-            deferred += waiting
-        }
-        return deferred.toList()
+        // A symbol with several receptor annotations is checked only once.
+        val (checkable, waiting) = Receptors.all
+            .flatMap { resolver.getSymbolsWithAnnotation(it.canonicalName) }
+            .distinct()
+            .partition { it.hasResolvedDeclaringClass() }
+        checkable.mapNotNull { it.property }
+            .distinctBy { it.identity }
+            .forEach { it.checkAccessors(resolver) }
+        val unchecked = checkable.filterIsInstance<KSFunctionDeclaration>()
+            .filterNot { it.check() }
+        return waiting + unchecked
     }
 
     /**
-     * Checks the placement of this function annotated with the given [annotation],
-     * and, once per function, its result type.
+     * Checks the placement of this function marked with receptor annotations, and
+     * its result type, if there is no problem of the placement.
      *
-     * @param resultChecked The functions whose result types are already checked.
-     *   The function is added to them if its result type is checked now.
      * @return `false` if the result type of the function is not resolved yet,
      *   so the function is to be checked again in the next round, `true` otherwise.
      */
-    private fun KSFunctionDeclaration.check(
-        annotation: Class<out Annotation>,
-        resultChecked: MutableSet<KSFunctionDeclaration>
-    ): Boolean {
-        val base = checkPlacement(annotation)
-        if (base == null || this in resultChecked) {
-            return true
-        }
-        val checked = checkResult(base)
-        if (checked) {
-            resultChecked += this
-        }
-        return checked
+    private fun KSFunctionDeclaration.check(): Boolean {
+        val base = checkPlacement() ?: return true
+        return checkResult(base)
     }
 
     /**
@@ -192,19 +178,17 @@ internal class ReceptorPlacementProcessor(
     }
 
     /**
-     * Reports an error if this function, annotated with the given [annotation],
-     * is misplaced in a handler class: the base class of the class does not support
-     * the annotation, or the function is static.
+     * Reports an error if this function is misplaced in a handler class: it has several
+     * receptor annotations, the base class of the class does not support its annotation,
+     * or the function is static.
      *
      * @return the base class of the handler class declaring the function if the function
      *   has no problem of the placement, `null` if it has one or if the function is
      *   not a member of a handler class.
      */
-    private fun KSFunctionDeclaration.checkPlacement(
-        annotation: Class<out Annotation>
-    ): BaseClass? {
+    private fun KSFunctionDeclaration.checkPlacement(): BaseClass? {
         val base = modelClass?.let(BaseClass::of) ?: return null
-        val message = misplacement(base, annotation)
+        val message = misplacement(base)
         if (message != null && !isSuppressed()) {
             logger.error(message, this)
         }
@@ -212,17 +196,18 @@ internal class ReceptorPlacementProcessor(
     }
 
     /**
-     * Describes the problem with the placement of this function annotated with
-     * the given [annotation] in a class deriving from the given [base] class,
-     * or returns `null` if there is none.
+     * Describes the first problem with the placement of this function in a class deriving
+     * from the given [base] class, or returns `null` if there is none.
      */
-    private fun KSFunctionDeclaration.misplacement(
-        base: BaseClass,
-        annotation: Class<out Annotation>
-    ): String? = when {
-        !base.supports(annotation) -> base.unsupportedReceptorError(this, annotation)
-        isStatic -> base.staticReceptorError(this, annotation)
-        else -> null
+    private fun KSFunctionDeclaration.misplacement(base: BaseClass): String? {
+        val annotations = receptorAnnotations
+        val annotation = annotations.first()
+        return when {
+            annotations.size > 1 -> base.severalAnnotationsError(this)
+            !base.supports(annotation) -> base.unsupportedReceptorError(this, annotation)
+            isStatic -> base.staticReceptorError(this, annotation)
+            else -> null
+        }
     }
 
     /**
@@ -246,7 +231,7 @@ internal class ReceptorPlacementProcessor(
     }
 
     /**
-     * Reports the accessors of this property annotated with the given [annotation],
+     * Reports the accessors of this property marked with receptor annotations,
      * if the property is declared in a handler class.
      *
      * An accessor of a property of a companion object annotated with [JvmStatic], by itself
@@ -259,49 +244,39 @@ internal class ReceptorPlacementProcessor(
      * would otherwise have to be repeated here.
      */
     @OptIn(KspExperimental::class)
-    private fun KSPropertyDeclaration.checkAccessors(
-        annotation: Class<out Annotation>,
-        resolver: Resolver
-    ) {
+    private fun KSPropertyDeclaration.checkAccessors(resolver: Resolver) {
         accessors
-            .filter { it.isGenerated && it.isMarkedWith(annotation) }
+            .filter { it.isGenerated && it.declaration.receptorAnnotations.isNotEmpty() }
             .filterNot { it.declaration.isSuppressed() }
             .forEach { accessor ->
                 val base = accessor.modelClass?.let(BaseClass::of) ?: return@forEach
                 val jvmName = resolver.getJvmName(accessor.declaration)
                     ?: accessor.kind.defaultJvmName(simpleName.asString())
-                val message = accessor.misplacement(
-                    base = base,
-                    annotation = annotation,
-                    jvmName = jvmName
-                )
-                logger.error(message, accessor.declaration)
+                logger.error(accessor.misplacement(base, jvmName), accessor.declaration)
             }
     }
 
     /**
-     * Describes the problem with this accessor marked with the given [annotation]
+     * Describes the first problem with this accessor, marked with receptor annotations,
      * in a class deriving from the given [base] class.
-     *
-     * Like the runtime, it reports an unsupported annotation first, then a static
-     * method, and then an accessor.
      */
-    private fun AccessorMethod.misplacement(
-        base: BaseClass,
-        annotation: Class<out Annotation>,
-        jvmName: String
-    ): String = when {
-        !base.supports(annotation) -> base.unsupportedAccessorError(
-            accessor = this,
-            jvmName = jvmName,
-            annotation = annotation
-        )
-        isStatic -> base.staticAccessorError(
-            accessor = this,
-            jvmName = jvmName,
-            annotation = annotation
-        )
-        else -> base.accessorReceptorError(accessor = this, annotation = annotation)
+    private fun AccessorMethod.misplacement(base: BaseClass, jvmName: String): String {
+        val annotations = declaration.receptorAnnotations
+        val annotation = annotations.first()
+        return when {
+            annotations.size > 1 -> base.severalAnnotationsError(this, jvmName)
+            !base.supports(annotation) -> base.unsupportedAccessorError(
+                accessor = this,
+                jvmName = jvmName,
+                annotation = annotation
+            )
+            isStatic -> base.staticAccessorError(
+                accessor = this,
+                jvmName = jvmName,
+                annotation = annotation
+            )
+            else -> base.accessorReceptorError(accessor = this, annotation = annotation)
+        }
     }
 
     /**

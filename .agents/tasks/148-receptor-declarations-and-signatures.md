@@ -28,8 +28,7 @@ receptor that the runtime of CoreJvm rejects, with the same wording as the runti
 - This branch starts with the commits of the closed PR #149, which adopt the renames of core-jvm#1788
   (`MisplacedReceptorAnnotationError`, `unsupportedReceptorAnnotation()`, …) and keeps
   the former suppression ID `"MisplacedReceptor"`.
-- CoreJvm `2.0.0-SNAPSHOT.942` (Maven Local only until core-jvm #1787, #1789, #1791
-  merge) provides in `io.spine.server.model`:
+- CoreJvm, since `2.0.0-SNAPSHOT.942`, provides in `io.spine.server.model`:
   - `receptorAnnotationOnStatic()`, `receptorAnnotationOnAccessor()`, `PropertyAccessor`;
   - `deprecatedResult()`, `DeprecatedResultError.replacements`;
   - `ReceptorRules` (`ASSIGN`, `COMMAND_SUBSTITUTE`, `COMMAND_REACTION`, `REACT`,
@@ -38,10 +37,12 @@ receptor that the runtime of CoreJvm rejects, with the same wording as the runti
   - `SignatureTexts.kt`: `returnTypeMismatch`, `parametersMismatch`,
     `accessModifierMismatch`, `prohibitedException`, `signatureMismatch`,
     `duplicateReceptors`, `filterClash`, `filteredReceptor`.
-- The runtime order of checks per method (`checkReceptorPlacement`): unsupported
-  annotation, then static, then accessor, then inherited. Only the first problem
+- CoreJvm `2.0.0-SNAPSHOT.951` (core-jvm#1793, core-jvm#1794) rejects methods with several
+  receptor annotations and provides `severalReceptorAnnotations()`.
+- The runtime order of checks per method (`checkReceptorPlacement`): several receptor
+  annotations, unsupported annotation, static, accessor, inherited. Only the first problem
   of a method is reported.
-- CI cannot resolve `.942` until the core-jvm stack merges and publishes.
+- Compiler `2.0.0-SNAPSHOT.101` (compiler#114) is built with CoreJvm `.951`.
 
 ## Plan
 
@@ -54,6 +55,7 @@ receptor that the runtime of CoreJvm rejects, with the same wording as the runti
   - [x] Deprecated results by walking the resolved return type.
   - [x] Suppression: static and accessor cases honour the misplaced-annotation IDs;
         deprecated results are not suppressible, as at runtime.
+  - [x] Several receptor annotations of a method, checked before the other rules.
   - [x] Specs in `ReceptorDeclarationSpec`, Java and Kotlin.
 - [ ] Phase 2 (next PR): signature rules (parameters, results, ignored results,
       throwables, access modifiers) from `ReceptorRules`, with `signatureMismatch` texts.
