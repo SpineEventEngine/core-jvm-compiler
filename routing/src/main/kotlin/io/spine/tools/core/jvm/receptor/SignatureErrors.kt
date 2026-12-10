@@ -14,6 +14,7 @@
 
 package io.spine.tools.core.jvm.receptor
 
+import io.spine.server.model.ModelError
 import io.spine.server.model.SignatureMismatchException
 import io.spine.server.model.signatureMismatch
 import io.spine.string.Diags.backtick
@@ -75,3 +76,25 @@ internal fun signatureWarning(signature: JvmSignature, warnings: List<String>): 
  */
 private val JvmSignature.reference: String
     get() = function.plainReference(owner = owner, valueParameters = valueParameters)
+
+/**
+ * Describes the given receptor which breaks the contract it fulfills, and the runtime
+ * failure it leads to.
+ *
+ * @param signature The signature of the receptor.
+ * @param problem The text of the problem with the contract.
+ */
+internal fun BaseClass.contractError(signature: JvmSignature, problem: String): String {
+    val failure = runtimeFailure(
+        subject = signature.function.noun.word,
+        handlerClass = null,
+        error = modelError
+    )
+    return "$problem $failure"
+}
+
+/**
+ * The name of the error that the runtime throws for a receptor which breaks its contract,
+ * wrapped in backticks.
+ */
+private val modelError: String = backtick(ModelError::class.java.simpleName)

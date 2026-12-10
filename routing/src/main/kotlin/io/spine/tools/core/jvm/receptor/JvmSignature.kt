@@ -17,13 +17,17 @@ package io.spine.tools.core.jvm.receptor
 import com.google.devtools.ksp.KspExperimental
 import com.google.devtools.ksp.getDeclaredFunctions
 import com.google.devtools.ksp.getVisibility
+import com.google.devtools.ksp.isOpen
 import com.google.devtools.ksp.processing.Resolver
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSType
+import com.google.devtools.ksp.symbol.KSTypeParameter
 import com.google.devtools.ksp.symbol.KSValueParameter
 import com.google.devtools.ksp.symbol.Modifier
+import com.google.devtools.ksp.symbol.Nullability
 import com.google.devtools.ksp.symbol.Origin
+import com.google.devtools.ksp.symbol.Variance
 import com.google.devtools.ksp.symbol.Visibility
 import io.spine.server.model.AccessModifier
 
@@ -69,11 +73,14 @@ internal class JvmSignature private constructor(
      *
      * They come from the `throws` clause in Java, and from [Throws] in Kotlin.
      * The KSP function which obtains them is experimental. It reads both sources,
-     * so there is no need to repeat this logic here.
+     * but recognizes [Throws] only by its simple name, so the types of an annotation
+     * imported under another name are added here.
      */
     @OptIn(KspExperimental::class)
     private val declaredExceptions: List<KSType> =
-        resolver.getJvmCheckedException(function).toList()
+        (resolver.getJvmCheckedException(function) + function.aliasedThrows())
+            .distinctBy { it.className }
+            .toList()
 
     /**
      * Tells if the function is suspending.
@@ -104,10 +111,17 @@ internal class JvmSignature private constructor(
     /**
      * Tells if the method is `void`.
      *
-     * A function returning `Unit?` is compiled to a method returning an object.
+     * A function returning `Unit` is compiled to a `void` method, unless the result is
+     * `Unit?` or a type variable bound by `Unit`. A Java method returning `kotlin.Unit`
+     * is not `void` either: Java does not guarantee that it returns a non-null value.
+     *
+     * The Kotlin compiler also returns `Unit` from a function which overrides one with
+     * a generic result. This case is not handled.
      */
     val isVoid: Boolean
-        get() = result.className == resolver.builtIns.unitType.className && !result.isMarkedNullable
+        get() = declaredResult.declaration !is KSTypeParameter &&
+                result.className == resolver.builtIns.unitType.className &&
+                result.nullability == Nullability.NOT_NULL
 
     /**
      * The types of the exceptions the method declares.
@@ -126,7 +140,7 @@ internal class JvmSignature private constructor(
             Visibility.JAVA_PACKAGE -> AccessModifier.PACKAGE_PRIVATE
             Visibility.INTERNAL -> AccessModifier.KOTLIN_INTERNAL
             Visibility.PROTECTED ->
-                if (overridesInherited()) {
+                if (contract != null) {
                     AccessModifier.PROTECTED_CONTRACT
                 } else {
                     AccessModifier.PROTECTED
@@ -140,20 +154,36 @@ internal class JvmSignature private constructor(
         }
 
     /**
-     * Tells if a superclass declares a method with the same name and with parameters
-     * of the same types or of their supertypes.
-     *
-     * The runtime looks for such methods rather than for the overridden ones. It also requires
-     * the found method to be marked with [ContractFor][io.spine.core.ContractFor].
-     * This requirement is left to the runtime.
+     * The name of the method.
      */
-    private fun overridesInherited(): Boolean {
-        val name = function.jvmName
-        return owner.superclasses()
+    val name: String
+        get() = function.jvmName
+
+    /**
+     * The signature of the method of a superclass which the runtime takes for the contract
+     * which this method fulfills, or `null` if there is none.
+     *
+     * The runtime looks for a method with the same name and with parameters of the same types
+     * or of their supertypes, rather than for the overridden one. It takes the first such
+     * method, starting from the closest superclass. The runtime also requires the found
+     * method to be marked with [ContractFor][io.spine.core.ContractFor], which is checked
+     * by [SignatureCheck].
+     */
+    val contract: JvmSignature? by lazy {
+        owner.superclasses()
             .filterNot { it.fullName == anyClass }
-            .flatMap { it.getDeclaredFunctions() }
-            .filter { it.jvmName == name }
-            .any { acceptsParametersOf(it) }
+            .flatMap { cls -> cls.getDeclaredFunctions().map { it to cls } }
+            .filter { (inherited, _) -> inherited.jvmName == name }
+            .firstOrNull { (inherited, _) -> acceptsParametersOf(inherited) }
+            ?.let { (inherited, cls) ->
+                JvmSignature(
+                    function = inherited,
+                    owner = cls,
+                    valueParameters = inherited.parameters,
+                    resolver = resolver,
+                    types = types
+                )
+            }
     }
 
     /**
@@ -188,8 +218,19 @@ internal class JvmSignature private constructor(
         contextParameters.map { it.type.resolve() } +
                 listOfNotNull(extensionReceiver?.resolve()) +
                 valueParameters.map {
-                    if (it.isVararg) resolver.builtIns.arrayType else it.type.resolve()
+                    if (it.isVararg) arrayOf(it) else it.type.resolve()
                 }
+
+    /**
+     * Obtains the type of the array to which the given `vararg` parameter is compiled.
+     *
+     * A parameter of a primitive type is compiled to an array of primitives, which is
+     * not handled. Such a receptor breaks the rules anyway.
+     */
+    private fun arrayOf(parameter: KSValueParameter): KSType {
+        val element = resolver.getTypeArgument(parameter.type, Variance.INVARIANT)
+        return resolver.builtIns.arrayType.replace(listOf(element))
+    }
 
     companion object {
 
@@ -256,7 +297,44 @@ private val KSFunctionDeclaration.methodVisibility: Visibility
     }
 
 /**
+ * The modifiers of the method of this function, in the order in which
+ * [Method.toString][java.lang.reflect.Method.toString] prints them.
+ *
+ * A Kotlin function is compiled to a `final` method unless it may be overridden.
+ */
+internal val KSFunctionDeclaration.javaModifiers: List<String>
+    get() {
+        val visibility = when (methodVisibility) {
+            Visibility.PUBLIC, Visibility.INTERNAL -> "public"
+            Visibility.PROTECTED -> "protected"
+            Visibility.PRIVATE -> "private"
+            else -> null
+        }
+        val final = if (isJava) Modifier.FINAL in modifiers else !isAbstract && !isOpen()
+        return listOfNotNull(
+            visibility,
+            "abstract".takeIf { isAbstract },
+            "static".takeIf { Modifier.JAVA_STATIC in modifiers },
+            "final".takeIf { final },
+            "synchronized".takeIf { Modifier.JAVA_SYNCHRONIZED in modifiers },
+            "native".takeIf { Modifier.JAVA_NATIVE in modifiers }
+        )
+    }
+
+/**
  * Tells if this class is `internal` or `private`.
  */
 private val KSClassDeclaration.isHidden: Boolean
     get() = getVisibility() in setOf(Visibility.INTERNAL, Visibility.PRIVATE)
+
+/**
+ * Obtains the exceptions listed by the [Throws] annotations of this function which are
+ * imported under another name.
+ */
+private fun KSFunctionDeclaration.aliasedThrows(): Sequence<KSType> =
+    annotations
+        .filter { it.shortName.asString() != Throws::class.simpleName }
+        .filter { it.isOf(Throws::class.java) }
+        .flatMap { it.arguments }
+        .flatMap { (it.value as? List<*>).orEmpty() }
+        .filterIsInstance<KSType>()

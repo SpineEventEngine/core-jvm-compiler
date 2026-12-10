@@ -14,16 +14,18 @@
 
 package io.spine.tools.core.jvm.receptor
 
-import com.google.devtools.ksp.KspExperimental
 import com.google.devtools.ksp.processing.KSPLogger
 import com.google.devtools.ksp.processing.Resolver
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSType
+import io.spine.core.ContractFor
 import io.spine.server.model.AccessModifier
 import io.spine.server.model.ReceptorRules
 import io.spine.server.model.SignatureMismatchException
 import io.spine.server.model.accessModifierMismatch
+import io.spine.server.model.contractHandlerMismatch
+import io.spine.server.model.contractNotMarked
 import io.spine.server.model.parametersMismatch
 import io.spine.server.model.prohibitedException
 import io.spine.server.model.returnTypeMismatch
@@ -40,15 +42,28 @@ import io.spine.server.model.returnTypeMismatch
  *  2. The access modifier should be one of the recommended ones. Otherwise, the runtime
  *     logs a warning, so the problem is reported as a warning. If the receptor has errors
  *     too, the warning is listed after them, as the runtime does.
+ *  3. A `protected` receptor which fulfills a contract of a superclass must match it:
+ *     the contract method must be marked with [ContractFor], and require the annotation
+ *     of the receptor. Otherwise, the runtime throws
+ *     [ModelError][io.spine.server.model.ModelError] while it tests the access modifier,
+ *     so the problem is reported alone, whatever other problems the signature has.
  *
  * The runtime looks only at the methods declared in the class whose model it builds. So
  * the receptors of abstract classes are not checked: a concrete class has to override them,
  * and the overriding functions are checked instead.
  *
- * The runtime requires the entity state taken by a subscriber to be declared with
- * the `(entity)` option. The code has no trace of the option, but by default the CoreJvm
- * Compiler makes only such messages implement [EntityState][io.spine.base.EntityState].
- * So the check requires only the interface, and leaves the option to the runtime.
+ * The runtime requires the entity state taken by a subscriber to implement
+ * [EntityState][io.spine.base.EntityState] and to be declared with the `(entity)` option.
+ * The check requires only the interface, and leaves the option to the runtime. The option
+ * is kept only in the descriptor of the message, which a symbol processor cannot read.
+ * By default, the CoreJvm Compiler makes only the messages with the option implement
+ * the interface. The settings of the compiler may name other options for entity states.
+ * The code generated for such a state is the same, so it cannot tell the two apart.
+ *
+ * One rule is stricter than the runtime: a receptor may not take or return a Kotlin value
+ * class, even one which wraps a signal and so is compiled to the type of the signal.
+ * The value class would hide the contract of the receptor. See [ValueClasses].
+ * Such a receptor is reported before the rules of the runtime are checked.
  *
  * The runtime has no suppression for wrong signatures, so there is none here.
  *
@@ -61,6 +76,7 @@ internal class SignatureCheck(
 ) {
     private val types = JvmTypes(resolver)
     private val matcher = RuleMatcher(types)
+    private val names = JavaNames(resolver, types)
 
     /**
      * Checks the signature of the given function of the [owner] class, which derives from
@@ -90,7 +106,12 @@ internal class SignatureCheck(
         )
         val resolved = signatures.all { it.isResolved }
         if (resolved) {
-            signatures.forEach { report(base = base, signature = it, annotation = annotation) }
+            val valueClasses = ValueClasses(function)
+            if (valueClasses.found) {
+                logger.error(valueClasses.error(function.reference(owner)), function)
+            } else {
+                signatures.forEach { report(base = base, signature = it, annotation = annotation) }
+            }
         }
         return resolved
     }
@@ -103,6 +124,11 @@ internal class SignatureCheck(
         signature: JvmSignature,
         annotation: Class<out Annotation>
     ) {
+        val contractProblem = contractProblem(signature, annotation)
+        if (contractProblem != null) {
+            logger.error(base.contractError(signature, contractProblem), signature.function)
+            return
+        }
         val rules = ReceptorRules.of(annotation.kotlin, matcher.firstIsCommand(signature))
         val name = annotation.simpleName
         // The order is the one in which the runtime lists the problems.
@@ -125,6 +151,43 @@ internal class SignatureCheck(
     }
 
     /**
+     * Describes the problem with the contract which the given signature fulfills,
+     * or returns `null` if there is none.
+     *
+     * @param signature The signature of the receptor.
+     * @param annotation The receptor annotation, which the contract must require.
+     *
+     * The runtime looks for the contract only for a `protected` method, while it tests
+     * the access modifier. If the contract method is not marked with [ContractFor], or
+     * requires another receptor annotation, the runtime throws
+     * [ModelError][io.spine.server.model.ModelError] at once, whatever other problems
+     * the signature has.
+     */
+    private fun contractProblem(
+        signature: JvmSignature,
+        annotation: Class<out Annotation>
+    ): String? {
+        val contract = signature.contract
+            ?.takeIf { signature.modifier == AccessModifier.PROTECTED_CONTRACT }
+            ?: return null
+        val marker = contract.function.annotations.firstOrNull { it.isOf(ContractFor::class.java) }
+        val handler = marker?.arguments
+            ?.firstOrNull { it.name?.asString() == HANDLER }
+            ?.value as? KSType
+        val method = names.methodText(signature)
+        val contractText = names.methodText(contract)
+        return when {
+            marker == null -> contractNotMarked(method = method, contract = contractText)
+            handler == null || handler.className == annotation.canonicalName -> null
+            else -> contractHandlerMismatch(
+                method = method,
+                contract = contractText,
+                annotation = handler.declaration.simpleName.asString()
+            )
+        }
+    }
+
+    /**
      * Describes the exceptions of the given signature which these rules prohibit,
      * or returns `null` if there are none.
      */
@@ -132,27 +195,12 @@ internal class SignatureCheck(
         val allowed = allowedThrowable
         val prohibited = signature.exceptions
             .filterNot { allowed != null && types.isSubtype(it, allowed) }
-            .map { it.javaName() }
+            .map(names::className)
         return when {
             prohibited.isEmpty() -> null
             allowed == null -> prohibitedException(prohibited)
             else -> prohibitedException(prohibited, allowed.java.name)
         }
-    }
-
-    /**
-     * Obtains the name of the Java class of this type, as [Class.getName] gives it.
-     *
-     * KSP gives some classes of Java, such as [Throwable], as classes of Kotlin. The function
-     * which maps their names back is marked as experimental. It saves from repeating
-     * the mapping of the Kotlin compiler here.
-     */
-    @OptIn(KspExperimental::class)
-    private fun KSType.javaName(): String {
-        val mapped = declaration.qualifiedName?.let(resolver::mapKotlinNameToJava)
-        return mapped?.asString()
-            ?: (declaration as? KSClassDeclaration)?.binaryName
-            ?: declaration.simpleName.asString()
     }
 
     /**
@@ -175,6 +223,12 @@ internal class SignatureCheck(
     }
 
     private companion object {
+
+        /**
+         * The name of the parameter of [ContractFor] which gives the receptor annotation
+         * required by the contract.
+         */
+        const val HANDLER = "handler"
 
         /**
          * The access modifiers which the runtime recommends for receptors of all kinds,

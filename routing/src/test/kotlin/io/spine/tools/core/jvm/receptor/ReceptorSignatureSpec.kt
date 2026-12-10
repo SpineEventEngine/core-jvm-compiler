@@ -36,6 +36,7 @@ import io.spine.server.event.AbstractEventReactor
 import io.spine.server.event.AbstractSubscriber
 import io.spine.server.event.model.EventReactorClass.asReactorClass
 import io.spine.server.event.model.EventSubscriberClass.asEventSubscriberClass
+import io.spine.server.model.ModelError
 import io.spine.server.model.SignatureMismatchException
 import io.spine.tools.core.jvm.receptor.given.SourceGeneratingProvider
 import io.spine.tools.core.jvm.routing.processor.compileSilently
@@ -712,6 +713,29 @@ internal class ReceptorSignatureSpec {
         }
 
         @Test
+        fun `of '@Subscribe' returning 'Unit' in Java`() {
+            java("""
+                class Handler extends AbstractSubscriber {
+                    @Subscribe
+                    kotlin.Unit on(StatusReported event) {
+                        return kotlin.Unit.INSTANCE;
+                    }
+                }
+                """).shouldBeRejected(wrongResult("Subscribe"))
+        }
+
+        @Test
+        fun `of '@Subscribe' returning a type variable bound by 'Unit'`() {
+            kotlin("""
+                internal class Handler : AbstractSubscriber() {
+                    @Suppress("FINAL_UPPER_BOUND", "UNCHECKED_CAST")
+                    @Subscribe
+                    fun <U : Unit> on(event: StatusReported): U = Unit as U
+                }
+                """).shouldBeRejected(wrongResult("Subscribe"))
+        }
+
+        @Test
         fun `and wrong parameters of a suspending function`() {
             val source = kotlin("""
                 internal class Handler : AbstractSubscriber() {
@@ -991,6 +1015,50 @@ internal class ReceptorSignatureSpec {
         }
 
         @Test
+        fun `in '@Throws' imported under another name`() {
+            kotlinFile("Handler", """
+                package io.spine.given.devices
+
+                import io.spine.core.Subscribe
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.AbstractSubscriber
+                import java.io.IOException
+                import kotlin.jvm.Throws as Raises
+
+                internal class Handler : AbstractSubscriber() {
+                    @Subscribe
+                    @Raises(IOException::class)
+                    fun on(event: StatusReported) = Unit
+                }
+                """.trimIndent()).shouldBeRejected(
+                " - Error: The method throws `java.io.IOException`." +
+                        " Throwing is not allowed for this kind of methods."
+            )
+        }
+
+        @Test
+        fun `in the common '@Throws' imported under another name`() {
+            kotlinFile("Handler", """
+                package io.spine.given.devices
+
+                import io.spine.core.Subscribe
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.AbstractSubscriber
+                import java.io.IOException
+                import kotlin.Throws as Raises
+
+                internal class Handler : AbstractSubscriber() {
+                    @Subscribe
+                    @Raises(IOException::class)
+                    fun on(event: StatusReported) = Unit
+                }
+                """.trimIndent()).shouldBeRejected(
+                " - Error: The method throws `java.io.IOException`." +
+                        " Throwing is not allowed for this kind of methods."
+            )
+        }
+
+        @Test
         fun `being a rejection, if the receptor reacts to an event`() {
             kotlin("""
                 internal class Handler : AbstractCommander() {
@@ -1231,26 +1299,214 @@ internal class ReceptorSignatureSpec {
         }
     }
 
+    @Nested inner class
+    `report a contract` {
+
+        /**
+         * Asserts that both the processor and the runtime reject the class because of
+         * its contract, using the same text.
+         */
+        private fun SourceFile.shouldBreakContract(problem: String) {
+            val result = compile(this)
+            withClue(result.messages) {
+                result.exitCode shouldBe COMPILATION_ERROR
+            }
+            val runtimeText = shouldThrow<ModelError> { buildModel() }
+                .message.shouldNotBeNull()
+            runtimeText shouldContain problem
+            result.messages shouldContainOnlyOnce runtimeText
+            result.messages shouldContain "would fail at runtime with `ModelError`."
+            result.messages shouldNotContain "SignatureMismatchException"
+        }
+
+        @Test
+        fun `which is not marked`() = kotlin("""
+            abstract class Base : AbstractSubscriber() {
+                protected open fun accept(event: EventMessage) = Unit
+            }
+
+            class Handler : Base() {
+                @Subscribe
+                protected fun accept(event: StatusReported) = Unit
+            }
+            """).shouldBreakContract("which is not marked with `@ContractFor`.")
+
+        @Test
+        fun `for another annotation`() = kotlin("""
+            abstract class Base : AbstractSubscriber() {
+                @ContractFor(handler = React::class)
+                protected abstract fun accept(event: EventMessage): NoReaction
+            }
+
+            class Handler : Base() {
+                @Subscribe
+                protected fun accept(event: StatusReported) = Unit
+
+                override fun accept(event: EventMessage): NoReaction =
+                    NoReaction.getDefaultInstance()
+            }
+            """).shouldBreakContract("but is not marked with `@React`.")
+
+        @Test
+        fun `of an overriding function`() = kotlin("""
+            abstract class Base : AbstractSubscriber() {
+                protected open fun accept(event: StatusReported) = Unit
+            }
+
+            class Handler : Base() {
+                @Subscribe
+                override fun accept(event: StatusReported) = Unit
+            }
+            """).shouldBreakContract("which is not marked with `@ContractFor`.")
+
+        @Test
+        fun `of an overload generated for a receptor`() = kotlin("""
+            abstract class Base : AbstractSubscriber() {
+                protected open fun accept(event: EventMessage) = Unit
+            }
+
+            class Handler : Base() {
+                @JvmOverloads
+                @Subscribe
+                protected fun accept(
+                    event: StatusReported,
+                    context: EventContext = EventContext.getDefaultInstance()
+                ) = Unit
+            }
+            """).shouldBreakContract("which is not marked with `@ContractFor`.")
+
+        @Test
+        fun `taking an array`() = java("""
+            abstract class Base extends AbstractSubscriber {
+                protected void accept(EventMessage event, Integer[] codes, int[] numbers) {
+                }
+            }
+
+            class Handler extends Base {
+                @Subscribe
+                protected void accept(StatusReported event, Integer[] codes, int[] numbers) {
+                }
+            }
+            """).shouldBreakContract("which is not marked with `@ContractFor`.")
+
+        @Test
+        fun `in Java`() = java("""
+            abstract class Base extends AbstractSubscriber {
+                protected void accept(EventMessage event) {
+                }
+            }
+
+            class Handler extends Base {
+                @Subscribe
+                protected final void accept(StatusReported event) throws IllegalStateException {
+                }
+            }
+            """).shouldBreakContract("which is not marked with `@ContractFor`.")
+
+        @Test
+        fun `even if the signature has errors`() = kotlin("""
+            abstract class Base : AbstractSubscriber() {
+                protected fun accept(event: EventMessage) = Unit
+            }
+
+            class Handler : Base() {
+                @Subscribe
+                protected fun accept(event: StatusReported): String = ""
+            }
+            """).shouldBreakContract("which is not marked with `@ContractFor`.")
+    }
+
+    @Nested inner class
+    `reject a value class` {
+
+        private val rule = " Receptors must take and return signal types directly," +
+                " so that their contract is visible in their signatures."
+
+        private fun shouldBeRejected(source: SourceFile, expected: String) {
+            val result = compile(source)
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContainOnlyOnce expected + rule
+            result.messages shouldNotContain "would fail at runtime"
+            result.messages shouldNotContain "Invalid parameter types"
+        }
+
+        @Test
+        fun `taken in place of a signal`() = shouldBeRejected(
+            kotlin("""
+                @JvmInline
+                value class Report(val event: StatusReported)
+
+                internal class Handler : AbstractSubscriber() {
+                    @JvmName("on")
+                    @Subscribe
+                    fun on(report: Report) = Unit
+                }
+                """),
+            "The function `$HANDLER.on(Report)` takes the value class" +
+                    " `io.spine.given.devices.Report` in place of a signal."
+        )
+
+        @Test
+        fun `returned in place of a signal`() = shouldBeRejected(
+            kotlin("""
+                @JvmInline
+                value class Outcome(val event: StatusReported)
+
+                internal class Handler : AbstractEventReactor() {
+                    @React
+                    fun on(event: DeviceRegistered): Outcome =
+                        Outcome(StatusReported.getDefaultInstance())
+                }
+                """),
+            "The function `$HANDLER.on(DeviceRegistered)` returns the value class" +
+                    " `io.spine.given.devices.Outcome` in place of a signal."
+        )
+
+        @Test
+        fun `which is nullable`() = shouldBeRejected(
+            kotlin("""
+                @JvmInline
+                value class Report(val event: StatusReported)
+
+                internal class Handler : AbstractSubscriber() {
+                    @Subscribe
+                    fun on(report: Report?) = Unit
+                }
+                """),
+            "The function `$HANDLER.on(Report)` takes the value class" +
+                    " `io.spine.given.devices.Report` in place of a signal."
+        )
+
+        @Test
+        fun `in a type argument`() = shouldBeRejected(
+            kotlin("""
+                @JvmInline
+                value class Outcome(val event: StatusReported)
+
+                internal class Handler : AbstractEventReactor() {
+                    @React
+                    fun on(event: DeviceRegistered): List<Outcome> =
+                        listOf(Outcome(StatusReported.getDefaultInstance()))
+                }
+                """),
+            "The function `$HANDLER.on(DeviceRegistered)` returns the value class" +
+                    " `io.spine.given.devices.Outcome` in place of a signal."
+        )
+    }
+
     @Test
     fun `report a wrong overload generated for a receptor`() {
-        val source = kotlin("""
+        val messages = kotlin("""
             internal class Handler : AbstractSubscriber() {
                 @JvmOverloads
                 @Subscribe
                 fun on(event: StatusReported = StatusReported.getDefaultInstance()) = Unit
             }
-            """)
-        val result = compile(source)
+            """).shouldBeRejected(wrongParameters("Subscribe"))
 
-        result.exitCode shouldBe COMPILATION_ERROR
-        result.messages shouldContainOnlyOnce
-                "The method `$HANDLER.on()` is declared with an issue:" +
-                System.lineSeparator() + wrongParameters("Subscribe")
-        result.messages shouldNotContain "`$HANDLER.on(StatusReported)`"
-        // The runtime also takes the overload for a `public` method,
-        // see https://github.com/SpineEventEngine/core-jvm/issues/1796.
-        shouldThrow<SignatureMismatchException> { source.buildModel() }
-            .message shouldContain "`$HANDLER.on()`"
+        messages shouldContain "`$HANDLER.on()`"
+        messages shouldNotContain "`$HANDLER.on(StatusReported)`"
     }
 
     @Test

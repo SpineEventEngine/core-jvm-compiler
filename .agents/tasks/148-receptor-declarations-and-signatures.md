@@ -98,3 +98,11 @@ receptor that the runtime of CoreJvm rejects, with the same wording as the runti
   as a type variable bound by `Unit` passes as `void`, and `@Throws` under an import alias is
   missed. A Kotlin value class is not unwrapped, so a receptor taking a value class over
   a signal is reported, though the runtime would accept it.
+- 2026-12-10 — gaps closed: a Java result of `kotlin.Unit` and a type variable bound by `Unit`
+  are not `void`; `@Throws` under an import alias is read. Decided: a value class taken or
+  returned by a receptor is rejected on purpose, before the runtime rules, with its own error;
+  it hides the contract of the receptor. The `(entity)` option stays with the runtime: it is
+  kept only in the descriptor, and other options set in `Entities.option_list` generate the
+  same code. A `protected` receptor whose contract method is not marked with
+  `@ContractFor`, or requires another annotation, is reported with the texts of CoreJvm `2.0.0-SNAPSHOT.952`
+  (`ContractTexts`), with the methods printed as `Method.toString()` does.
