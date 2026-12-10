@@ -88,20 +88,18 @@ internal fun BaseClass.unsupportedReceptorError(
  * The runtime sees the accessor as a method, so the [description][unsupportedReceptorAnnotation]
  * refers to the method of the accessor, such as `` `com.acme.TaskProcess.setStatus(Status)` ``.
  *
- * @param property The property whose accessor is marked with the annotation.
  * @param accessor The accessor marked with the annotation.
  * @param jvmName The name of the method of the accessor.
  * @param annotation The receptor annotation of the accessor.
  */
 internal fun BaseClass.unsupportedAccessorError(
-    property: KSPropertyDeclaration,
-    accessor: PropertyAccessor,
+    accessor: AccessorMethod,
     jvmName: String,
     annotation: Class<out Annotation>
 ): String {
     val problem = unsupportedReceptorAnnotation(
         baseClass = cls,
-        method = property.accessorReference(accessor, jvmName),
+        method = accessor.reference(jvmName),
         annotation = annotation,
         noun = MethodNoun.KOTLIN
     )
@@ -162,25 +160,24 @@ internal fun BaseClass.staticReceptorError(
 }
 
 /**
- * Describes the given accessor of a property of a companion object annotated with
- * [JvmStatic], marked with a receptor annotation, and the runtime failure it leads to.
+ * Describes the given [static][AccessorMethod.isStatic] accessor of a property, marked
+ * with a receptor annotation, and the runtime failure it leads to.
  *
- * The runtime sees the accessor as a static method of the enclosing class, so
- * the [description][receptorAnnotationOnStatic] refers to that method.
+ * The runtime sees the accessor as a static method, so
+ * the [description][receptorAnnotationOnStatic] refers to that method. For a property
+ * of a companion object, it is a method of the enclosing class.
  *
- * @param property The property whose accessor is marked with the annotation.
  * @param accessor The accessor marked with the annotation.
  * @param jvmName The name of the method of the accessor.
  * @param annotation The receptor annotation of the accessor.
  */
 internal fun BaseClass.staticAccessorError(
-    property: KSPropertyDeclaration,
-    accessor: PropertyAccessor,
+    accessor: AccessorMethod,
     jvmName: String,
     annotation: Class<out Annotation>
 ): String {
     val problem = receptorAnnotationOnStatic(
-        method = property.accessorReference(accessor, jvmName),
+        method = accessor.reference(jvmName),
         annotation = annotation,
         noun = MethodNoun.KOTLIN
     )
@@ -191,19 +188,17 @@ internal fun BaseClass.staticAccessorError(
  * Describes the given accessor of a property marked with a receptor annotation,
  * and the runtime failure it leads to.
  *
- * @param property The property whose accessor is marked with the annotation.
  * @param accessor The accessor marked with the annotation.
  * @param annotation The receptor annotation of the accessor.
  */
 internal fun BaseClass.accessorReceptorError(
-    property: KSPropertyDeclaration,
-    accessor: PropertyAccessor,
+    accessor: AccessorMethod,
     annotation: Class<out Annotation>
 ): String {
     val problem = receptorAnnotationOnAccessor(
-        property = property.reference,
+        property = accessor.property.reference,
         annotation = annotation,
-        accessor = accessor
+        accessor = accessor.kind
     )
     return "$problem ${runtimeFailure(subject = PROPERTY, handlerClass = null)}"
 }
@@ -263,6 +258,9 @@ private fun BaseClass.runtimeFailure(
  * the function, and the simple names of the parameter types, wrapped in backticks.
  * For example: `` `com.acme.TaskProcess.on(TaskAdded)` ``.
  *
+ * The method of an extension function takes the receiver as its first parameter,
+ * so the reference to it starts the parameter types with the type of the receiver.
+ *
  * The class of the method is the declaring class, except for a function of a companion
  * object annotated with [JvmStatic], which is referenced as the static method
  * of the enclosing class, as the runtime sees it.
@@ -276,9 +274,8 @@ private val KSFunctionDeclaration.reference: String
         val owner = modelClass ?: parentDeclaration
         val declaringClass = owner?.qualifiedName?.asString()
         val name = listOfNotNull(declaringClass, shortName).joinToString(".")
-        val parameterTypes = parameters.map {
-            it.type.resolve().declaration.simpleName.asString()
-        }
+        val parameterTypes = (listOfNotNull(extensionReceiver) + parameters.map { it.type })
+            .map { it.simpleTypeName() }
         return backtick("$name(${join(parameterTypes)})")
     }
 
@@ -293,7 +290,7 @@ private val KSPropertyDeclaration.reference: String
     get() = backtick(qualifiedName?.asString() ?: simpleName.asString())
 
 /**
- * Obtains the reference to the method of the given accessor of this property,
+ * Obtains the reference to the method of this accessor with the given name,
  * wrapped in backticks.
  *
  * For example: `` `com.acme.TaskProcess.setLastStatus(StatusReported)` ``.
@@ -301,16 +298,13 @@ private val KSPropertyDeclaration.reference: String
  * The method of an accessor of an extension property takes the receiver
  * as its first parameter, for example: `` `com.acme.TaskProcess.getLabel(Task)` ``.
  */
-private fun KSPropertyDeclaration.accessorReference(
-    accessor: PropertyAccessor,
-    jvmName: String
-): String {
-    val declaringClass = (modelClass ?: parentDeclaration)?.qualifiedName?.asString()
+private fun AccessorMethod.reference(jvmName: String): String {
+    val declaringClass = modelClass?.qualifiedName?.asString()
     val name = listOfNotNull(declaringClass, jvmName).joinToString(".")
-    val receiver = extensionReceiver?.simpleTypeName()
-    val value = when (accessor) {
+    val receiver = property.extensionReceiver?.simpleTypeName()
+    val value = when (kind) {
         PropertyAccessor.GETTER -> null
-        PropertyAccessor.SETTER -> type.simpleTypeName()
+        PropertyAccessor.SETTER -> property.type.simpleTypeName()
     }
     val parameters = listOfNotNull(receiver, value)
     return backtick("$name(${join(parameters)})")

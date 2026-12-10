@@ -69,6 +69,11 @@ internal class ReceptorDeclarationSpec {
             ConsoleTap.install()
         }
 
+        /**
+         * A fragment of the diagnostic about a receptor annotation on an accessor.
+         */
+        private const val ON_ACCESSOR = "property accessors cannot be receptors"
+
         private const val REACT_REF = "`@React`"
         private const val SUBSCRIBE_REF = "`@Subscribe`"
 
@@ -236,6 +241,64 @@ internal class ReceptorDeclarationSpec {
                 it shouldNotContain "is declared in a supertype of"
             }
         }
+    }
+
+    /**
+     * The runtime reports a method once per receptor annotation, for the first rule
+     * that the annotation breaks.
+     */
+    @Test
+    fun `report the first problem of each annotation of a function`() {
+        val result = compile(javaFile("InspectionProcess", """
+            package io.spine.given.devices;
+
+            import io.spine.core.Subscribe;
+            import io.spine.given.devices.events.StatusReported;
+            import io.spine.server.event.NoReaction;
+            import io.spine.server.event.React;
+            import io.spine.server.procman.ProcessManager;
+
+            class InspectionProcess
+                    extends ProcessManager<DeviceId, Inspection, Inspection.Builder> {
+
+                @React
+                @Subscribe
+                static NoReaction on(StatusReported event) {
+                    return NoReaction.getDefaultInstance();
+                }
+            }
+            """))
+
+        val method = "The method `$PKG.InspectionProcess.on(StatusReported)` is annotated with"
+        result.exitCode shouldBe COMPILATION_ERROR
+        result.messages.let {
+            it shouldContainOnlyOnce "$method $SUBSCRIBE_REF, but process managers do not"
+            it shouldContainOnlyOnce "$method $REACT_REF, but it is static"
+            it shouldNotContain "$method $SUBSCRIBE_REF, but it is static"
+        }
+    }
+
+    @Test
+    fun `reference an extension function with the receiver as a parameter`() {
+        val result = compile(kotlinFile("InspectionProcess", """
+            package io.spine.given.devices
+
+            import io.spine.core.Subscribe
+            import io.spine.given.devices.events.StatusReported
+            import io.spine.server.procman.ProcessManager
+
+            class InspectionProcess :
+                ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                @Subscribe
+                fun Device.on(event: StatusReported) = Unit
+            }
+            """))
+
+        result.exitCode shouldBe COMPILATION_ERROR
+        result.messages shouldContainOnlyOnce "The function" +
+                " `$PKG.InspectionProcess.on(Device, StatusReported)` is annotated" +
+                " with $SUBSCRIBE_REF"
     }
 
     @Nested inner class
@@ -557,6 +620,7 @@ internal class ReceptorDeclarationSpec {
                     " receptors. Please declare it in the class without `@JvmStatic`." +
                     " Any process manager class with this property would fail at runtime" +
                     " with $MISPLACED_ERROR."
+            result.messages shouldNotContain ON_ACCESSOR
         }
 
         @Test
@@ -584,6 +648,49 @@ internal class ReceptorDeclarationSpec {
             result.messages shouldContainOnlyOnce
                     "The function `$PKG.InspectionProcess.setLastStatus(StatusReported)`" +
                     " is annotated with $REACT_REF, but it is static"
+            result.messages shouldNotContain ON_ACCESSOR
+        }
+
+        @Test
+        fun `for the only accessor that is static`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    companion object {
+
+                        @get:JvmStatic
+                        @get:React
+                        @set:React
+                        var first: StatusReported = StatusReported.getDefaultInstance()
+
+                        @get:React
+                        var second: StatusReported = StatusReported.getDefaultInstance()
+                            @JvmStatic
+                            @React
+                            set(value) {
+                                field = value
+                            }
+                    }
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages.let {
+                it shouldContainOnlyOnce "`$PKG.InspectionProcess.getFirst()` is annotated" +
+                        " with $REACT_REF, but it is static"
+                it shouldContainOnlyOnce "`$PKG.InspectionProcess.setSecond(StatusReported)`" +
+                        " is annotated with $REACT_REF, but it is static"
+                it shouldNotContain "setFirst"
+                it shouldNotContain "getSecond"
+                it shouldNotContain ON_ACCESSOR
+            }
         }
 
         @Test
@@ -613,6 +720,7 @@ internal class ReceptorDeclarationSpec {
                         " is annotated with $SUBSCRIBE_REF, but process managers do not" +
                         " subscribe to events"
                 it shouldNotContain "but it is static"
+                it shouldNotContain ON_ACCESSOR
             }
         }
 

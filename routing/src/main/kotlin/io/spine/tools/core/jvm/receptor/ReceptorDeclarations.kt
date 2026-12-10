@@ -18,6 +18,7 @@ import com.google.devtools.ksp.getAllSuperTypes
 import com.google.devtools.ksp.symbol.AnnotationUseSiteTarget
 import com.google.devtools.ksp.symbol.KSAnnotated
 import com.google.devtools.ksp.symbol.KSClassDeclaration
+import com.google.devtools.ksp.symbol.KSDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSPropertyAccessor
 import com.google.devtools.ksp.symbol.KSPropertyDeclaration
@@ -31,6 +32,12 @@ import io.spine.server.model.PropertyAccessor
  * The qualified name of the interface which all Protobuf messages implement.
  */
 private const val MESSAGE_CLASS = "com.google.protobuf.Message"
+
+/**
+ * The prefix of the names of properties for which the Kotlin compiler names
+ * the accessors in a special way.
+ */
+private const val IS_PREFIX = "is"
 
 /**
  * Tells if this function is compiled to a static method.
@@ -49,14 +56,24 @@ internal val KSFunctionDeclaration.isStatic: Boolean
  * the enclosing class, with the same annotations, so the runtime sees it there.
  */
 internal val KSFunctionDeclaration.modelClass: KSClassDeclaration?
-    get() {
-        val parent = parentDeclaration as? KSClassDeclaration ?: return null
-        return if (parent.isCompanionObject && isStatic) {
-            parent.parentDeclaration as? KSClassDeclaration
-        } else {
-            parent
-        }
+    get() = classOfMethod(isStatic)
+
+/**
+ * Obtains the class to which the method compiled from this member belongs,
+ * or `null` if this declaration is not a member of a class.
+ *
+ * @param isStatic Tells if the method is static. A static method compiled from a member
+ *   of a companion object belongs to the enclosing class.
+ */
+private fun KSDeclaration.classOfMethod(isStatic: Boolean): KSClassDeclaration? {
+    val parent = parentDeclaration as? KSClassDeclaration
+    val owner = if (isStatic && parent?.isCompanionObject == true) {
+        parent.parentDeclaration
+    } else {
+        parent
     }
+    return owner as? KSClassDeclaration
+}
 
 /**
  * Obtains the property of this symbol, if it is a property or an accessor of one,
@@ -73,78 +90,112 @@ internal val KSAnnotated.property: KSPropertyDeclaration?
     }
 
 /**
- * An accessor of a property, as the source code declares it, with its kind.
+ * An accessor of a Kotlin property, seen as the method to which it is compiled.
  *
- * @property declaration The declaration of the accessor, or `null` if KSP does not
- *   give one.
+ * @property property The property of the accessor.
  * @property kind The kind of the accessor.
  */
-internal data class AnnotatedAccessor(
-    val declaration: KSPropertyAccessor?,
+internal class AccessorMethod(
+    val property: KSPropertyDeclaration,
     val kind: PropertyAccessor
-)
+) {
 
-/**
- * Obtains the accessors of this property marked with the given annotation.
- *
- * An accessor is marked either directly, or through the `@get:` or `@set:` use-site
- * target of an annotation of the property.
- */
-internal fun KSPropertyDeclaration.accessorsWith(
-    annotation: Class<out Annotation>
-): List<AnnotatedAccessor> = listOfNotNull(
-    accessorWith(
-        annotation = annotation,
-        accessor = getter,
-        kind = PropertyAccessor.GETTER,
-        target = AnnotationUseSiteTarget.GET
-    ),
-    accessorWith(
-        annotation = annotation,
-        accessor = setter,
-        kind = PropertyAccessor.SETTER,
-        target = AnnotationUseSiteTarget.SET
-    )
-)
-
-/**
- * Tells if the accessors of this property are compiled to static methods.
- *
- * Such is a property of a companion object annotated with [JvmStatic].
- */
-internal val KSPropertyDeclaration.isStatic: Boolean
-    get() = hasAnnotation(JvmStatic::class.java)
-
-/**
- * Obtains the class whose methods the accessors of this property are, as the runtime
- * sees them, or `null` if the property is not a member of a class.
- *
- * It is the declaring class, except for a property of a companion object annotated
- * with [JvmStatic]. The accessors of such a property are also compiled to static methods
- * of the enclosing class, with the same annotations.
- */
-internal val KSPropertyDeclaration.modelClass: KSClassDeclaration?
-    get() {
-        val parent = parentDeclaration as? KSClassDeclaration ?: return null
-        return if (parent.isCompanionObject && isStatic) {
-            parent.parentDeclaration as? KSClassDeclaration
-        } else {
-            parent
-        }
+    /**
+     * The declaration of the accessor, or `null` if KSP does not give one.
+     */
+    val declaration: KSPropertyAccessor? = when (kind) {
+        PropertyAccessor.GETTER -> property.getter
+        PropertyAccessor.SETTER -> property.setter
     }
 
-/**
- * Obtains the name the Kotlin compiler gives by default to the method
- * of the given accessor of this property.
- */
-internal fun KSPropertyDeclaration.defaultJvmName(kind: PropertyAccessor): String {
-    val name = simpleName.asString()
-    val prefix = when (kind) {
-        PropertyAccessor.GETTER -> "get"
-        PropertyAccessor.SETTER -> "set"
+    /**
+     * The use-site target that puts an annotation of the property on the accessor.
+     */
+    private val useSiteTarget: AnnotationUseSiteTarget = when (kind) {
+        PropertyAccessor.GETTER -> AnnotationUseSiteTarget.GET
+        PropertyAccessor.SETTER -> AnnotationUseSiteTarget.SET
     }
-    return prefix + name.replaceFirstChar { it.uppercaseChar() }
+
+    /**
+     * Tells if the accessor is compiled to a static method.
+     *
+     * [JvmStatic] put on the property applies to both its accessors, while the one put
+     * on an accessor applies to this accessor only.
+     */
+    val isStatic: Boolean
+        get() = isMarkedWith(JvmStatic::class.java) ||
+                property.annotations.any {
+                    it.useSiteTarget in propertyTargets && it.isOf(JvmStatic::class.java)
+                }
+
+    /**
+     * The class whose model the runtime builds with the method of the accessor,
+     * or `null` if the property is not a member of a class.
+     *
+     * It is the declaring class, except for a [static][isStatic] accessor of a property
+     * of a companion object. Such an accessor is also compiled to a static method of
+     * the enclosing class, with the same annotations, so the runtime sees it there.
+     */
+    val modelClass: KSClassDeclaration?
+        get() = property.classOfMethod(isStatic)
+
+    /**
+     * Tells if the accessor is marked with the given annotation, either directly, or
+     * through the `@get:` or `@set:` use-site target of an annotation of the property.
+     */
+    fun isMarkedWith(annotation: Class<out Annotation>): Boolean =
+        declaration?.hasAnnotation(annotation) == true ||
+                property.annotations.any {
+                    it.useSiteTarget == useSiteTarget && it.isOf(annotation)
+                }
+
+    private companion object {
+
+        /**
+         * The use-site targets of an annotation put on the property itself:
+         * none, or the explicit `@property:`.
+         */
+        val propertyTargets: Set<AnnotationUseSiteTarget?> =
+            setOf(null, AnnotationUseSiteTarget.PROPERTY)
+    }
 }
+
+/**
+ * The accessors of this property.
+ */
+internal val KSPropertyDeclaration.accessors: List<AccessorMethod>
+    get() = PropertyAccessor.entries.map { AccessorMethod(property = this, kind = it) }
+
+/**
+ * Obtains the name the Kotlin compiler gives by default to the method of this accessor
+ * of the property with the given name.
+ *
+ * The getter of a property whose name starts with `is` has the name of the property,
+ * and its setter has `set` in place of `is`, as for `isReady()` and `setReady()`.
+ * The prefix does not count if a lowercase Latin letter follows it, as in `issue`.
+ */
+internal fun PropertyAccessor.defaultJvmName(property: String): String {
+    val hasIsPrefix = property.length > IS_PREFIX.length &&
+            property.startsWith(IS_PREFIX) &&
+            property[IS_PREFIX.length] !in 'a'..'z'
+    return when (this) {
+        PropertyAccessor.GETTER ->
+            if (hasIsPrefix) property else "get${property.capitalizeAscii()}"
+        PropertyAccessor.SETTER ->
+            if (hasIsPrefix) {
+                "set${property.removePrefix(IS_PREFIX)}"
+            } else {
+                "set${property.capitalizeAscii()}"
+            }
+    }
+}
+
+/**
+ * Makes the first character of this string uppercase if it is a Latin letter,
+ * as the Kotlin compiler does for the names of accessors.
+ */
+private fun String.capitalizeAscii(): String =
+    replaceFirstChar { if (it in 'a'..'z') it.uppercaseChar() else it }
 
 /**
  * The key which tells this property apart from the other properties.
@@ -157,21 +208,6 @@ internal val KSPropertyDeclaration.identity: Any
     get() = qualifiedName?.asString()
         ?.let { name -> name to extensionReceiver?.toString() }
         ?: this
-
-/**
- * Obtains the given accessor of this property if it is marked with the given annotation,
- * or `null` otherwise.
- */
-private fun KSPropertyDeclaration.accessorWith(
-    annotation: Class<out Annotation>,
-    accessor: KSPropertyAccessor?,
-    kind: PropertyAccessor,
-    target: AnnotationUseSiteTarget
-): AnnotatedAccessor? {
-    val marked = accessor?.hasAnnotation(annotation) == true ||
-            annotations.any { it.useSiteTarget == target && it.isOf(annotation) }
-    return if (marked) AnnotatedAccessor(accessor, kind) else null
-}
 
 /**
  * A search for classes in a type, made the way the runtime looks for them in
