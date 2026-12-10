@@ -105,7 +105,7 @@ receptor that the runtime of CoreJvm rejects, with the same wording as the runti
   kept only in the descriptor, and other options set in `Entities.option_list` generate the
   same code. A `protected` receptor whose contract method is not marked with
   `@ContractFor`, or requires another annotation, is reported with the texts of CoreJvm
-  (`SignatureTexts`), with the methods printed as `Method.toString()` does.
+  (`SignatureTexts`), with the methods referenced as the runtime references them.
 - 2026-12-10 — decided: receptors may not declare type parameters (core-jvm#1799). CoreJvm
   `2.0.0-SNAPSHOT.960` rejects them with the `typeParameters` text, first among the signature
   errors, and so does the check. Type parameters of the class do not count.

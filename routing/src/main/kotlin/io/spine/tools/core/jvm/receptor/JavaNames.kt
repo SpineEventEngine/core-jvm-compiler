@@ -21,7 +21,7 @@ import com.google.devtools.ksp.symbol.KSType
 import com.google.devtools.ksp.symbol.Nullability
 
 /**
- * Gives the names of types and methods as Java reflection prints them.
+ * Gives the names of types and the references to methods as the runtime prints them.
  *
  * @param resolver The resolver of the current round.
  * @param types Gives the erasure of types.
@@ -53,7 +53,7 @@ internal class JavaNames(
      * whose nullability Java does not tell, is named by its boxed class. An array is named
      * by the type of its elements followed by brackets.
      */
-    fun typeName(type: KSType): String {
+    private fun typeName(type: KSType): String {
         val name = type.declaration.qualifiedName?.asString()
         val primitive = primitives[name]?.takeIf { type.nullability == Nullability.NOT_NULL }
         val primitiveElement = primitiveArrays[name]
@@ -66,21 +66,32 @@ internal class JavaNames(
     }
 
     /**
-     * Obtains the text for the method with the given signature, as
-     * [Method.toString][java.lang.reflect.Method.toString] gives it.
+     * Obtains the reference to the method with the given signature, as the runtime gives it
+     * in diagnostic messages.
      *
-     * For example: `protected final void com.acme.TaskView.on(com.acme.TaskAdded)`.
-     *
-     * The continuation which the method of a suspending function takes is not handled.
+     * The reference gives the binary name of the class, the name of the method without
+     * the suffix of an `internal` function, and the simple names of the parameter types.
+     * For example: `com.acme.TaskView.on(TaskAdded)`.
      */
-    fun methodText(signature: JvmSignature): String {
-        val result = if (signature.isVoid) "void" else typeName(signature.result)
+    fun reference(signature: JvmSignature): String {
         val owner = signature.owner.binaryName ?: signature.owner.simpleName.asString()
-        val parameters = signature.parameters.joinToString(",") { typeName(it) }
-        val exceptions = signature.exceptions.joinToString(",") { className(it) }
-        val throws = if (exceptions.isEmpty()) "" else " throws $exceptions"
-        val method = "$result $owner.${signature.name}($parameters)$throws"
-        return (signature.function.javaModifiers + method).joinToString(" ")
+        val parameters = signature.parameters.joinToString { simpleName(it) }
+        return "$owner.${unmangled(signature)}($parameters)"
+    }
+
+    /**
+     * Obtains the simple name of the given erased type, as [Class.getSimpleName] gives it.
+     */
+    private fun simpleName(type: KSType): String =
+        typeName(type).substringAfterLast('.').substringAfterLast('$')
+
+    /**
+     * Obtains the name of the method of the given signature without the suffix which
+     * the Kotlin compiler adds to the name of an `internal` function.
+     */
+    private fun unmangled(signature: JvmSignature): String {
+        val source = signature.function.simpleName.asString()
+        return if (signature.name.startsWith("$source$")) source else signature.name
     }
 
     /**

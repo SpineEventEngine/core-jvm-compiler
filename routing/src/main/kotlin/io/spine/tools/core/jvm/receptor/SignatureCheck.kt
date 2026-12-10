@@ -177,8 +177,8 @@ internal class SignatureCheck(
         val handler = marker?.arguments
             ?.firstOrNull { it.name?.asString() == HANDLER }
             ?.value as? KSType
-        val method = names.methodText(signature)
-        val contractText = names.methodText(contract)
+        val method = names.reference(signature)
+        val contractText = names.reference(contract)
         return when {
             marker == null -> contractNotMarked(method = method, contract = contractText)
             handler == null || handler.className == annotation.canonicalName -> null

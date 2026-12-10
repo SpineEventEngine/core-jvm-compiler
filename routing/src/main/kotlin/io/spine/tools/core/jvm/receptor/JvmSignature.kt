@@ -17,7 +17,6 @@ package io.spine.tools.core.jvm.receptor
 import com.google.devtools.ksp.KspExperimental
 import com.google.devtools.ksp.getDeclaredFunctions
 import com.google.devtools.ksp.getVisibility
-import com.google.devtools.ksp.isOpen
 import com.google.devtools.ksp.processing.Resolver
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
@@ -294,31 +293,6 @@ private val KSFunctionDeclaration.methodVisibility: Visibility
         Modifier.PROTECTED in modifiers -> Visibility.PROTECTED
         Modifier.PRIVATE in modifiers -> Visibility.PRIVATE
         else -> Visibility.JAVA_PACKAGE
-    }
-
-/**
- * The modifiers of the method of this function, in the order in which
- * [Method.toString][java.lang.reflect.Method.toString] prints them.
- *
- * A Kotlin function is compiled to a `final` method unless it may be overridden.
- */
-internal val KSFunctionDeclaration.javaModifiers: List<String>
-    get() {
-        val visibility = when (methodVisibility) {
-            Visibility.PUBLIC, Visibility.INTERNAL -> "public"
-            Visibility.PROTECTED -> "protected"
-            Visibility.PRIVATE -> "private"
-            else -> null
-        }
-        val final = if (isJava) Modifier.FINAL in modifiers else !isAbstract && !isOpen()
-        return listOfNotNull(
-            visibility,
-            "abstract".takeIf { isAbstract },
-            "static".takeIf { Modifier.JAVA_STATIC in modifiers },
-            "final".takeIf { final },
-            "synchronized".takeIf { Modifier.JAVA_SYNCHRONIZED in modifiers },
-            "native".takeIf { Modifier.JAVA_NATIVE in modifiers }
-        )
     }
 
 /**
