@@ -201,6 +201,35 @@ internal class ReceptorDeclarationSpec {
         }
 
         @Test
+        fun `of a superclass once, at the function`() {
+            val result = compile(javaFile("AbstractProcess", """
+                package io.spine.given.devices;
+
+                import io.spine.given.devices.events.StatusReported;
+                import io.spine.server.event.NoReaction;
+                import io.spine.server.event.React;
+                import io.spine.server.procman.ProcessManager;
+
+                abstract class AbstractProcess
+                        extends ProcessManager<DeviceId, Inspection, Inspection.Builder> {
+
+                    @React
+                    static NoReaction on(StatusReported event) {
+                        return NoReaction.getDefaultInstance();
+                    }
+                }
+                """), javaFile("InspectionProcess", """
+                package io.spine.given.devices;
+
+                class InspectionProcess extends AbstractProcess {
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContainOnlyOnce "`$PKG.AbstractProcess.on(StatusReported)`"
+        }
+
+        @Test
         fun `of an interface at the implementing class`() {
             val result = compile(
                 javaFile("StatusHandler", """
@@ -438,6 +467,71 @@ internal class ReceptorDeclarationSpec {
         }
 
         @Test
+        fun `a private property which has no accessor method`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @get:React
+                    private val lastStatus: StatusReported = StatusReported.getDefaultInstance()
+                }
+                """))
+
+            result.shouldCompile()
+        }
+
+        /**
+         * The annotation is not applicable to a property, so the Kotlin compiler rejects it.
+         */
+        @Test
+        fun `a property annotated without a use-site target`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @React
+                    val lastStatus: StatusReported = StatusReported.getDefaultInstance()
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContain "not applicable to target"
+            result.messages shouldNotContain MISPLACED_ERROR
+        }
+
+        @Test
+        fun `a receptor returning a type with a star projection`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @React
+                    fun on(event: StatusReported): List<*> = listOf(event)
+                }
+                """))
+
+            result.shouldCompile()
+        }
+
+        @Test
         fun `a receptor returning 'NoReaction'`() {
             val result = compile(kotlinFile("InspectionProcess", """
                 package io.spine.given.devices
@@ -511,6 +605,36 @@ internal class ReceptorDeclarationSpec {
                     " Please annotate a function with $REACT_REF instead." +
                     " Any process manager class with this property would fail at runtime" +
                     " with $MISPLACED_ERROR."
+        }
+
+        @Test
+        fun `an accessor of a private property which has a method`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @get:React
+                    private val computed: StatusReported
+                        get() = StatusReported.getDefaultInstance()
+
+                    @get:React
+                    private val delegated by lazy { StatusReported.getDefaultInstance() }
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages.let {
+                it shouldContainOnlyOnce "The getter of the property" +
+                        " `$PKG.InspectionProcess.computed` is annotated with $REACT_REF"
+                it shouldContainOnlyOnce "The getter of the property" +
+                        " `$PKG.InspectionProcess.delegated` is annotated with $REACT_REF"
+            }
         }
 
         @Test
@@ -934,6 +1058,32 @@ internal class ReceptorDeclarationSpec {
                     }
                     """))
             }.compileSilently()
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContainOnlyOnce
+                    "returns the deprecated `io.spine.server.model.Nothing`"
+        }
+
+        @Test
+        fun `once for a function with several receptor annotations`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.command.Command
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @Suppress("DEPRECATION")
+                    @Command
+                    @React
+                    fun on(event: StatusReported): List<io.spine.server.model.Nothing> =
+                        listOf()
+                }
+                """))
 
             result.exitCode shouldBe COMPILATION_ERROR
             result.messages shouldContainOnlyOnce

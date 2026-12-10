@@ -127,6 +127,11 @@ internal class KspBasedPluginTest {
     }
 
     @Test
+    fun `add no libraries by default`() {
+        PlainPlugin().libraries shouldBe emptyList()
+    }
+
+    @Test
     @Disabled("Until `File.toRelativeString()` in `kotlin.io.Utils.kt` supports our case")
     fun `redirect KSP tasks output`() {
         val projectRoot = project.projectDir.absoluteFile.toUnixPath()
@@ -161,4 +166,15 @@ private class StubPlugin : KspBasedPlugin() {
         const val PROCESSOR = "org.example:core:1.0.0"
         const val LIBRARY = "org.example:library:2.0.0"
     }
+}
+
+/**
+ * A plugin whose processor needs no additional libraries.
+ */
+private class PlainPlugin : KspBasedPlugin() {
+
+    override val mavenCoordinates: String = StubPlugin.PROCESSOR
+
+    val libraries: List<String>
+        get() = processorLibraries
 }

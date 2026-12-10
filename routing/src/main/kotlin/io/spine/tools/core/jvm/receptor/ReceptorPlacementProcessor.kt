@@ -53,8 +53,8 @@ import io.spine.server.model.Receptors
  *     The error is reported at the function.
  *  3. **Property accessor.** An accessor of a Kotlin property is annotated with one of
  *     [Receptors.all] through the `@get:` or `@set:` use-site target.
- *     The error is reported at the accessor, or at the property if KSP gives
- *     no accessor.
+ *     The error is reported at the accessor. A default accessor of a private property
+ *     is skipped, since the Kotlin compiler generates no method for it.
  *  4. **Inherited receptor.** A concrete handler class inherits a receptor from
  *     a superclass or an interface and does not override it with the same annotation.
  *     The error is reported at the class. See [InheritedReceptors].
@@ -264,18 +264,18 @@ internal class ReceptorPlacementProcessor(
         resolver: Resolver
     ) {
         accessors
-            .filter { it.isMarkedWith(annotation) }
-            .filterNot { (it.declaration ?: this).isSuppressed() }
+            .filter { it.isGenerated && it.isMarkedWith(annotation) }
+            .filterNot { it.declaration.isSuppressed() }
             .forEach { accessor ->
                 val base = accessor.modelClass?.let(BaseClass::of) ?: return@forEach
-                val jvmName = accessor.declaration?.let(resolver::getJvmName)
+                val jvmName = resolver.getJvmName(accessor.declaration)
                     ?: accessor.kind.defaultJvmName(simpleName.asString())
                 val message = accessor.misplacement(
                     base = base,
                     annotation = annotation,
                     jvmName = jvmName
                 )
-                logger.error(message, accessor.declaration ?: this)
+                logger.error(message, accessor.declaration)
             }
     }
 

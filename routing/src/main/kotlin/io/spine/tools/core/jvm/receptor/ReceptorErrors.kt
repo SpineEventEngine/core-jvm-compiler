@@ -16,13 +16,10 @@ package io.spine.tools.core.jvm.receptor
 
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
-import com.google.devtools.ksp.symbol.KSPropertyDeclaration
-import com.google.devtools.ksp.symbol.KSTypeReference
 import com.google.devtools.ksp.symbol.Origin
 import io.spine.server.model.DeprecatedResultError
 import io.spine.server.model.MethodNoun
 import io.spine.server.model.MisplacedReceptorAnnotationError
-import io.spine.server.model.PropertyAccessor
 import io.spine.server.model.deprecatedResult
 import io.spine.server.model.handlerClassNoun
 import io.spine.server.model.inheritedReceptorAnnotation
@@ -30,9 +27,7 @@ import io.spine.server.model.receptorAnnotationOnAccessor
 import io.spine.server.model.receptorAnnotationOnStatic
 import io.spine.server.model.unsupportedReceptorAnnotation
 import io.spine.string.Diags.backtick
-import io.spine.string.Diags.join
 import io.spine.tools.core.jvm.ksp.processor.diagRef
-import io.spine.tools.core.jvm.ksp.processor.shortName
 
 /**
  * The name of the error that the runtime throws for a handler class with misplaced
@@ -250,71 +245,6 @@ private fun BaseClass.runtimeFailure(
     }
     return "$failing would fail at runtime with $error."
 }
-
-/**
- * Obtains the reference to this function in diagnostic messages.
- *
- * The reference gives the qualified name of the class of the method, the name of
- * the function, and the simple names of the parameter types, wrapped in backticks.
- * For example: `` `com.acme.TaskProcess.on(TaskAdded)` ``.
- *
- * The method of an extension function takes the receiver as its first parameter,
- * so the reference to it starts the parameter types with the type of the receiver.
- *
- * The class of the method is the declaring class, except for a function of a companion
- * object annotated with [JvmStatic], which is referenced as the static method
- * of the enclosing class, as the runtime sees it.
- *
- * The format is close to the one in which the runtime references methods.
- * Unlike the runtime, it names nested classes with dots and gives parameter types
- * as declared in the code, for example, a type variable instead of its bound.
- */
-private val KSFunctionDeclaration.reference: String
-    get() {
-        val owner = modelClass ?: parentDeclaration
-        val declaringClass = owner?.qualifiedName?.asString()
-        val name = listOfNotNull(declaringClass, shortName).joinToString(".")
-        val parameterTypes = (listOfNotNull(extensionReceiver) + parameters.map { it.type })
-            .map { it.simpleTypeName() }
-        return backtick("$name(${join(parameterTypes)})")
-    }
-
-/**
- * Obtains the reference to this property in diagnostic messages, which gives
- * the qualified name of the declaring class and the name of the property,
- * wrapped in backticks.
- *
- * For example: `` `com.acme.TaskProcess.lastStatus` ``.
- */
-private val KSPropertyDeclaration.reference: String
-    get() = backtick(qualifiedName?.asString() ?: simpleName.asString())
-
-/**
- * Obtains the reference to the method of this accessor with the given name,
- * wrapped in backticks.
- *
- * For example: `` `com.acme.TaskProcess.setLastStatus(StatusReported)` ``.
- *
- * The method of an accessor of an extension property takes the receiver
- * as its first parameter, for example: `` `com.acme.TaskProcess.getLabel(Task)` ``.
- */
-private fun AccessorMethod.reference(jvmName: String): String {
-    val declaringClass = modelClass?.qualifiedName?.asString()
-    val name = listOfNotNull(declaringClass, jvmName).joinToString(".")
-    val receiver = property.extensionReceiver?.simpleTypeName()
-    val value = when (kind) {
-        PropertyAccessor.GETTER -> null
-        PropertyAccessor.SETTER -> property.type.simpleTypeName()
-    }
-    val parameters = listOfNotNull(receiver, value)
-    return backtick("$name(${join(parameters)})")
-}
-
-/**
- * Obtains the simple name of the type this reference points to.
- */
-private fun KSTypeReference.simpleTypeName(): String =
-    resolve().declaration.simpleName.asString()
 
 /**
  * Obtains the noun for this function in diagnostic messages:
