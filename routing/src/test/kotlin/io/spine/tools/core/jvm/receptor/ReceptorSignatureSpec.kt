@@ -661,6 +661,19 @@ internal class ReceptorSignatureSpec {
         }
 
         @Test
+        fun `given via a type alias with a projection`() {
+            kotlin("""
+                private typealias Some<T> = MutableList<out T>
+
+                internal class Handler : AbstractEventReactor() {
+                    @React
+                    internal fun on(event: StatusReported): Some<ReportStatus> =
+                        mutableListOf()
+                }
+                """).shouldBeRejected(wrongResult("React"))
+        }
+
+        @Test
         fun `and wrong parameters of a suspending function`() {
             val source = kotlin("""
                 internal class Handler : AbstractSubscriber() {
@@ -756,6 +769,48 @@ internal class ReceptorSignatureSpec {
                 internal class Handler : AbstractEventReactor() {
                     @React
                     internal fun on(event: StatusReported): Reports = TODO()
+                }
+                """).shouldBeAccepted()
+        }
+
+        @Test
+        fun `given via a type alias which passes its parameters to another one`() {
+            kotlin("""
+                private typealias Maybe<A, B> = Pair<B, Optional<A>>
+
+                private typealias Flip<A, B> = Maybe<B, A>
+
+                internal class Handler : AbstractEventReactor() {
+                    @React
+                    internal fun on(
+                        event: StatusReported
+                    ): Flip<StatusReported, DeviceRegistered> = TODO()
+                }
+                """).shouldBeAccepted()
+        }
+
+        @Test
+        fun `given via a type alias with a projection`() {
+            kotlin("""
+                private typealias Some<T> = MutableList<out T>
+
+                internal class Handler : AbstractEventReactor() {
+                    @React
+                    internal fun on(event: StatusReported): Some<StatusReported> =
+                        mutableListOf(event)
+                }
+                """).shouldBeAccepted()
+        }
+
+        @Test
+        fun `having a type alias as its element`() {
+            kotlin("""
+                private typealias Reported = StatusReported
+
+                internal class Handler : AbstractEventReactor() {
+                    @React
+                    internal fun on(event: StatusReported): Optional<Reported> =
+                        Optional.of(event)
                 }
                 """).shouldBeAccepted()
         }
@@ -906,9 +961,45 @@ internal class ReceptorSignatureSpec {
         }
 
         @Test
+        fun `'private' in Java`() {
+            val messages = java("""
+                class Handler extends AbstractSubscriber {
+                    @Subscribe
+                    private void on(StatusReported event) {
+                    }
+                }
+                """).shouldBeAccepted()
+
+            messages shouldContainOnlyOnce wrongModifier("`private`", "Subscribe")
+        }
+
+        @Test
         fun `'protected' of a method which overrides nothing`() {
             val messages = java("""
                 class Handler extends AbstractSubscriber {
+                    @Subscribe
+                    protected void on(StatusReported event) {
+                    }
+                }
+                """).shouldBeAccepted()
+
+            messages shouldContainOnlyOnce wrongModifier("`protected`", "Subscribe")
+        }
+
+        @Test
+        fun `'protected' of a method which only overloads an inherited one`() {
+            val messages = java("""
+                abstract class Base extends AbstractSubscriber {
+                    @ContractFor(handler = Subscribe.class)
+                    protected void on(DeviceRegistered event) {
+                    }
+
+                    @ContractFor(handler = Subscribe.class)
+                    protected void on(StatusReported event, EventContext context) {
+                    }
+                }
+
+                class Handler extends Base {
                     @Subscribe
                     protected void on(StatusReported event) {
                     }
@@ -1052,6 +1143,29 @@ internal class ReceptorSignatureSpec {
         result.exitCode shouldBe COMPILATION_ERROR
         result.messages shouldContain "event reactors do not subscribe to events"
         result.messages shouldNotContain "is declared with"
+    }
+
+    @Test
+    fun `see a context parameter as the first parameter of the method`() {
+        val result = newCompilation(ReceptorPlacementProcessorProvider())
+            .apply {
+                kotlincArguments += "-Xcontext-parameters"
+                sources = listOf(kotlin("""
+                    internal class Handler : AbstractSubscriber() {
+                        context(event: StatusReported)
+                        @Subscribe
+                        fun on(context: EventContext) = Unit
+
+                        context(context: EventContext)
+                        @Subscribe
+                        fun on(event: DeviceRegistered) = Unit
+                    }
+                    """))
+            }.compileSilently()
+
+        result.exitCode shouldBe COMPILATION_ERROR
+        result.messages shouldContain "`$HANDLER.on(EventContext, DeviceRegistered)`"
+        result.messages shouldContainOnlyOnce wrongParameters("Subscribe")
     }
 
     @Test
