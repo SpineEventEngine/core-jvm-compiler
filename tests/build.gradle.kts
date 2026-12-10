@@ -122,7 +122,6 @@ buildscript {
                     logging.libJvm,
                     logging.middleware,
                     io.spine.dependency.local.Validation.runtime,
-                    io.spine.dependency.local.CoreJvm.server,
                 )
             }
         }

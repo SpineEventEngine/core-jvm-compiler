@@ -90,3 +90,7 @@ receptor that the runtime of CoreJvm rejects, with the same wording as the runti
   fails if the compile-time rules or texts differ from the ones of CoreJvm. Known gaps, left to
   the runtime: a `protected` receptor overriding a method without `@ContractFor`, and the
   `(entity)` option of a state whose class implements `EntityState` without it.
+  Other known gaps, found by reading the code: a result declared as `kotlin.Unit` in Java or
+  as a type variable bound by `Unit` passes as `void`, and `@Throws` under an import alias is
+  missed. A Kotlin value class is not unwrapped, so a receptor taking a value class over
+  a signal is reported, though the runtime would accept it.

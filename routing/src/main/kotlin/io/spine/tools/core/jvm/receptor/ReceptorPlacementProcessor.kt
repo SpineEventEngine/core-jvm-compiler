@@ -132,7 +132,7 @@ internal class ReceptorPlacementProcessor(
      * Checks the functions and property accessors annotated with receptor annotations.
      *
      * @return the symbols whose declaring classes have unresolved supertypes,
-     *  and the receptors whose result types are not resolved yet.
+     *  and the receptors with types in their signatures not resolved yet.
      *  KSP passes them again in the next round.
      */
     private fun checkReceptors(resolver: Resolver): List<KSAnnotated> {
