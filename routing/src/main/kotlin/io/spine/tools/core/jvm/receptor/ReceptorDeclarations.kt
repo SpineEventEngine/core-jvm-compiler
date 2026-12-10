@@ -15,17 +15,18 @@
 package io.spine.tools.core.jvm.receptor
 
 import com.google.devtools.ksp.getAllSuperTypes
-import com.google.devtools.ksp.symbol.AnnotationUseSiteTarget
 import com.google.devtools.ksp.symbol.KSAnnotated
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSPropertyAccessor
 import com.google.devtools.ksp.symbol.KSPropertyDeclaration
+import com.google.devtools.ksp.symbol.KSPropertyGetter
 import com.google.devtools.ksp.symbol.KSType
 import com.google.devtools.ksp.symbol.KSTypeAlias
 import com.google.devtools.ksp.symbol.KSTypeParameter
 import com.google.devtools.ksp.symbol.Modifier
+import com.google.devtools.ksp.symbol.Origin
 import io.spine.server.model.PropertyAccessor
 
 /**
@@ -79,8 +80,8 @@ private fun KSDeclaration.classOfMethod(isStatic: Boolean): KSClassDeclaration? 
  * Obtains the property of this symbol, if it is a property or an accessor of one,
  * or `null` otherwise.
  *
- * KSP may give an annotation put on an accessor through a use-site target as
- * an annotation of the accessor or of the property, so both lead to the property.
+ * The property itself is given for an annotation put on it without a use-site target.
+ * The Kotlin compiler rejects such a receptor annotation.
  */
 internal val KSAnnotated.property: KSPropertyDeclaration?
     get() = when (this) {
@@ -92,29 +93,36 @@ internal val KSAnnotated.property: KSPropertyDeclaration?
 /**
  * An accessor of a Kotlin property, seen as the method to which it is compiled.
  *
- * @property property The property of the accessor.
- * @property kind The kind of the accessor.
+ * @property declaration The declaration of the accessor. KSP gives one for a default
+ *   accessor too.
  */
-internal class AccessorMethod(
-    val property: KSPropertyDeclaration,
-    val kind: PropertyAccessor
-) {
+internal class AccessorMethod(val declaration: KSPropertyAccessor) {
 
     /**
-     * The declaration of the accessor, or `null` if KSP does not give one.
+     * The property of the accessor.
      */
-    val declaration: KSPropertyAccessor? = when (kind) {
-        PropertyAccessor.GETTER -> property.getter
-        PropertyAccessor.SETTER -> property.setter
-    }
+    val property: KSPropertyDeclaration = declaration.receiver
 
     /**
-     * The use-site target that puts an annotation of the property on the accessor.
+     * The kind of the accessor.
      */
-    private val useSiteTarget: AnnotationUseSiteTarget = when (kind) {
-        PropertyAccessor.GETTER -> AnnotationUseSiteTarget.GET
-        PropertyAccessor.SETTER -> AnnotationUseSiteTarget.SET
-    }
+    val kind: PropertyAccessor =
+        if (declaration is KSPropertyGetter) PropertyAccessor.GETTER else PropertyAccessor.SETTER
+
+    /**
+     * Tells if the Kotlin compiler generates a method for the accessor.
+     *
+     * It generates none for a default accessor of a private property, unless the property
+     * is delegated, and drops the annotations of such an accessor. So the runtime does not
+     * see them.
+     *
+     * KSP does not tell if an accessor present in the code has a body. So an accessor
+     * declared as `private set` is taken for one with a method.
+     */
+    val isGenerated: Boolean
+        get() = declaration.origin != Origin.SYNTHETIC ||
+                property.isDelegated() ||
+                Modifier.PRIVATE !in property.modifiers
 
     /**
      * Tells if the accessor is compiled to a static method.
@@ -124,9 +132,7 @@ internal class AccessorMethod(
      */
     val isStatic: Boolean
         get() = isMarkedWith(JvmStatic::class.java) ||
-                property.annotations.any {
-                    it.useSiteTarget in propertyTargets && it.isOf(JvmStatic::class.java)
-                }
+                property.hasAnnotation(JvmStatic::class.java)
 
     /**
      * The class whose model the runtime builds with the method of the accessor,
@@ -142,29 +148,19 @@ internal class AccessorMethod(
     /**
      * Tells if the accessor is marked with the given annotation, either directly, or
      * through the `@get:` or `@set:` use-site target of an annotation of the property.
+     *
+     * KSP gives an annotation with such a target as an annotation of the accessor, and
+     * not of the property.
      */
     fun isMarkedWith(annotation: Class<out Annotation>): Boolean =
-        declaration?.hasAnnotation(annotation) == true ||
-                property.annotations.any {
-                    it.useSiteTarget == useSiteTarget && it.isOf(annotation)
-                }
-
-    private companion object {
-
-        /**
-         * The use-site targets of an annotation put on the property itself:
-         * none, or the explicit `@property:`.
-         */
-        val propertyTargets: Set<AnnotationUseSiteTarget?> =
-            setOf(null, AnnotationUseSiteTarget.PROPERTY)
-    }
+        declaration.hasAnnotation(annotation)
 }
 
 /**
  * The accessors of this property.
  */
 internal val KSPropertyDeclaration.accessors: List<AccessorMethod>
-    get() = PropertyAccessor.entries.map { AccessorMethod(property = this, kind = it) }
+    get() = listOfNotNull(getter, setter).map { AccessorMethod(it) }
 
 /**
  * Obtains the name the Kotlin compiler gives by default to the method of this accessor
@@ -195,7 +191,7 @@ internal fun PropertyAccessor.defaultJvmName(property: String): String {
  * as the Kotlin compiler does for the names of accessors.
  */
 private fun String.capitalizeAscii(): String =
-    replaceFirstChar { if (it in 'a'..'z') it.uppercaseChar() else it }
+    if (first() in 'a'..'z') first().uppercaseChar() + drop(1) else this
 
 /**
  * The key which tells this property apart from the other properties.

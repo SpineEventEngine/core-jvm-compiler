@@ -33,11 +33,19 @@ internal class AccessorNameSpec {
     }
 
     @Test
+    fun `keep the first character which is not a lowercase Latin letter`() {
+        GETTER.defaultJvmName("_status") shouldBe "get_status"
+        SETTER.defaultJvmName("état") shouldBe "setétat"
+    }
+
+    @Test
     fun `follow the convention for the 'is' prefix`() {
         GETTER.defaultJvmName("isReady") shouldBe "isReady"
         SETTER.defaultJvmName("isReady") shouldBe "setReady"
         GETTER.defaultJvmName("is2nd") shouldBe "is2nd"
         SETTER.defaultJvmName("is2nd") shouldBe "set2nd"
+        GETTER.defaultJvmName("isÉtat") shouldBe "isÉtat"
+        SETTER.defaultJvmName("isÉtat") shouldBe "setÉtat"
     }
 
     @Test

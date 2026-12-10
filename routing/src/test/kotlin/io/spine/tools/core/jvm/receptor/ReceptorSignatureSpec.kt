@@ -601,6 +601,16 @@ internal class ReceptorSignatureSpec {
         }
 
         @Test
+        fun `of '@React' returning a list with a star projection`() {
+            kotlin("""
+                internal class Handler : AbstractEventReactor() {
+                    @React
+                    fun on(event: StatusReported): List<*> = listOf(event)
+                }
+                """).shouldBeRejected(wrongResult("React"))
+        }
+
+        @Test
         fun `of '@React' returning an array`() {
             kotlin("""
                 internal class Handler : AbstractEventReactor() {
@@ -755,6 +765,18 @@ internal class ReceptorSignatureSpec {
                     Optional<NoReaction> on(DeviceRegistered event) {
                         return Optional.empty();
                     }
+                }
+                """).shouldBeAccepted()
+        }
+
+        @Test
+        fun `having a star projection of a type parameter bound by an event`() {
+            kotlin("""
+                internal class Reactions<E : EventMessage> : ArrayList<E>()
+
+                internal class Handler : AbstractEventReactor() {
+                    @React
+                    fun on(event: StatusReported): Reactions<*> = Reactions<StatusReported>()
                 }
                 """).shouldBeAccepted()
         }
