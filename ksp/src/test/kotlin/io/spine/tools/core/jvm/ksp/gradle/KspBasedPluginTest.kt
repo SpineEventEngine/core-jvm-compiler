@@ -27,6 +27,7 @@
 package io.spine.tools.core.jvm.ksp.gradle
 
 import com.google.devtools.ksp.gradle.KspAATask
+import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
@@ -119,6 +120,18 @@ internal class KspBasedPluginTest {
     }
 
     @Test
+    fun `add the processor and its libraries to KSP configurations`() {
+        val dependencies = project.configurations.getByName("ksp").dependencies
+            .map { "${it.group}:${it.name}:${it.version}" }
+        dependencies shouldContainAll listOf(StubPlugin.PROCESSOR, StubPlugin.LIBRARY)
+    }
+
+    @Test
+    fun `add no libraries by default`() {
+        PlainPlugin().libraries shouldBe emptyList()
+    }
+
+    @Test
     @Disabled("Until `File.toRelativeString()` in `kotlin.io.Utils.kt` supports our case")
     fun `redirect KSP tasks output`() {
         val projectRoot = project.projectDir.absoluteFile.toUnixPath()
@@ -145,5 +158,23 @@ private class StubPlugin : KspBasedPlugin() {
      * We don't need real coordinates in this property because no compilation
      * takes place in these tests.
      */
-    override val mavenCoordinates: String = "org.example:core:1.0.0"
+    override val mavenCoordinates: String = PROCESSOR
+
+    override val processorLibraries: List<String> = listOf(LIBRARY)
+
+    companion object {
+        const val PROCESSOR = "org.example:core:1.0.0"
+        const val LIBRARY = "org.example:library:2.0.0"
+    }
+}
+
+/**
+ * A plugin whose processor needs no additional libraries.
+ */
+private class PlainPlugin : KspBasedPlugin() {
+
+    override val mavenCoordinates: String = StubPlugin.PROCESSOR
+
+    val libraries: List<String>
+        get() = processorLibraries
 }

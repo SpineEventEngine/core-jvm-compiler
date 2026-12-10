@@ -20,45 +20,63 @@ import com.google.devtools.ksp.processing.SymbolProcessorEnvironment
 import com.google.devtools.ksp.processing.SymbolProcessorProvider
 
 /**
- * Creates [ReceptorPlacementProcessor], which rejects receptors that the runtime
- * would never call because of where they are declared.
+ * Creates [ReceptorPlacementProcessor], which rejects methods marked with receptor
+ * annotations that cannot be receptors of their handler classes.
  *
- * The processor needs the server that declares `Receptors` in the classpath of
- * KSP processors. A project may force an older version of the server for all its
- * configurations, the ones of KSP included. Then the processor could not run,
- * and the provider creates a [DisabledReceptorCheck] instead.
+ * The processor needs the server that declares `Receptors` and the rest of the API
+ * of the check in the classpath of KSP processors. A project may force an older version
+ * of the server for all its configurations, the ones of KSP included. Then the processor
+ * could not run, and the provider creates a [DisabledReceptorCheck] instead.
  *
- * @param classLoader The class loader to look for `Receptors` in.
+ * @param classLoader The class loader to look for the API of the check in.
+ * @param callLatestApi Calls the latest function of the API that the check needs.
  */
 @AutoService(SymbolProcessorProvider::class)
 public class ReceptorPlacementProcessorProvider internal constructor(
-    private val classLoader: ClassLoader?
+    private val classLoader: ClassLoader?,
+    private val callLatestApi: () -> Unit = { callLatestServerApi() }
 ) : SymbolProcessorProvider {
 
     /**
-     * Creates the provider that looks for `Receptors` in the classpath
+     * Creates the provider that looks for the API of the check in the classpath
      * of the processor.
      */
     public constructor() : this(ReceptorPlacementProcessorProvider::class.java.classLoader)
 
     override fun create(environment: SymbolProcessorEnvironment): SymbolProcessor =
-        if (canLoadReceptors()) {
+        if (canLoadServerApi() && canCallServerApi()) {
             ReceptorPlacementProcessor(environment.logger)
         } else {
             DisabledReceptorCheck(environment.logger)
         }
 
     /**
-     * Tells if `Receptors` can be loaded with the [classLoader].
+     * Tells if all the [classes of the server API][SERVER_API_CLASSES] that the check
+     * needs can be loaded with the [classLoader].
      *
-     * The class is looked up by name, without initializing it: a reference to
-     * the class itself would fail with [NoClassDefFoundError] if it is missing.
+     * The classes are looked up by name, without initializing them: a reference to
+     * a class itself would fail with [NoClassDefFoundError] if it is missing.
      */
-    private fun canLoadReceptors(): Boolean =
+    private fun canLoadServerApi(): Boolean =
         try {
-            Class.forName(RECEPTORS_CLASS, false, classLoader)
+            SERVER_API_CLASSES.forEach { Class.forName(it, false, classLoader) }
             true
         } catch (ignored: ClassNotFoundException) {
+            false
+        }
+
+    /**
+     * Tells if the server has the functions that the check needs.
+     *
+     * A server may have all the [classes][SERVER_API_CLASSES], but not a function added
+     * to one of them later. A call of such a function fails with [NoSuchMethodError],
+     * which is a [LinkageError].
+     */
+    private fun canCallServerApi(): Boolean =
+        try {
+            callLatestApi()
+            true
+        } catch (ignored: LinkageError) {
             false
         }
 
@@ -74,5 +92,19 @@ public class ReceptorPlacementProcessorProvider internal constructor(
          * the provider finds the class, so it refers to these types directly.
          */
         const val RECEPTORS_CLASS = "io.spine.server.model.Receptors"
+
+        /**
+         * The classes of the server API that the check needs.
+         *
+         * Besides [RECEPTORS_CLASS], these are the classes added to the server after it,
+         * together with the functions describing static receptors, receptor accessors,
+         * and deprecated results. A server that has `Receptors` but not them is too old
+         * for the check, which would fail on it with [NoClassDefFoundError].
+         */
+        val SERVER_API_CLASSES: List<String> = listOf(
+            RECEPTORS_CLASS,
+            "io.spine.server.model.PropertyAccessor",
+            "io.spine.server.model.DeprecatedResults"
+        )
     }
 }

@@ -22,7 +22,7 @@ import io.spine.tools.core.jvm.receptor.ReceptorPlacementProcessorProvider.Compa
 
 /**
  * Stands for [ReceptorPlacementProcessor] when the classpath of KSP processors
- * has no `Receptors`, so the check could not run.
+ * has no `Receptors`, or a server too old for the check, so the check could not run.
  *
  * If the compiled module sees `Receptors`, it is built against a server that
  * rejects misplaced receptors at runtime, so the processor warns that the check
@@ -68,7 +68,8 @@ internal class DisabledReceptorCheck(
          */
         const val WARNING = "Misplaced receptors are not checked at compile time:" +
                 " the classpath of KSP processors has a version of `spine-server`" +
-                " without `$RECEPTORS_CLASS`, while the compiled code uses one with it." +
+                " older than the check needs, while the compiled code uses one with" +
+                " `$RECEPTORS_CLASS`." +
                 " Make sure that the project does not force an older version of" +
                 " `spine-server` for the KSP configurations."
     }

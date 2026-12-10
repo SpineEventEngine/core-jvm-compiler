@@ -16,12 +16,9 @@ package io.spine.tools.core.jvm.routing.gradle
 
 import io.spine.tools.core.jvm.gradle.CoreJvmCompiler
 import io.spine.tools.core.jvm.ksp.gradle.KspBasedPlugin
-import io.spine.tools.meta.ArtifactMeta
-import io.spine.tools.meta.Module
-import io.spine.tools.core.jvm.gradle.SPINE_TOOLS_GROUP
 
 /**
- * Applies the [module][thisModule] to which this plugin belongs as
+ * Applies the [module][Meta] to which this plugin belongs as
  * a plugin to KSP by calculating [mavenCoordinates].
  *
  * @see KspBasedPlugin
@@ -33,23 +30,16 @@ public class RoutingPlugin : KspBasedPlugin() {
      * the KSP processors of this module — to be passed to the KSP Gradle plugin.
      */
     override val mavenCoordinates: String
-        get() = CoreJvmCompiler.gradlePlugin(meta.version).coordinates
+        get() = CoreJvmCompiler.gradlePlugin(Meta.version).coordinates
 
-    private companion object {
-
-        /**
-         * The Maven module to which this class belongs.
-         */
-        private val thisModule = Module(SPINE_TOOLS_GROUP, "core-jvm-routing")
-
-        /**
-         * The metadata of [thisModule] loaded from resources.
-         *
-         * The resource is created by `io.spine.artifact-meta` Gradle
-         * plugin applied to the project.
-         */
-        private val meta by lazy {
-            ArtifactMeta.loadFromResource(thisModule, this::class.java)
-        }
-    }
+    /**
+     * The CoreJvm server of the version this module is built with.
+     *
+     * The check of receptors takes its rules and texts from the server. The Spine Compiler
+     * API also brings a server to the KSP classpath, but of the version the Compiler is
+     * built with. That version may be older than the check needs, and then the check is
+     * turned off. With this dependency, Gradle selects the newer version.
+     */
+    override val processorLibraries: List<String>
+        get() = listOf(Meta.server.artifact.coordinates)
 }

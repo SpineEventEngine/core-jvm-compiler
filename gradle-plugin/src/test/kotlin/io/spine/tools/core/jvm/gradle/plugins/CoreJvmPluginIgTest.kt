@@ -18,6 +18,7 @@ import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import io.spine.tools.core.jvm.gradle.Compiler
 import io.spine.tools.core.jvm.gradle.module.ArtifactRegistry
 import io.spine.tools.core.jvm.gradle.plugins.CompilerConfigPlugin.Companion.WRITE_COMPILER_PLUGINS_SETTINGS
@@ -205,6 +206,80 @@ internal class CoreJvmPluginIgTest {
             |$repos
             |""".trimMargin()
 
+        private const val CORE_JVM_VERSION_PROPERTY = "core-jvm.version"
+
+        /**
+         * The build script code that adds the dependency on the CoreJvm server.
+         *
+         * The dependency goes to the compiled code only. The server in the classpath of
+         * KSP processors is the one that the published plugin adds.
+         */
+        private val dependingOnServer: String by lazy {
+            val version = checkNotNull(System.getProperty(CORE_JVM_VERSION_PROPERTY)) {
+                "System property `$CORE_JVM_VERSION_PROPERTY` is not set."
+            }
+            """
+            |
+            |dependencies {
+            |    implementation("io.spine:spine-server:$version")
+            |}
+            |""".trimMargin()
+        }
+
+        /**
+         * The build script code that forces an older server in the classpath of
+         * KSP processors.
+         *
+         * CoreJvm `2.0.0-SNAPSHOT.950` has all the classes that the receptor check uses,
+         * but not the function describing a method with several receptor annotations.
+         */
+        @Language("kotlin")
+        private val forcingOlderServer = """
+            |
+            |configurations.matching { it.name.startsWith("ksp") }.configureEach {
+            |    resolutionStrategy.force("io.spine:spine-server:2.0.0-SNAPSHOT.950")
+            |}
+            |""".trimMargin()
+
+        /**
+         * An event reactor with a method which has several receptor annotations.
+         */
+        @Language("kotlin")
+        private val severalAnnotations = """
+            |package given.receptor
+            |
+            |import io.spine.core.Subscribe
+            |import io.spine.server.event.AbstractEventReactor
+            |import io.spine.server.event.NoReaction
+            |import io.spine.server.event.React
+            |
+            |class Watcher : AbstractEventReactor() {
+            |    @React
+            |    @Subscribe
+            |    fun on(event: NoReaction): NoReaction = event
+            |}
+            |""".trimMargin()
+
+        /**
+         * An event reactor with a static receptor, which the runtime rejects.
+         */
+        @Language("kotlin")
+        private val staticReceptor = """
+            |package given.receptor
+            |
+            |import io.spine.server.event.AbstractEventReactor
+            |import io.spine.server.event.NoReaction
+            |import io.spine.server.event.React
+            |
+            |class Watcher : AbstractEventReactor() {
+            |    companion object {
+            |        @JvmStatic
+            |        @React
+            |        fun on(event: NoReaction): NoReaction = event
+            |    }
+            |}
+            |""".trimMargin()
+
         @Language("kotlin")
         private val settingsFile = """
             |rootProject.name = "core-jvm-plugin-ig-test"
@@ -356,6 +431,46 @@ internal class CoreJvmPluginIgTest {
         val generatedFiles = projectDir.resolve("build").walk().map { it.name }.toList()
         generatedFiles shouldContainAll
                 listOf("${SERVICE_NAME}Grpc.java", "${OUTER_CLASS_NAME}GrpcKt.kt")
+    }
+
+    /**
+     * Guards the version of the server which the published plugin adds to the classpath
+     * of KSP processors in a consumer project.
+     *
+     * If the server is older than the receptor check needs, the check is turned off
+     * with a warning, and the build passes.
+     */
+    @Test
+    fun `check receptors at compile time`(@TempDir projectDir: File) {
+        val project = GradleProject.setupAt(projectDir)
+            .withSharedTestKitDirectory()
+            .addFile("settings.gradle.kts", settingsWithRepositories.lines())
+            .addFile("build.gradle.kts", (buildFileApplyingPluginById + dependingOnServer).lines())
+            .addFile("src/main/kotlin/given/receptor/Watcher.kt", staticReceptor.lines())
+            .create()
+
+        val result = project.executeAndFail(TaskName.of("kspKotlin"))
+
+        result.output shouldContain "`given.receptor.Watcher.on(NoReaction)` is annotated" +
+                " with `@React`, but it is static"
+        result.output shouldNotContain "Misplaced receptors are not checked at compile time"
+    }
+
+    @Test
+    fun `turn off the receptor check, if the project forces a server too old for it`(
+        @TempDir projectDir: File
+    ) {
+        val buildFile = buildFileApplyingPluginById + dependingOnServer + forcingOlderServer
+        val project = GradleProject.setupAt(projectDir)
+            .withSharedTestKitDirectory()
+            .addFile("settings.gradle.kts", settingsWithRepositories.lines())
+            .addFile("build.gradle.kts", buildFile.lines())
+            .addFile("src/main/kotlin/given/receptor/Watcher.kt", severalAnnotations.lines())
+            .create()
+
+        val result = project.executeTask(TaskName.of("kspKotlin"))
+
+        result.output shouldContain "Misplaced receptors are not checked at compile time"
     }
 }
 

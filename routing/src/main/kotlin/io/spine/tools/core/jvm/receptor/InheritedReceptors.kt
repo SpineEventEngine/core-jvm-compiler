@@ -17,10 +17,10 @@ package io.spine.tools.core.jvm.receptor
 import com.google.devtools.ksp.getDeclaredFunctions
 import com.google.devtools.ksp.processing.KSPLogger
 import com.google.devtools.ksp.processing.Resolver
+import com.google.devtools.ksp.symbol.ClassKind.INTERFACE
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
-import io.spine.server.model.MisplacedReceptorError
-import io.spine.server.model.Receptors
+import io.spine.server.model.MisplacedReceptorAnnotationError
 
 /**
  * Reports the receptors that a concrete handler class inherits from its supertypes
@@ -49,13 +49,17 @@ import io.spine.server.model.Receptors
  * in several of its declarations, only the most derived of them is reported.
  *
  * An interface has no base class, so a function of an interface annotated with
- * a receptor annotation that the base class of the class does not support is reported
- * here too, rather than at the function.
+ * a receptor annotation that the base class of the class does not support, or with several
+ * receptor annotations, is reported here too, rather than at the function.
+ * So is a function of a library superclass with several receptor annotations.
+ * A function with several receptor annotations is reported only as such, even if the class
+ * overrides it.
  *
  * All the errors are reported at the class.
  *
  * The class is not checked if it, a declaration enclosing it, or its file is annotated
- * with `@Suppress` or `@SuppressWarnings` listing [MisplacedReceptorError.SUPPRESSION_ID].
+ * with `@Suppress` or `@SuppressWarnings` listing
+ * [MisplacedReceptorAnnotationError.SUPPRESSION_ID].
  * A function of a supertype is not reported if it, a declaration enclosing it, or its file
  * carries such an annotation. It still hides the declarations it overrides, so they are
  * not reported either.
@@ -73,6 +77,8 @@ internal class InheritedReceptors(
      * Reports the receptors that the given class deriving from the given [base] class
      * inherits without overriding, and the functions of the interfaces it implements
      * annotated with a receptor annotation that the base class does not support.
+     * Also reports the functions of the supertypes with several receptor annotations, unless
+     * they are reported at the functions.
      */
     fun check(cls: KSClassDeclaration, base: BaseClass) {
         if (cls.isSuppressed()) {
@@ -82,8 +88,31 @@ internal class InheritedReceptors(
             .takeWhile { it.qualifiedName?.asString() != base.cls.canonicalName }
             .toList()
         val interfaces = (listOf(cls) + superclasses).interfaces()
+        checkSeveral(cls = cls, base = base, supertypes = superclasses + interfaces)
         checkUnsupported(cls = cls, base = base, interfaces = interfaces)
         checkInherited(cls = cls, base = base, supertypes = superclasses + interfaces)
+    }
+
+    /**
+     * Reports the functions of the given supertypes with several receptor annotations.
+     *
+     * A function of a superclass declared in the sources is reported at the function itself,
+     * so it is skipped.
+     */
+    private fun checkSeveral(
+        cls: KSClassDeclaration,
+        base: BaseClass,
+        supertypes: List<KSClassDeclaration>
+    ) {
+        supertypes
+            .filter { it.classKind == INTERFACE || it.containingFile == null }
+            .flatMap { it.methodFunctions() }
+            .filter { it.receptorAnnotations.size > 1 }
+            .filterNot { it.isSuppressed() }
+            .forEach { function ->
+                val message = base.severalAnnotationsError(function, handlerClass = cls)
+                logger.error(message, cls)
+            }
     }
 
     /**
@@ -95,28 +124,28 @@ internal class InheritedReceptors(
         base: BaseClass,
         interfaces: List<KSClassDeclaration>
     ) {
-        val unsupported = Receptors.all.filterNot { base.supports(it) }
-        val functions = interfaces
-            .flatMap { it.getDeclaredFunctions() }
+        interfaces
+            .flatMap { it.methodFunctions() }
             .filterNot { it.isSuppressed() }
-        functions.forEach { function ->
-            unsupported.filter { function.hasAnnotation(it) }.forEach { annotation ->
-                val message = base.unsupportedReceptorError(
-                    function = function,
-                    annotation = annotation,
-                    handlerClass = cls
-                )
-                logger.error(message, cls)
+            .forEach { function ->
+                val annotation = function.receptorAnnotations.singleOrNull()
+                if (annotation != null && !base.supports(annotation)) {
+                    val message = base.unsupportedReceptorError(
+                        function = function,
+                        annotation = annotation,
+                        handlerClass = cls
+                    )
+                    logger.error(message, cls)
+                }
             }
-        }
     }
 
     /**
      * Reports the functions of the given supertypes that carry an annotation
      * the [base] class supports, unless the class overrides them with the same annotation.
      *
-     * A suppressed function is not reported, but it still hides the functions
-     * it overrides.
+     * A suppressed function, or one with several receptor annotations, is not reported,
+     * but it still hides the functions it overrides.
      */
     private fun checkInherited(
         cls: KSClassDeclaration,
@@ -125,32 +154,60 @@ internal class InheritedReceptors(
     ) {
         val receptors = base.receptors
         val ownFunctions = cls.getDeclaredFunctions().toList()
-        val inherited = supertypes.flatMap { it.getDeclaredFunctions() }
-        val candidates = inherited.filter { function ->
-            receptors.any { function.hasAnnotation(it) }
-        }
+        val inherited = supertypes.flatMap { it.methodFunctions() }
+        val (statics, candidates) = inherited
+            .filter { function -> receptors.any { function.hasAnnotation(it) } }
+            .partition { it.isStatic }
+        reportStatic(cls = cls, base = base, statics = statics)
         candidates.filterNot { it.isSuppressed() }.forEach { candidate ->
-            val otherCandidates = candidates.filter { it !== candidate }
-            receptors
-                .filter { candidate.hasAnnotation(it) }
-                .filterNot {
-                    otherCandidates.anyOverrides(
-                        function = candidate,
-                        annotation = it,
-                        inherited = inherited
-                    )
-                }
-                .filterNot {
-                    ownFunctions.anyOverrides(
-                        function = candidate,
-                        annotation = it,
-                        inherited = inherited
-                    )
-                }
-                .forEach {
-                    reportInherited(cls = cls, base = base, candidate = candidate, annotation = it)
-                }
+            val annotation = candidate.receptorAnnotations.singleOrNull() ?: return@forEach
+            val overriding = candidates.filter { it !== candidate } + ownFunctions
+            val overridden = overriding.anyOverrides(
+                function = candidate,
+                annotation = annotation,
+                inherited = inherited
+            )
+            if (!overridden) {
+                reportInherited(
+                    cls = cls,
+                    base = base,
+                    candidate = candidate,
+                    annotation = annotation
+                )
+            }
         }
+    }
+
+    /**
+     * Reports the static functions of interfaces among the given ones, annotated with
+     * a receptor annotation that the [base] class supports.
+     *
+     * The functions with several receptor annotations are skipped, as they are reported
+     * as such.
+     *
+     * A static function is not inherited, so it is not an inherited receptor. A static
+     * function of a class deriving from the base class is reported at the function itself.
+     * An interface has no base class, so its static functions, including those of
+     * its companion object, are reported at the implementing class.
+     */
+    private fun reportStatic(
+        cls: KSClassDeclaration,
+        base: BaseClass,
+        statics: List<KSFunctionDeclaration>
+    ) {
+        statics
+            .filter { it.modelClass?.classKind == INTERFACE }
+            .filterNot { it.isSuppressed() }
+            .forEach { function ->
+                function.receptorAnnotations.singleOrNull()?.let { annotation ->
+                    val message = base.staticReceptorError(
+                        function = function,
+                        annotation = annotation,
+                        handlerClass = cls
+                    )
+                    logger.error(message, cls)
+                }
+            }
     }
 
     /**
