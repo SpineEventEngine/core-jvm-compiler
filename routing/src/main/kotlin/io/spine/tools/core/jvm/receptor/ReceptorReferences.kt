@@ -18,7 +18,6 @@ import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSPropertyDeclaration
 import com.google.devtools.ksp.symbol.KSTypeReference
-import com.google.devtools.ksp.symbol.KSValueParameter
 import io.spine.server.model.PropertyAccessor
 import io.spine.string.Diags.backtick
 import io.spine.string.Diags.join
@@ -50,16 +49,11 @@ internal fun KSFunctionDeclaration.reference(owner: KSClassDeclaration? = modelC
  *
  * @param owner The class of the method. It matters for a function of a companion object
  *   annotated with [JvmStatic], which has [two methods][methodOwners].
- * @param valueParameters The parameters of the function which the method takes.
- *   An overload generated for a function annotated with [JvmOverloads] takes only some of them.
  */
-internal fun KSFunctionDeclaration.plainReference(
-    owner: KSClassDeclaration?,
-    valueParameters: List<KSValueParameter> = parameters
-): String {
+internal fun KSFunctionDeclaration.plainReference(owner: KSClassDeclaration?): String {
     val parameterTypes = contextParameters.map { it.type } +
             listOfNotNull(extensionReceiver) +
-            valueParameters.map { it.type }
+            parameters.map { it.type }
     return methodReference(owner = owner, name = shortName, parameterTypes = parameterTypes)
 }
 

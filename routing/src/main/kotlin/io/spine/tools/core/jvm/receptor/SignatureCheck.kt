@@ -26,6 +26,7 @@ import io.spine.server.model.SignatureMismatchException
 import io.spine.server.model.accessModifierMismatch
 import io.spine.server.model.contractHandlerMismatch
 import io.spine.server.model.contractNotMarked
+import io.spine.server.model.defaultValues
 import io.spine.server.model.parametersMismatch
 import io.spine.server.model.prohibitedException
 import io.spine.server.model.returnTypeMismatch
@@ -37,8 +38,9 @@ import io.spine.server.model.typeParameters
  *
  * The check applies the same rules as the runtime and uses the same texts:
  *
- *  1. A receptor may not declare type parameters. The type of the result, the types of
- *     the parameters, and the exceptions a receptor declares must match the rules.
+ *  1. A receptor may not declare type parameters, or parameters with default values.
+ *     The type of the result, the types of the parameters, and the exceptions a receptor
+ *     declares must match the rules.
  *     Otherwise, the runtime rejects the class with [SignatureMismatchException], so
  *     the problems are reported as one error, in the order the runtime lists them.
  *  2. The access modifier should be one of the recommended ones. Otherwise, the runtime
@@ -100,19 +102,19 @@ internal class SignatureCheck(
         if (!owner.isConcrete) {
             return true
         }
-        val signatures = JvmSignature.of(
+        val signature = JvmSignature(
             function = function,
             owner = owner,
             resolver = resolver,
             types = types
         )
-        val resolved = signatures.all { it.isResolved }
+        val resolved = signature.isResolved
         if (resolved) {
             val valueClasses = ValueClasses(function)
             if (valueClasses.found) {
                 logger.error(valueClasses.error(function.reference(owner)), function)
             } else {
-                signatures.forEach { report(base = base, signature = it, annotation = annotation) }
+                report(base = base, signature = signature, annotation = annotation)
             }
         }
         return resolved
@@ -136,6 +138,7 @@ internal class SignatureCheck(
         // The order is the one in which the runtime lists the problems.
         val errors = listOfNotNull(
             signature.typeParametersError(),
+            signature.defaultValuesError(),
             returnTypeMismatch(name).takeUnless { matcher.allowsResult(rules, signature) },
             parametersMismatch(name).takeUnless { matcher.allowsParameters(rules, signature) },
             rules.prohibitedExceptionOf(signature)
@@ -201,6 +204,21 @@ internal class SignatureCheck(
             .map { it.name.asString() }
             .takeIf { it.isNotEmpty() }
             ?.let(::typeParameters)
+
+    /**
+     * Describes the parameters with default values which the function of this signature
+     * declares, or returns `null` if there are none.
+     *
+     * For a function annotated with [JvmOverloads], the Kotlin compiler generates overloads
+     * which drop such parameters and keep the receptor annotation. The runtime reports
+     * the same error for each of them, while the function is reported once here.
+     */
+    private fun JvmSignature.defaultValuesError(): String? =
+        function.parameters
+            .filter { it.hasDefault }
+            .map { it.name?.asString().orEmpty() }
+            .takeIf { it.isNotEmpty() }
+            ?.let(::defaultValues)
 
     /**
      * Describes the exceptions of the given signature which these rules prohibit,

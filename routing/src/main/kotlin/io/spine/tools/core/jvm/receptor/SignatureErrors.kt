@@ -75,7 +75,7 @@ internal fun signatureWarning(signature: JvmSignature, warnings: List<String>): 
  * The reference to the method with this signature, without backticks.
  */
 private val JvmSignature.reference: String
-    get() = function.plainReference(owner = owner, valueParameters = valueParameters)
+    get() = function.plainReference(owner)
 
 /**
  * Describes the given receptor which breaks the contract it fulfills, and the runtime

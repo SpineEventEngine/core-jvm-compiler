@@ -109,3 +109,7 @@ receptor that the runtime of CoreJvm rejects, with the same wording as the runti
 - 2026-12-10 — decided: receptors may not declare type parameters (core-jvm#1799). CoreJvm
   `2.0.0-SNAPSHOT.960` rejects them with the `typeParameters` text, first among the signature
   errors, and so does the check. Type parameters of the class do not count.
+- 2026-12-10 — decided: receptors may not have parameters with default values
+  (core-jvm#1801). The error follows the one about type parameters. A function annotated
+  with `@JvmOverloads` is reported once, so its generated overloads are no longer checked
+  one by one.

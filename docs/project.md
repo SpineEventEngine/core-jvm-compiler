@@ -51,16 +51,17 @@ The repo is a multi-module Gradle build
   would reject: methods with several receptor annotations, those which cannot be
   receptors, such as `@Subscribe` functions in process managers, static methods,
   and property accessors, those returning the deprecated `Nothing` or
-  `DoNothing`, those declaring type parameters, those with wrong parameters,
-  results, or exceptions, and `protected` ones that break the contract of a
-  superclass. An access modifier that the runtime does not recommend is a
-  warning. The check shares the rules and the messages with the runtime through
-  `@Receptors`, `MisplacedReceptorAnnotations`, `DeprecatedResults`,
-  `ReceptorRules`, and `SignatureTexts` of the CoreJvm server. Each error names
-  the error the class would fail with at runtime, such as
-  `MisplacedReceptorAnnotationError`. One rule is stricter than the runtime: a
-  receptor may not take or return a Kotlin value class, even one wrapping a
-  signal, so that its contract is visible in its signature.
+  `DoNothing`, those declaring type parameters or parameters with default
+  values, those with wrong parameters, results, or exceptions, and `protected`
+  ones that break the contract of a superclass. An access modifier that the
+  runtime does not recommend is a warning. The check shares the rules and the
+  messages with the runtime through `@Receptors`,
+  `MisplacedReceptorAnnotations`, `DeprecatedResults`, `ReceptorRules`, and
+  `SignatureTexts` of the CoreJvm server. Each error names the error the class
+  would fail with at runtime, such as `MisplacedReceptorAnnotationError`. One
+  rule is stricter than the runtime: a receptor may not take or return a Kotlin
+  value class, even one wrapping a signal, so that its contract is visible in
+  its signature.
 - `*-tests` — paired test-only modules for feature modules. They exist
   because tests need vanilla (non-enhanced) Protobuf code; see
   [`TESTING.md`](../TESTING.md) for the rationale.

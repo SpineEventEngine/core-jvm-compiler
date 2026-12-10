@@ -127,6 +127,17 @@ internal class ReceptorSignatureSpec {
                     " Receptors cannot have type parameters."
         }
 
+        private fun defaultValues(vararg names: String): String {
+            val list = names.joinToString { "`$it`" }
+            val declares = if (names.size == 1) {
+                "the parameter $list with a default value"
+            } else {
+                "the parameters $list with default values"
+            }
+            return " - Error: The function declares $declares." +
+                    " Receptors cannot have parameters with default values."
+        }
+
         private fun wrongParameters(annotation: String) =
             " - Error: Invalid parameter types. Please refer to the documentation of" +
                     " `@$annotation` for allowed types of parameters."
@@ -1416,22 +1427,6 @@ internal class ReceptorSignatureSpec {
             """).shouldBreakContract("which is not marked with `@ContractFor`.")
 
         @Test
-        fun `of an overload generated for a receptor`() = kotlin("""
-            abstract class Base : AbstractSubscriber() {
-                protected open fun accept(event: EventMessage) = Unit
-            }
-
-            class Handler : Base() {
-                @JvmOverloads
-                @Subscribe
-                protected fun accept(
-                    event: StatusReported,
-                    context: EventContext = EventContext.getDefaultInstance()
-                ) = Unit
-            }
-            """).shouldBreakContract("which is not marked with `@ContractFor`.")
-
-        @Test
         fun `taking an array`() = java("""
             abstract class Base extends AbstractSubscriber {
                 protected void accept(EventMessage event, Integer[] codes, int[] numbers) {
@@ -1551,18 +1546,68 @@ internal class ReceptorSignatureSpec {
         )
     }
 
-    @Test
-    fun `report a wrong overload generated for a receptor`() {
-        val messages = kotlin("""
-            internal class Handler : AbstractSubscriber() {
-                @JvmOverloads
-                @Subscribe
-                fun on(event: StatusReported = StatusReported.getDefaultInstance()) = Unit
-            }
-            """).shouldBeRejected(wrongParameters("Subscribe"))
+    @Nested inner class
+    `report default values` {
 
-        messages shouldContain "`$HANDLER.on()`"
-        messages shouldNotContain "`$HANDLER.on(StatusReported)`"
+        @Test
+        fun `of a parameter`() {
+            kotlin("""
+                internal class Handler : AbstractSubscriber() {
+                    @Subscribe
+                    fun on(
+                        event: StatusReported,
+                        context: EventContext = EventContext.getDefaultInstance()
+                    ) = Unit
+                }
+                """).shouldBeRejected(defaultValues("context"))
+        }
+
+        @Test
+        fun `of several parameters, in the order of their declaration`() {
+            kotlin("""
+                internal class Handler : AbstractSubscriber() {
+                    @Subscribe
+                    fun on(
+                        event: StatusReported = StatusReported.getDefaultInstance(),
+                        context: EventContext = EventContext.getDefaultInstance()
+                    ) = Unit
+                }
+                """).shouldBeRejected(defaultValues("event", "context"))
+        }
+
+        @Test
+        fun `after type parameters`() {
+            kotlin("""
+                internal class Handler : AbstractSubscriber() {
+                    @Subscribe
+                    fun <E : EventMessage> on(
+                        event: StatusReported,
+                        context: EventContext = EventContext.getDefaultInstance()
+                    ) = Unit
+                }
+                """).shouldBeRejected(typeParameters("E"), defaultValues("context"))
+        }
+
+        @Test
+        fun `once for a function with generated overloads`() {
+            val source = kotlin("""
+                internal class Handler : AbstractSubscriber() {
+                    @JvmOverloads
+                    @Subscribe
+                    fun on(
+                        event: StatusReported,
+                        context: EventContext = EventContext.getDefaultInstance()
+                    ) = Unit
+                }
+                """)
+            val result = compile(source)
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContainOnlyOnce defaultValues("context")
+            // The runtime reports the overload which it checks first.
+            shouldThrow<SignatureMismatchException> { source.buildModel() }
+                .message shouldContain defaultValues("context")
+        }
     }
 
     @Test
