@@ -1168,6 +1168,23 @@ internal class ReceptorSignatureSpec {
     }
 
     @Test
+    fun `report the instance method of a static function of a companion object`() {
+        val result = compile(kotlin("""
+            class Handler {
+                companion object : AbstractSubscriber() {
+                    @JvmStatic
+                    @Subscribe
+                    internal fun on(command: ReportStatus) = Unit
+                }
+            }
+            """))
+
+        result.exitCode shouldBe COMPILATION_ERROR
+        result.messages shouldContainOnlyOnce "`$HANDLER.Companion.on(ReportStatus)`"
+        result.messages shouldContainOnlyOnce wrongParameters("Subscribe")
+    }
+
+    @Test
     fun `see a context parameter as the first parameter of the method`() {
         val result = newCompilation(ReceptorPlacementProcessorProvider())
             .apply {

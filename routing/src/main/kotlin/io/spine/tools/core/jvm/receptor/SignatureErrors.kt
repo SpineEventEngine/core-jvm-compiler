@@ -14,6 +14,7 @@
 
 package io.spine.tools.core.jvm.receptor
 
+import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import io.spine.server.model.SignatureMismatchException
 import io.spine.server.model.signatureMismatch
@@ -44,7 +45,7 @@ internal fun BaseClass.signatureError(
     warnings: List<String>
 ): String {
     val problem = signatureMismatch(
-        method = function.plainReference,
+        method = function.receptorReference,
         errors = errors,
         warnings = warnings
     )
@@ -66,7 +67,16 @@ internal fun BaseClass.signatureError(
  */
 internal fun signatureWarning(function: KSFunctionDeclaration, warnings: List<String>): String =
     signatureMismatch(
-        method = function.plainReference,
+        method = function.receptorReference,
         errors = emptyList(),
         warnings = warnings
     )
+
+/**
+ * The reference to the method of this receptor, without backticks.
+ *
+ * A static method cannot be a receptor. So the method is the one of the declaring class,
+ * even if the function of a companion object has a static method in the enclosing class.
+ */
+private val KSFunctionDeclaration.receptorReference: String
+    get() = plainReference(owner = parentDeclaration as? KSClassDeclaration)

@@ -29,10 +29,12 @@ import com.google.devtools.ksp.processing.SymbolProcessorProvider
  * could not run, and the provider creates a [DisabledReceptorCheck] instead.
  *
  * @param classLoader The class loader to look for the API of the check in.
+ * @param callLatestApi Calls the latest function of the API that the check needs.
  */
 @AutoService(SymbolProcessorProvider::class)
 public class ReceptorPlacementProcessorProvider internal constructor(
-    private val classLoader: ClassLoader?
+    private val classLoader: ClassLoader?,
+    private val callLatestApi: () -> Unit = { callLatestServerApi() }
 ) : SymbolProcessorProvider {
 
     /**
@@ -42,7 +44,7 @@ public class ReceptorPlacementProcessorProvider internal constructor(
     public constructor() : this(ReceptorPlacementProcessorProvider::class.java.classLoader)
 
     override fun create(environment: SymbolProcessorEnvironment): SymbolProcessor =
-        if (canLoadServerApi()) {
+        if (canLoadServerApi() && canCallServerApi()) {
             ReceptorPlacementProcessor(environment.logger)
         } else {
             DisabledReceptorCheck(environment.logger)
@@ -60,6 +62,21 @@ public class ReceptorPlacementProcessorProvider internal constructor(
             SERVER_API_CLASSES.forEach { Class.forName(it, false, classLoader) }
             true
         } catch (ignored: ClassNotFoundException) {
+            false
+        }
+
+    /**
+     * Tells if the server has the functions that the check needs.
+     *
+     * A server may have all the [classes][SERVER_API_CLASSES], but not a function added
+     * to one of them later. A call of such a function fails with [NoSuchMethodError],
+     * which is a [LinkageError].
+     */
+    private fun canCallServerApi(): Boolean =
+        try {
+            callLatestApi()
+            true
+        } catch (ignored: LinkageError) {
             false
         }
 

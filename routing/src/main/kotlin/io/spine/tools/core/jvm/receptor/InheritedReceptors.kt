@@ -106,7 +106,7 @@ internal class InheritedReceptors(
     ) {
         supertypes
             .filter { it.classKind == INTERFACE || it.containingFile == null }
-            .flatMap { it.getDeclaredFunctions() }
+            .flatMap { it.methodFunctions() }
             .filter { it.receptorAnnotations.size > 1 }
             .filterNot { it.isSuppressed() }
             .forEach { function ->
@@ -125,7 +125,7 @@ internal class InheritedReceptors(
         interfaces: List<KSClassDeclaration>
     ) {
         interfaces
-            .flatMap { it.getDeclaredFunctions() }
+            .flatMap { it.methodFunctions() }
             .filterNot { it.isSuppressed() }
             .forEach { function ->
                 val annotation = function.receptorAnnotations.singleOrNull()
@@ -154,7 +154,7 @@ internal class InheritedReceptors(
     ) {
         val receptors = base.receptors
         val ownFunctions = cls.getDeclaredFunctions().toList()
-        val inherited = supertypes.flatMap { it.getDeclaredFunctions() }
+        val inherited = supertypes.flatMap { it.methodFunctions() }
         val (statics, candidates) = inherited
             .filter { function -> receptors.any { function.hasAnnotation(it) } }
             .partition { it.isStatic }
@@ -187,8 +187,8 @@ internal class InheritedReceptors(
      *
      * A static function is not inherited, so it is not an inherited receptor. A static
      * function of a class deriving from the base class is reported at the function itself.
-     * An interface has no base class, so its static functions are reported at
-     * the implementing class.
+     * An interface has no base class, so its static functions, including those of
+     * its companion object, are reported at the implementing class.
      */
     private fun reportStatic(
         cls: KSClassDeclaration,
@@ -196,7 +196,7 @@ internal class InheritedReceptors(
         statics: List<KSFunctionDeclaration>
     ) {
         statics
-            .filter { (it.parentDeclaration as? KSClassDeclaration)?.classKind == INTERFACE }
+            .filter { it.modelClass?.classKind == INTERFACE }
             .filterNot { it.isSuppressed() }
             .forEach { function ->
                 function.receptorAnnotations.singleOrNull()?.let { annotation ->

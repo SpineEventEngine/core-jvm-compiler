@@ -14,7 +14,7 @@
 
 package io.spine.tools.core.jvm.receptor
 
-import com.google.devtools.ksp.symbol.KSDeclaration
+import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSPropertyDeclaration
 import com.google.devtools.ksp.symbol.KSTypeReference
@@ -24,36 +24,38 @@ import io.spine.string.Diags.join
 import io.spine.tools.core.jvm.ksp.processor.shortName
 
 /**
- * Obtains the reference to this function in diagnostic messages, wrapped in backticks.
+ * Obtains the reference to the method of this function in diagnostic messages,
+ * wrapped in backticks.
  *
  * For example: `` `com.acme.TaskProcess.on(TaskAdded)` ``.
+ *
+ * @param owner The class of the method. By default, it is the [class][modelClass] of
+ *   the static method if the function has two. See [plainReference] for the details.
  */
-internal val KSFunctionDeclaration.reference: String
-    get() = backtick(plainReference)
+internal fun KSFunctionDeclaration.reference(owner: KSClassDeclaration? = modelClass): String =
+    backtick(plainReference(owner))
 
 /**
- * Obtains the reference to this function in diagnostic messages, without backticks.
+ * Obtains the reference to the method of this function in diagnostic messages,
+ * without backticks.
  *
  * The reference gives the qualified name of the class of the method, the name of
  * the function, and the simple names of the parameter types. The parameters of
  * the method start with the context parameters and the receiver of the function, if any.
  *
- * The class of the method is the declaring class, except for a function of a companion
- * object annotated with [JvmStatic], which is referenced as the static method
- * of the enclosing class, as the runtime sees it.
- *
  * The format is close to the one in which the runtime references methods.
  * Unlike the runtime, it names nested classes with dots and gives parameter types
  * as declared in the code, for example, a type variable instead of its bound.
+ *
+ * @param owner The class of the method. It matters for a function of a companion object
+ *   annotated with [JvmStatic], which has [two methods][methodOwners].
  */
-internal val KSFunctionDeclaration.plainReference: String
-    get() {
-        val owner = modelClass ?: parentDeclaration
-        val parameterTypes = contextParameters.map { it.type } +
-                listOfNotNull(extensionReceiver) +
-                parameters.map { it.type }
-        return methodReference(owner = owner, name = shortName, parameterTypes = parameterTypes)
-    }
+internal fun KSFunctionDeclaration.plainReference(owner: KSClassDeclaration?): String {
+    val parameterTypes = contextParameters.map { it.type } +
+            listOfNotNull(extensionReceiver) +
+            parameters.map { it.type }
+    return methodReference(owner = owner, name = shortName, parameterTypes = parameterTypes)
+}
 
 /**
  * Obtains the reference to this property in diagnostic messages, which gives
@@ -81,7 +83,7 @@ internal fun AccessorMethod.reference(jvmName: String): String {
     }
     val parameterTypes = listOfNotNull(property.extensionReceiver, value)
     return backtick(
-        methodReference(owner = modelClass, name = jvmName, parameterTypes = parameterTypes)
+        methodReference(owner = owner.cls, name = jvmName, parameterTypes = parameterTypes)
     )
 }
 
@@ -90,7 +92,7 @@ internal fun AccessorMethod.reference(jvmName: String): String {
  * and parameter types, without backticks.
  */
 private fun methodReference(
-    owner: KSDeclaration?,
+    owner: KSClassDeclaration?,
     name: String,
     parameterTypes: List<KSTypeReference>
 ): String {
