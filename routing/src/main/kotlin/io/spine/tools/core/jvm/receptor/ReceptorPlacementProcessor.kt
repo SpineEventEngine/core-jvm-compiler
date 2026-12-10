@@ -26,7 +26,6 @@ import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSPropertyDeclaration
 import io.spine.server.model.DeprecatedResultError
 import io.spine.server.model.MisplacedReceptorAnnotationError
-import io.spine.server.model.PropertyAccessor
 import io.spine.server.model.Receptors
 
 /**
@@ -62,7 +61,8 @@ import io.spine.server.model.Receptors
  *     The error is reported at the class. See [InheritedReceptors].
  *
  * Like the runtime, the processor reports one of these problems per declaration and
- * annotation, in this order.
+ * annotation, in this order. A declaration with several receptor annotations may have
+ * a problem for each of them.
  *
  * The processor also reports a receptor which returns one of the deprecated signal types,
  * by itself or as a type argument of its return type, such as `Just<Nothing>`.
@@ -197,11 +197,11 @@ internal class ReceptorPlacementProcessor(
      * to wait for.
      */
     private fun KSAnnotated.hasResolvedDeclaringClass(): Boolean {
-        val declaringClass = when (this) {
-            is KSFunctionDeclaration -> modelClass
-            else -> property?.modelClass
-        } ?: return true
-        return declaringClass.hasResolvedSupertypes()
+        val declaringClasses = when (this) {
+            is KSFunctionDeclaration -> listOf(modelClass)
+            else -> property?.accessors.orEmpty().map { it.modelClass }
+        }
+        return declaringClasses.filterNotNull().all { it.hasResolvedSupertypes() }
     }
 
     /**
@@ -263,8 +263,9 @@ internal class ReceptorPlacementProcessor(
      * Reports the accessors of this property annotated with the given [annotation],
      * if the property is declared in a handler class.
      *
-     * The accessors of a property of a companion object annotated with [JvmStatic] are
-     * also static methods of the enclosing class, so they are checked as such.
+     * An accessor of a property of a companion object annotated with [JvmStatic], by itself
+     * or together with the property, is also a static method of the enclosing class,
+     * so it is checked as such.
      *
      * The name of the method of an accessor comes from [Resolver.getJvmName], which
      * KSP marks as experimental. It applies the rules of the Kotlin compiler, such as
@@ -276,46 +277,45 @@ internal class ReceptorPlacementProcessor(
         annotation: Class<out Annotation>,
         resolver: Resolver
     ) {
-        val base = modelClass?.let(BaseClass::of) ?: return
-        accessorsWith(annotation)
-            .filterNot { (declaration, _) -> (declaration ?: this).isSuppressed() }
-            .forEach { (declaration, kind) ->
-                val jvmName = declaration?.let(resolver::getJvmName) ?: defaultJvmName(kind)
-                val message = accessorMisplacement(base, annotation, kind, jvmName)
-                logger.error(message, declaration ?: this)
+        accessors
+            .filter { it.isMarkedWith(annotation) }
+            .filterNot { (it.declaration ?: this).isSuppressed() }
+            .forEach { accessor ->
+                val base = accessor.modelClass?.let(BaseClass::of) ?: return@forEach
+                val jvmName = accessor.declaration?.let(resolver::getJvmName)
+                    ?: accessor.kind.defaultJvmName(simpleName.asString())
+                val message = accessor.misplacement(
+                    base = base,
+                    annotation = annotation,
+                    jvmName = jvmName
+                )
+                logger.error(message, accessor.declaration ?: this)
             }
     }
 
     /**
-     * Describes the problem with the given accessor of this property marked with
-     * the given [annotation] in a class deriving from the given [base] class.
+     * Describes the problem with this accessor marked with the given [annotation]
+     * in a class deriving from the given [base] class.
      *
      * Like the runtime, it reports an unsupported annotation first, then a static
      * method, and then an accessor.
      */
-    private fun KSPropertyDeclaration.accessorMisplacement(
+    private fun AccessorMethod.misplacement(
         base: BaseClass,
         annotation: Class<out Annotation>,
-        kind: PropertyAccessor,
         jvmName: String
     ): String = when {
         !base.supports(annotation) -> base.unsupportedAccessorError(
-            property = this,
-            accessor = kind,
+            accessor = this,
             jvmName = jvmName,
             annotation = annotation
         )
         isStatic -> base.staticAccessorError(
-            property = this,
-            accessor = kind,
+            accessor = this,
             jvmName = jvmName,
             annotation = annotation
         )
-        else -> base.accessorReceptorError(
-            property = this,
-            accessor = kind,
-            annotation = annotation
-        )
+        else -> base.accessorReceptorError(accessor = this, annotation = annotation)
     }
 
     /**

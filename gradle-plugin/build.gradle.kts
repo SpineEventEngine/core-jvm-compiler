@@ -376,6 +376,8 @@ tasks.test {
     systemProperty("stub.repository", layout.buildDirectory.dir("stub-repo").get().asFile.path)
     // Lets TestKit fixtures pin `protobuf-java` on their buildscript classpath.
     systemProperty("protobuf.version", Protobuf.version)
+    // Lets TestKit fixtures depend on the server for which the receptor check is built.
+    systemProperty("core-jvm.version", CoreJvm.version)
 
     // `PluginMarkerPomSpec` checks the POM of the plugin marker. Being an input of the tests,
     // the POM makes them rerun whenever the patch in the `afterEvaluate` block at the end of

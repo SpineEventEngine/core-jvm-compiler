@@ -42,8 +42,9 @@ import org.gradle.api.Project
  *
  * 2. Makes a KSP task depend on a `LaunchSpineCompiler` task for the same source set.
  *
- * 3. Adds the artifact specified by the [mavenCoordinates] property,
- *   and `AutoServiceKsp.processor` as the dependencies of the KSP configurations of the project.
+ * 3. Adds the artifact specified by the [mavenCoordinates] property, the libraries
+ *   specified by the [processorLibraries] property, and `AutoServiceKsp.processor`
+ *   as the dependencies of the KSP configurations of the project.
  */
 public abstract class KspBasedPlugin : Plugin<Project> {
 
@@ -52,6 +53,16 @@ public abstract class KspBasedPlugin : Plugin<Project> {
      * in the project to which the plugin is applied.
      */
     protected abstract val mavenCoordinates: String
+
+    /**
+     * The Maven coordinates of the libraries that the processor needs in the KSP classpath
+     * in addition to those which its artifact brings transitively.
+     *
+     * The libraries are added only to the KSP configurations, so they affect neither
+     * the build classpath of the project, nor the classpath of the compiled code.
+     */
+    protected open val processorLibraries: List<String>
+        get() = emptyList()
 
     @OverridingMethodsMustInvokeSuper
     override fun apply(project: Project) {
@@ -66,6 +77,7 @@ public abstract class KspBasedPlugin : Plugin<Project> {
                 val configName = kspConfiguration.name
                 dependencies.run {
                     add(configName, mavenCoordinates)
+                    processorLibraries.forEach { add(configName, it) }
                     add(configName, autoServiceKspProcessor.artifact.coordinates)
                 }
             }
