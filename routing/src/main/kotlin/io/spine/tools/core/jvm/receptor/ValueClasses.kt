@@ -18,6 +18,7 @@ import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSType
 import com.google.devtools.ksp.symbol.KSTypeAlias
+import com.google.devtools.ksp.symbol.KSTypeParameter
 import com.google.devtools.ksp.symbol.Modifier
 import io.spine.string.Diags.backtick
 
@@ -30,7 +31,8 @@ import io.spine.string.Diags.backtick
  * rejects it.
  *
  * Value classes are looked for in the types of the parameters and the result, including
- * the nullable ones, the arguments of the types, and the types for which aliases stand.
+ * the nullable ones, the arguments of the types, and the types for which aliases stand,
+ * with the arguments the aliases use.
  *
  * @param function The receptor function, whose types are resolved.
  */
@@ -77,20 +79,45 @@ internal class ValueClasses(function: KSFunctionDeclaration) {
     private companion object {
 
         /**
-         * Obtains the value classes in the given type, its type arguments, and the type
-         * for which it stands if it is declared via a type alias.
+         * Obtains the value classes in the given type and its type arguments.
+         *
+         * A type declared via a type alias is replaced with the type for which the alias
+         * stands, in which the parameters of the alias are replaced with the given
+         * arguments. An argument which the alias does not use is not searched.
+         *
+         * @param type The type to search.
+         * @param arguments Find the value classes in the arguments which replace
+         *   the type parameters of an enclosing alias, by the names of the parameters.
          */
-        fun valueClassesOf(type: KSType): List<KSClassDeclaration> {
+        fun valueClassesOf(
+            type: KSType,
+            arguments: Map<String, () -> List<KSClassDeclaration>> = emptyMap()
+        ): List<KSClassDeclaration> {
             val declaration = type.declaration
-            val own = when {
-                declaration is KSTypeAlias -> valueClassesOf(declaration.type.resolve())
-                declaration is KSClassDeclaration && declaration.isValue -> listOf(declaration)
-                else -> emptyList()
+            val typeArguments = type.arguments.map { it.type?.resolve() }
+            return when {
+                declaration is KSTypeParameter ->
+                    arguments[declaration.name.asString()]?.invoke().orEmpty()
+                declaration is KSTypeAlias -> {
+                    val substituted = declaration.typeParameters
+                        .zip(typeArguments)
+                        .mapNotNull { (parameter, argument) ->
+                            argument?.let {
+                                parameter.name.asString() to { valueClassesOf(it, arguments) }
+                            }
+                        }
+                        .toMap()
+                    valueClassesOf(declaration.type.resolve(), substituted)
+                }
+                else -> {
+                    val own = if (declaration is KSClassDeclaration && declaration.isValue) {
+                        listOf(declaration)
+                    } else {
+                        emptyList()
+                    }
+                    own + typeArguments.filterNotNull().flatMap { valueClassesOf(it, arguments) }
+                }
             }
-            val ofArguments = type.arguments
-                .mapNotNull { it.type?.resolve() }
-                .flatMap { valueClassesOf(it) }
-            return own + ofArguments
         }
 
         /**

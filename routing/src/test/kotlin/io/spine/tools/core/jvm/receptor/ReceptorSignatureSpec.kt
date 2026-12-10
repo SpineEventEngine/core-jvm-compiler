@@ -479,9 +479,12 @@ internal class ReceptorSignatureSpec {
             kotlin("""
                 private typealias Reported<T> = StatusReported
 
+                @JvmInline
+                value class Report(val event: StatusReported)
+
                 internal class Handler : AbstractSubscriber() {
                     @Subscribe
-                    fun on(event: Reported<String>) = Unit
+                    fun on(event: Reported<Report>) = Unit
                 }
                 """).shouldBeAccepted()
         }
@@ -774,6 +777,22 @@ internal class ReceptorSignatureSpec {
 
     @Nested inner class
     `accept the result` {
+
+        @Test
+        fun `of '@Subscribe' overriding a function with a generic result`() {
+            // The function is compiled to a `void` method and a synthetic bridge method,
+            // which returns `Object` and is skipped by the runtime.
+            kotlin("""
+                abstract class Base<R> : AbstractSubscriber() {
+                    abstract fun on(event: StatusReported): R
+                }
+
+                internal class Handler : Base<Unit>() {
+                    @Subscribe
+                    override fun on(event: StatusReported) = Unit
+                }
+                """).shouldBeAccepted()
+        }
 
         @Test
         fun `of '@Assign'`() {
@@ -1539,6 +1558,25 @@ internal class ReceptorSignatureSpec {
                     @React
                     fun on(event: DeviceRegistered): List<Outcome> =
                         listOf(Outcome(StatusReported.getDefaultInstance()))
+                }
+                """),
+            "The function `$HANDLER.on(DeviceRegistered)` returns the value class" +
+                    " `io.spine.given.devices.Outcome` in place of a signal."
+        )
+
+        @Test
+        fun `passed to a type alias which uses it in another one`() = shouldBeRejected(
+            kotlin("""
+                @JvmInline
+                value class Outcome(val event: StatusReported)
+
+                private typealias Many<T> = List<T>
+
+                private typealias Outcomes<T> = Many<List<T>>
+
+                internal class Handler : AbstractEventReactor() {
+                    @React
+                    fun on(event: DeviceRegistered): Outcomes<Outcome> = emptyList()
                 }
                 """),
             "The function `$HANDLER.on(DeviceRegistered)` returns the value class" +

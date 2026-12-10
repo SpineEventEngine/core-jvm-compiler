@@ -19,6 +19,7 @@ import com.tschuchort.compiletesting.KotlinCompilation
 import com.tschuchort.compiletesting.KotlinCompilation.ExitCode.COMPILATION_ERROR
 import com.tschuchort.compiletesting.KotlinCompilation.ExitCode.OK
 import com.tschuchort.compiletesting.SourceFile
+import io.kotest.assertions.throwables.shouldNotThrowAny
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
@@ -1549,6 +1550,11 @@ internal class ReceptorDeclarationSpec {
             result.shouldCompile()
             result.messages shouldContainOnlyOnce
                     "Misplaced receptors are not checked at compile time"
+        }
+
+        @Test
+        fun `calling the latest functions of the server API it needs`() {
+            shouldNotThrowAny { callLatestServerApi() }
         }
 
         @Test

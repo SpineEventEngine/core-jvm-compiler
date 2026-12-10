@@ -106,11 +106,14 @@ internal class JvmSignature(
      * Tells if the method is `void`.
      *
      * A function returning `Unit` is compiled to a `void` method, unless the result is
-     * `Unit?` or a type variable bound by `Unit`. A Java method returning `kotlin.Unit`
-     * is not `void` either: Java does not guarantee that it returns a non-null value.
+     * `Unit?` or a type variable. This holds for a function which overrides one with
+     * a generic result too: the compiler adds a synthetic bridge method returning `Object`,
+     * which the runtime skips.
      *
-     * The Kotlin compiler also returns `Unit` from a function which overrides one with
-     * a generic result. This case is not handled.
+     * A Java method returning `kotlin.Unit` is not `void` either. Its result is told from
+     * the one of a `void` method by its platform nullability. If a nullability annotation
+     * marks the result as not `null`, the two cannot be told apart, and this case
+     * is not handled.
      */
     val isVoid: Boolean
         get() = declaredResult.declaration !is KSTypeParameter &&
