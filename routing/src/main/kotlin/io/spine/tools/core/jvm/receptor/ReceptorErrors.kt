@@ -24,6 +24,7 @@ import io.spine.server.model.handlerClassNoun
 import io.spine.server.model.inheritedReceptorAnnotation
 import io.spine.server.model.receptorAnnotationOnAccessor
 import io.spine.server.model.receptorAnnotationOnStatic
+import io.spine.server.model.severalReceptorAnnotations
 import io.spine.server.model.unsupportedReceptorAnnotation
 import io.spine.string.Diags.backtick
 import io.spine.tools.core.jvm.ksp.processor.diagRef
@@ -46,6 +47,51 @@ private val deprecatedResultError: String =
  * The word for a property in the sentence about the runtime failure.
  */
 private const val PROPERTY = "property"
+
+/**
+ * Describes the given function marked with several receptor annotations, and the runtime
+ * failure it leads to.
+ *
+ * The [description][severalReceptorAnnotations] of the problem is followed by the sentence
+ * saying that the handler class would fail at runtime with [MisplacedReceptorAnnotationError].
+ *
+ * @param function The function marked with the annotations.
+ * @param handlerClass The handler class that would fail, or `null` to name no class.
+ */
+internal fun BaseClass.severalAnnotationsError(
+    function: KSFunctionDeclaration,
+    handlerClass: KSClassDeclaration? = null
+): String {
+    val problem = severalReceptorAnnotations(
+        method = function.reference,
+        annotations = function.receptorAnnotations,
+        noun = function.noun
+    )
+    val failure = runtimeFailure(subject = function.noun.word, handlerClass = handlerClass)
+    return "$problem $failure"
+}
+
+/**
+ * Describes the given accessor of a property marked with several receptor annotations,
+ * and the runtime failure it leads to.
+ *
+ * The runtime sees the accessor as a method, so the [description][severalReceptorAnnotations]
+ * refers to the method of the accessor.
+ *
+ * @param accessor The accessor marked with the annotations.
+ * @param jvmName The name of the method of the accessor.
+ */
+internal fun BaseClass.severalAnnotationsError(
+    accessor: AccessorMethod,
+    jvmName: String
+): String {
+    val problem = severalReceptorAnnotations(
+        method = accessor.reference(jvmName),
+        annotations = accessor.declaration.receptorAnnotations,
+        noun = MethodNoun.KOTLIN
+    )
+    return "$problem ${runtimeFailure(subject = PROPERTY, handlerClass = null)}"
+}
 
 /**
  * Describes the given function marked with a receptor annotation that this base class

@@ -20,8 +20,8 @@ import com.google.devtools.ksp.processing.SymbolProcessorEnvironment
 import com.google.devtools.ksp.processing.SymbolProcessorProvider
 
 /**
- * Creates [ReceptorPlacementProcessor], which rejects receptors that the runtime
- * would never call because of where they are declared.
+ * Creates [ReceptorPlacementProcessor], which rejects methods marked with receptor
+ * annotations that cannot be receptors of their handler classes.
  *
  * The processor needs the server that declares `Receptors` and the rest of the API
  * of the check in the classpath of KSP processors. A project may force an older version

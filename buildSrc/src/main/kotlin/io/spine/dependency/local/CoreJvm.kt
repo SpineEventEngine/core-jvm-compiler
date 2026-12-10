@@ -30,7 +30,7 @@ typealias CoreJava = CoreJvm
 )
 object CoreJvm {
     const val group = Spine.group
-    const val version = "2.0.0-SNAPSHOT.950"
+    const val version = "2.0.0-SNAPSHOT.951"
 
     const val coreArtifact = "spine-core"
     const val clientArtifact = "spine-client"

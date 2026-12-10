@@ -26,7 +26,9 @@ import io.kotest.matchers.string.shouldContainOnlyOnce
 import io.kotest.matchers.string.shouldNotContain
 import io.spine.logging.testing.ConsoleTap
 import io.spine.server.model.PropertyAccessor
+import io.spine.tools.core.jvm.receptor.given.AmbiguousReactor
 import io.spine.tools.core.jvm.receptor.given.SourceGeneratingProvider
+import io.spine.tools.core.jvm.routing.processor.classpathFile
 import io.spine.tools.core.jvm.routing.processor.compileSilently
 import io.spine.tools.core.jvm.routing.processor.javaFile
 import io.spine.tools.core.jvm.routing.processor.kotlinFile
@@ -267,38 +269,256 @@ internal class ReceptorDeclarationSpec {
         }
     }
 
-    /**
-     * The runtime reports a method once per receptor annotation, for the first rule
-     * that the annotation breaks.
-     */
-    @Test
-    fun `report the first problem of each annotation of a function`() {
-        val result = compile(javaFile("InspectionProcess", """
-            package io.spine.given.devices;
+    @Nested inner class
+    `report several receptor annotations` {
 
-            import io.spine.core.Subscribe;
-            import io.spine.given.devices.events.StatusReported;
-            import io.spine.server.event.NoReaction;
-            import io.spine.server.event.React;
-            import io.spine.server.procman.ProcessManager;
+        @Test
+        fun `of a method, and no other problem of it`() {
+            val result = compile(javaFile("InspectionProcess", """
+                package io.spine.given.devices;
 
-            class InspectionProcess
-                    extends ProcessManager<DeviceId, Inspection, Inspection.Builder> {
+                import io.spine.core.Subscribe;
+                import io.spine.given.devices.events.StatusReported;
+                import io.spine.server.event.NoReaction;
+                import io.spine.server.event.React;
+                import io.spine.server.procman.ProcessManager;
 
-                @React
-                @Subscribe
-                static NoReaction on(StatusReported event) {
-                    return NoReaction.getDefaultInstance();
+                class InspectionProcess
+                        extends ProcessManager<DeviceId, Inspection, Inspection.Builder> {
+
+                    @Subscribe
+                    @React
+                    static NoReaction on(StatusReported event) {
+                        return NoReaction.getDefaultInstance();
+                    }
                 }
-            }
-            """))
+                """))
 
-        val method = "The method `$PKG.InspectionProcess.on(StatusReported)` is annotated with"
-        result.exitCode shouldBe COMPILATION_ERROR
-        result.messages.let {
-            it shouldContainOnlyOnce "$method $SUBSCRIBE_REF, but process managers do not"
-            it shouldContainOnlyOnce "$method $REACT_REF, but it is static"
-            it shouldNotContain "$method $SUBSCRIBE_REF, but it is static"
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages.let {
+                it shouldContainOnlyOnce
+                        "The method `$PKG.InspectionProcess.on(StatusReported)` is annotated" +
+                        " with $REACT_REF and $SUBSCRIBE_REF, but a method can have only one" +
+                        " receptor annotation. Please keep the annotation that matches what" +
+                        " the method accepts and returns. Any process manager class with" +
+                        " this method would fail at runtime with $MISPLACED_ERROR."
+                it shouldContainOnlyOnce "is annotated with"
+            }
+        }
+
+        @Test
+        fun `that the base class supports, rather than a deprecated result`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.command.Command
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @Suppress("DEPRECATION")
+                    @Command
+                    @React
+                    fun on(event: StatusReported): List<io.spine.server.model.Nothing> =
+                        listOf()
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages.let {
+                it shouldContainOnlyOnce "is annotated with `@Command` and $REACT_REF," +
+                        " but a function can have only one receptor annotation"
+                it shouldNotContain DEPRECATED_ERROR
+            }
+        }
+
+        @Test
+        fun `of a property accessor`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.core.Subscribe
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @get:React
+                    @get:Subscribe
+                    val lastStatus: StatusReported = StatusReported.getDefaultInstance()
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages.let {
+                it shouldContainOnlyOnce
+                        "The function `$PKG.InspectionProcess.getLastStatus()` is annotated" +
+                        " with $REACT_REF and $SUBSCRIBE_REF, but a function can have only one" +
+                        " receptor annotation."
+                it shouldContainOnlyOnce "Any process manager class with this property"
+                it shouldNotContain ON_ACCESSOR
+            }
+        }
+
+        @Test
+        fun `of a function of an interface, at the implementing class`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.core.Subscribe
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.NoReaction
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                interface StatusHandler {
+
+                    @React
+                    @Subscribe
+                    fun on(event: StatusReported): NoReaction
+                }
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>(),
+                    StatusHandler {
+
+                    @React
+                    override fun on(event: StatusReported): NoReaction =
+                        NoReaction.getDefaultInstance()
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages.let {
+                it shouldContainOnlyOnce "The function `$PKG.StatusHandler.on(StatusReported)`" +
+                        " is annotated with $REACT_REF and $SUBSCRIBE_REF"
+                it shouldContainOnlyOnce "The process manager class `$PKG.InspectionProcess`" +
+                        " would fail at runtime with $MISPLACED_ERROR."
+                it shouldContainOnlyOnce "is annotated with"
+            }
+        }
+
+        @Test
+        fun `of a static method of an interface, at the implementing class`() {
+            val result = compile(javaFile("StatusHandler", """
+                package io.spine.given.devices;
+
+                import io.spine.core.Subscribe;
+                import io.spine.given.devices.events.StatusReported;
+                import io.spine.server.event.React;
+
+                interface StatusHandler {
+
+                    @React
+                    @Subscribe
+                    static void on(StatusReported event) {
+                    }
+                }
+                """), javaFile("InspectionProcess", """
+                package io.spine.given.devices;
+
+                import io.spine.server.procman.ProcessManager;
+
+                class InspectionProcess
+                        extends ProcessManager<DeviceId, Inspection, Inspection.Builder>
+                        implements StatusHandler {
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages.let {
+                it shouldContainOnlyOnce "The method `$PKG.StatusHandler.on(StatusReported)`" +
+                        " is annotated with $REACT_REF and $SUBSCRIBE_REF"
+                it shouldContainOnlyOnce "is annotated with"
+            }
+        }
+
+        @Test
+        fun `of a function of a superclass once, at the function`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.core.Subscribe
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.NoReaction
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                abstract class AbstractProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @React
+                    @Subscribe
+                    open fun on(event: StatusReported): NoReaction =
+                        NoReaction.getDefaultInstance()
+                }
+
+                class InspectionProcess : AbstractProcess()
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages.let {
+                it shouldContainOnlyOnce "The function `$PKG.AbstractProcess.on(StatusReported)`" +
+                        " is annotated with $REACT_REF and $SUBSCRIBE_REF"
+                it shouldContainOnlyOnce "is annotated with"
+            }
+        }
+
+        @Test
+        fun `of a function of a library superclass, at the class`() {
+            val result = newCompilation(ReceptorPlacementProcessorProvider()).apply {
+                classpaths = classpaths + AmbiguousReactor::class.java.classpathFile()
+                sources = listOf(kotlinFile("StatusWatcher", """
+                    package io.spine.given.devices
+
+                    import io.spine.server.event.NoReaction
+                    import io.spine.server.event.React
+                    import io.spine.tools.core.jvm.receptor.given.AmbiguousReactor
+
+                    class StatusWatcher : AmbiguousReactor() {
+
+                        @React
+                        override fun on(event: NoReaction): NoReaction = event
+                    }
+                    """))
+            }.compileSilently()
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages.let {
+                it shouldContainOnlyOnce "AmbiguousReactor.on(NoReaction)` is annotated with" +
+                        " $REACT_REF and $SUBSCRIBE_REF"
+                it shouldContainOnlyOnce "The event reactor class `$PKG.StatusWatcher` would" +
+                        " fail at runtime with $MISPLACED_ERROR."
+            }
+        }
+
+        @Test
+        fun `unless it is suppressed`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.core.Subscribe
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.NoReaction
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @Suppress("MisplacedReceptorAnnotation")
+                    @React
+                    @Subscribe
+                    fun on(event: StatusReported): NoReaction = NoReaction.getDefaultInstance()
+                }
+                """))
+
+            result.shouldCompile()
         }
     }
 
@@ -1056,32 +1276,6 @@ internal class ReceptorDeclarationSpec {
                     }
                     """))
             }.compileSilently()
-
-            result.exitCode shouldBe COMPILATION_ERROR
-            result.messages shouldContainOnlyOnce
-                    "returns the deprecated `io.spine.server.model.Nothing`"
-        }
-
-        @Test
-        fun `once for a function with several receptor annotations`() {
-            val result = compile(kotlinFile("InspectionProcess", """
-                package io.spine.given.devices
-
-                import io.spine.given.devices.events.StatusReported
-                import io.spine.server.command.Command
-                import io.spine.server.event.React
-                import io.spine.server.procman.ProcessManager
-
-                class InspectionProcess :
-                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
-
-                    @Suppress("DEPRECATION")
-                    @Command
-                    @React
-                    fun on(event: StatusReported): List<io.spine.server.model.Nothing> =
-                        listOf()
-                }
-                """))
 
             result.exitCode shouldBe COMPILATION_ERROR
             result.messages shouldContainOnlyOnce
