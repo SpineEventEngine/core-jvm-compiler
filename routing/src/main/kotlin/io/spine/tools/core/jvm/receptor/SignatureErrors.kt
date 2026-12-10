@@ -14,8 +14,6 @@
 
 package io.spine.tools.core.jvm.receptor
 
-import com.google.devtools.ksp.symbol.KSClassDeclaration
-import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import io.spine.server.model.SignatureMismatchException
 import io.spine.server.model.signatureMismatch
 import io.spine.string.Diags.backtick
@@ -34,23 +32,23 @@ private val signatureException: String =
  * The [list of the issues][signatureMismatch] takes several lines, so the sentence about
  * the failure goes on a line of its own.
  *
- * @param function The receptor.
+ * @param signature The signature of the receptor.
  * @param errors The texts of the errors in the signature.
  * @param warnings The texts of the warnings about the signature, which the runtime
  *   lists after the errors.
  */
 internal fun BaseClass.signatureError(
-    function: KSFunctionDeclaration,
+    signature: JvmSignature,
     errors: List<String>,
     warnings: List<String>
 ): String {
     val problem = signatureMismatch(
-        method = function.receptorReference,
+        method = signature.reference,
         errors = errors,
         warnings = warnings
     )
     val failure = runtimeFailure(
-        subject = function.noun.word,
+        subject = signature.function.noun.word,
         handlerClass = null,
         error = signatureException
     )
@@ -62,21 +60,18 @@ internal fun BaseClass.signatureError(
  *
  * The runtime logs the same text and accepts the receptor, so the text mentions no failure.
  *
- * @param function The receptor.
+ * @param signature The signature of the receptor.
  * @param warnings The texts of the warnings.
  */
-internal fun signatureWarning(function: KSFunctionDeclaration, warnings: List<String>): String =
+internal fun signatureWarning(signature: JvmSignature, warnings: List<String>): String =
     signatureMismatch(
-        method = function.receptorReference,
+        method = signature.reference,
         errors = emptyList(),
         warnings = warnings
     )
 
 /**
- * The reference to the method of this receptor, without backticks.
- *
- * A static method cannot be a receptor. So the method is the one of the declaring class,
- * even if the function of a companion object has a static method in the enclosing class.
+ * The reference to the method with this signature, without backticks.
  */
-private val KSFunctionDeclaration.receptorReference: String
-    get() = plainReference(owner = parentDeclaration as? KSClassDeclaration)
+private val JvmSignature.reference: String
+    get() = function.plainReference(owner)

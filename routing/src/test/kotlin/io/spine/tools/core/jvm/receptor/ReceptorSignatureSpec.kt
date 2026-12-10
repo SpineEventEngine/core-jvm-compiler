@@ -356,6 +356,22 @@ internal class ReceptorSignatureSpec {
         }
 
         @Test
+        fun `of '@Subscribe' taking a type variable with no bounds`() {
+            val source = java("""
+                class Handler extends AbstractSubscriber {
+                    @Subscribe
+                    <T> void on(T event) {
+                    }
+                }
+                """)
+            val result = compile(source)
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContainOnlyOnce wrongParameters("Subscribe")
+            shouldThrow<SignatureMismatchException> { source.buildModel() }
+        }
+
+        @Test
         fun `of '@Subscribe' taking a variable number of events`() {
             val kotlinSource = kotlin("""
                 internal class Handler : AbstractSubscriber() {
@@ -429,6 +445,18 @@ internal class ReceptorSignatureSpec {
                 internal class Handler : AbstractSubscriber() {
                     @Subscribe
                     fun on(state: DeviceStatus, context: EventContext) = Unit
+                }
+                """).shouldBeAccepted()
+        }
+
+        @Test
+        fun `given via a type alias which does not use its parameter`() {
+            kotlin("""
+                private typealias Reported<T> = StatusReported
+
+                internal class Handler : AbstractSubscriber() {
+                    @Subscribe
+                    fun on(event: Reported<String>) = Unit
                 }
                 """).shouldBeAccepted()
         }
@@ -825,6 +853,46 @@ internal class ReceptorSignatureSpec {
         }
 
         @Test
+        fun `given via a type alias taking a star projection`() {
+            kotlin("""
+                internal class Reactions<E : EventMessage> : ArrayList<E>()
+
+                private typealias Some<T> = Reactions<out T>
+
+                internal class Handler : AbstractEventReactor() {
+                    @React
+                    internal fun on(event: StatusReported): Some<*> = Reactions<StatusReported>()
+                }
+                """).shouldBeAccepted()
+        }
+
+        @Test
+        fun `given via a type alias with a star projection`() {
+            kotlin("""
+                internal class Reactions<E : EventMessage, T> : ArrayList<E>()
+
+                private typealias Some<T> = Reactions<*, T>
+
+                internal class Handler : AbstractEventReactor() {
+                    @React
+                    internal fun on(event: StatusReported): Some<StatusReported> =
+                        Reactions<StatusReported, StatusReported>()
+                }
+                """).shouldBeAccepted()
+        }
+
+        @Test
+        fun `having a type variable which refers to itself`() {
+            kotlin("""
+                internal class Handler : AbstractEventReactor() {
+                    @React
+                    fun <E> on(event: StatusReported): List<E>
+                        where E : EventMessage, E : Comparable<E> = listOf()
+                }
+                """).shouldBeAccepted()
+        }
+
+        @Test
         fun `having a type alias as its element`() {
             kotlin("""
                 private typealias Reported = StatusReported
@@ -900,6 +968,26 @@ internal class ReceptorSignatureSpec {
                 " - Error: The method throws `java.lang.IllegalStateException`." +
                         " Throwing is not allowed for this kind of methods."
             )
+        }
+
+        @Test
+        fun `declared in the default package`() {
+            val result = compile(kotlinFile("Handler", """
+                import io.spine.core.Subscribe
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.AbstractSubscriber
+
+                internal class Handler : AbstractSubscriber() {
+                    class Failure : Exception()
+
+                    @Subscribe
+                    @Throws(Failure::class)
+                    fun on(event: StatusReported) = Unit
+                }
+                """.trimIndent()))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContain "Handler\$Failure"
         }
 
         @Test
@@ -1107,6 +1195,23 @@ internal class ReceptorSignatureSpec {
 
             kotlinSource.shouldBeAccepted() shouldNotContain "The access modifier is"
             javaSource.shouldBeAccepted() shouldNotContain "The access modifier is"
+        }
+
+        @Test
+        fun `'protected' of a method which fulfills a contract for any type`() {
+            java("""
+                abstract class Base<E> extends AbstractSubscriber {
+                    @ContractFor(handler = Subscribe.class)
+                    protected abstract void on(E event);
+                }
+
+                class Handler extends Base<StatusReported> {
+                    @Override
+                    @Subscribe
+                    protected void on(StatusReported event) {
+                    }
+                }
+                """).shouldBeAccepted() shouldNotContain "The access modifier is"
         }
     }
 

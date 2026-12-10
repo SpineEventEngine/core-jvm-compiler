@@ -29,12 +29,14 @@ import io.spine.server.model.AccessModifier
 /**
  * The signature of the method to which a function is compiled.
  *
- * @param function The function.
+ * @property function The function.
+ * @property owner The class with the method.
  * @param resolver The resolver of the current round.
  * @param types Gives the types the runtime sees.
  */
 internal class JvmSignature(
-    private val function: KSFunctionDeclaration,
+    val function: KSFunctionDeclaration,
+    val owner: KSClassDeclaration,
     private val resolver: Resolver,
     private val types: JvmTypes
 ) {
@@ -124,7 +126,7 @@ internal class JvmSignature(
                     AccessModifier.PROTECTED
                 }
             else ->
-                if (!function.isJava && function.isInHiddenClass) {
+                if (!function.isJava && owner.isHidden) {
                     AccessModifier.KOTLIN_INTERNAL
                 } else {
                     AccessModifier.PUBLIC
@@ -140,10 +142,9 @@ internal class JvmSignature(
      * This requirement is left to the runtime.
      */
     private fun overridesInherited(): Boolean {
-        val cls = function.parentDeclaration as? KSClassDeclaration ?: return false
         val name = function.simpleName.asString()
-        return cls.superclasses()
-            .filterNot { it.qualifiedName?.asString() == anyClass }
+        return owner.superclasses()
+            .filterNot { it.fullName == anyClass }
             .flatMap { it.getDeclaredFunctions() }
             .filter { it.simpleName.asString() == name }
             .any { acceptsParametersOf(it) }
@@ -194,7 +195,7 @@ private val KSFunctionDeclaration.methodVisibility: Visibility
     }
 
 /**
- * Tells if this function is declared in an `internal` or `private` class.
+ * Tells if this class is `internal` or `private`.
  */
-private val KSFunctionDeclaration.isInHiddenClass: Boolean
-    get() = parentDeclaration?.getVisibility() in setOf(Visibility.INTERNAL, Visibility.PRIVATE)
+private val KSClassDeclaration.isHidden: Boolean
+    get() = getVisibility() in setOf(Visibility.INTERNAL, Visibility.PRIVATE)

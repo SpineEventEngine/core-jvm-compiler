@@ -63,32 +63,34 @@ internal class SignatureCheck(
     private val matcher = RuleMatcher(types)
 
     /**
-     * Checks the signature of the given function of a class deriving from the [base] class.
+     * Checks the signature of the given function of the [owner] class, which derives from
+     * the [base] class.
      *
      * @param function The function, which has no problem of the placement.
-     * @param base The base class of the class declaring the function.
+     * @param owner The class with the method of the function.
+     * @param base The base class of the owner.
      * @param annotation The receptor annotation of the function.
      * @return `false` if a type in the signature is not resolved yet, so the function
      *   is to be checked again in the next round, `true` otherwise.
      */
     fun check(
         function: KSFunctionDeclaration,
+        owner: KSClassDeclaration,
         base: BaseClass,
         annotation: Class<out Annotation>
     ): Boolean {
-        val cls = function.parentDeclaration as? KSClassDeclaration
-        if (cls == null || !cls.isConcrete) {
+        if (!owner.isConcrete) {
             return true
         }
-        val signature = JvmSignature(function = function, resolver = resolver, types = types)
+        val signature = JvmSignature(
+            function = function,
+            owner = owner,
+            resolver = resolver,
+            types = types
+        )
         val resolved = signature.isResolved
         if (resolved) {
-            report(
-                function = function,
-                base = base,
-                signature = signature,
-                annotation = annotation
-            )
+            report(base = base, signature = signature, annotation = annotation)
         }
         return resolved
     }
@@ -97,7 +99,6 @@ internal class SignatureCheck(
      * Reports the problems with the given signature, if any.
      */
     private fun report(
-        function: KSFunctionDeclaration,
         base: BaseClass,
         signature: JvmSignature,
         annotation: Class<out Annotation>
@@ -113,13 +114,13 @@ internal class SignatureCheck(
         val warnings = listOfNotNull(signature.modifierMismatch(name))
         if (errors.isNotEmpty()) {
             val message = base.signatureError(
-                function = function,
+                signature = signature,
                 errors = errors,
                 warnings = warnings
             )
-            logger.error(message, function)
+            logger.error(message, signature.function)
         } else if (warnings.isNotEmpty()) {
-            logger.warn(signatureWarning(function, warnings), function)
+            logger.warn(signatureWarning(signature, warnings), signature.function)
         }
     }
 

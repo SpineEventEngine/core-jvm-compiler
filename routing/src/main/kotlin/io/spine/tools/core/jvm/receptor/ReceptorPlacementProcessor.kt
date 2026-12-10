@@ -197,6 +197,7 @@ internal class ReceptorPlacementProcessor(
     ): Boolean = when (checkResult(base, owner)) {
         ResultCheck.PASSED -> signatures.check(
             function = this,
+            owner = owner.cls,
             base = base,
             // A function with several receptor annotations fails the check of the placement.
             annotation = receptorAnnotations.single()

@@ -55,6 +55,13 @@ private fun Sequence<KSDeclaration>.classes(): Sequence<KSClassDeclaration> =
         .flatMap { sequenceOf(it) + it.declarations.classes() }
 
 /**
+ * The qualified name of this declaration, or `null` if there is none,
+ * as for a local class.
+ */
+internal val KSDeclaration.fullName: String?
+    get() = qualifiedName?.asString()
+
+/**
  * Obtains the binary name of this class, which [Class.forName] takes,
  * or `null` if the class has no qualified name.
  *
@@ -63,7 +70,7 @@ private fun Sequence<KSDeclaration>.classes(): Sequence<KSClassDeclaration> =
  */
 internal val KSClassDeclaration.binaryName: String?
     get() {
-        val qualified = qualifiedName?.asString() ?: return null
+        val qualified = fullName ?: return null
         val pkg = packageName.asString()
         val prefix = if (pkg.isEmpty()) "" else "$pkg."
         return prefix + qualified.removePrefix(prefix).replace('.', '$')

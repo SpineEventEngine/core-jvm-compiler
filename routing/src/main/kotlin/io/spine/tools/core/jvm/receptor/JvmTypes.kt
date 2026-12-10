@@ -76,9 +76,9 @@ internal class JvmTypes(private val resolver: Resolver) {
             is KSTypeAlias -> isSubtype(expand(type, declaration), classes)
             is KSTypeParameter -> declaration.bounds.any { isSubtype(it.resolve(), classes) }
             is KSClassDeclaration ->
-                declaration.qualifiedName?.asString() in classes ||
+                declaration.fullName in classes ||
                         declaration.getAllSuperTypes().any {
-                            it.declaration.actualClass()?.qualifiedName?.asString() in classes
+                            it.declaration.actualClass()?.fullName in classes
                         }
             else -> false
         }
@@ -168,7 +168,7 @@ internal class JvmTypes(private val resolver: Resolver) {
  * The qualified name of the class of this type, or `null` if the type has no such name.
  */
 internal val KSType.className: String?
-    get() = declaration.qualifiedName?.asString()
+    get() = declaration.fullName
 
 /**
  * Tells if this type is an interface.
