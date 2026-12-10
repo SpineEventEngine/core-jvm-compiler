@@ -57,14 +57,16 @@ private const val PROPERTY = "property"
  * saying that the handler class would fail at runtime with [MisplacedReceptorAnnotationError].
  *
  * @param function The function marked with the annotations.
+ * @param owner The class of the method of the function.
  * @param handlerClass The handler class that would fail, or `null` to name no class.
  */
 internal fun BaseClass.severalAnnotationsError(
     function: KSFunctionDeclaration,
+    owner: KSClassDeclaration? = function.modelClass,
     handlerClass: KSClassDeclaration? = null
 ): String {
     val problem = severalReceptorAnnotations(
-        method = function.reference,
+        method = function.reference(owner),
         annotations = function.receptorAnnotations,
         noun = function.noun
     )
@@ -103,6 +105,7 @@ internal fun BaseClass.severalAnnotationsError(
  *
  * @param function The function marked with the annotation.
  * @param annotation The receptor annotation of the function.
+ * @param owner The class of the method of the function.
  * @param handlerClass The handler class that would fail, or `null` to name no class.
  *  A function declared in an abstract class fails every handler class derived from it,
  *  so no single class is named for it.
@@ -110,11 +113,12 @@ internal fun BaseClass.severalAnnotationsError(
 internal fun BaseClass.unsupportedReceptorError(
     function: KSFunctionDeclaration,
     annotation: Class<out Annotation>,
+    owner: KSClassDeclaration? = function.modelClass,
     handlerClass: KSClassDeclaration? = null
 ): String {
     val problem = unsupportedReceptorAnnotation(
         baseClass = cls,
-        method = function.reference,
+        method = function.reference(owner),
         annotation = annotation,
         noun = function.noun
     )
@@ -166,7 +170,7 @@ internal fun BaseClass.inheritedReceptorError(
 ): String {
     val problem = inheritedReceptorAnnotation(
         baseClass = cls,
-        method = function.reference,
+        method = function.reference(),
         annotation = annotation,
         handlerClass = handlerClass.diagRef,
         noun = function.noun
@@ -192,7 +196,7 @@ internal fun BaseClass.staticReceptorError(
     handlerClass: KSClassDeclaration? = null
 ): String {
     val problem = receptorAnnotationOnStatic(
-        method = function.reference,
+        method = function.reference(),
         annotation = annotation,
         noun = function.noun
     )
@@ -201,7 +205,7 @@ internal fun BaseClass.staticReceptorError(
 }
 
 /**
- * Describes the given [static][AccessorMethod.isStatic] accessor of a property, marked
+ * Describes the given accessor of a property compiled to a static method, marked
  * with a receptor annotation, and the runtime failure it leads to.
  *
  * The runtime sees the accessor as a static method, so
@@ -251,13 +255,15 @@ internal fun BaseClass.accessorReceptorError(
  * @param function The receptor.
  * @param type The qualified name of the deprecated type,
  *   one of the keys of [DeprecatedResultError.replacements].
+ * @param owner The class of the method of the function.
  */
 internal fun BaseClass.deprecatedResultError(
     function: KSFunctionDeclaration,
-    type: String
+    type: String,
+    owner: KSClassDeclaration
 ): String {
     val problem = deprecatedResult(
-        method = function.reference,
+        method = function.reference(owner),
         type = type,
         noun = function.noun
     )

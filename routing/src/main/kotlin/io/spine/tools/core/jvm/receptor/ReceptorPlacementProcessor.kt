@@ -52,8 +52,9 @@ import io.spine.server.model.Receptors
  *     The error is reported at the function, whether its class is abstract or not.
  *  3. **Static receptor.** A static method is annotated with one of [Receptors.all]:
  *     a `static` method of Java, or a Kotlin function annotated with [JvmStatic].
- *     Such a function of a companion object is compiled to a static method of
- *     the enclosing class too, so it is checked as a method of that class.
+ *     Such a function of a companion object is compiled both to an instance method of
+ *     the companion object, and to a static method of the enclosing class. Each of
+ *     the methods is checked against the base class of its class, if there is one.
  *     The error is reported at the function.
  *  4. **Property accessor.** An accessor of a Kotlin property is annotated with one of
  *     [Receptors.all] through the `@get:` or `@set:` use-site target.
@@ -147,19 +148,35 @@ internal class ReceptorPlacementProcessor(
     }
 
     /**
-     * Checks the placement of this function marked with receptor annotations, and
-     * its result type, if there is no problem of the placement.
+     * Checks the methods of this function marked with receptor annotations in the handler
+     * classes which [have them][methodOwners]: the placement of each method, and
+     * the result type, if there is no problem of the placement.
+     *
+     * If the function is to be checked again, nothing is reported, so that the next round
+     * does not repeat the errors.
      *
      * @return `false` if the result type of the function is not resolved yet,
      *   so the function is to be checked again in the next round, `true` otherwise.
      */
     private fun KSFunctionDeclaration.check(): Boolean {
-        val base = checkPlacement() ?: return true
-        return checkResult(base)
+        val misplacements = mutableListOf<String>()
+        methodOwners.forEach { owner ->
+            val base = BaseClass.of(owner.cls) ?: return@forEach
+            val message = misplacement(base, owner)
+            if (message != null) {
+                misplacements += message
+            } else if (!checkResult(base, owner)) {
+                return false
+            }
+        }
+        if (!isSuppressed()) {
+            misplacements.forEach { logger.error(it, this) }
+        }
+        return true
     }
 
     /**
-     * Tells if all the supertypes of the class declaring this symbol are resolved.
+     * Tells if all the supertypes of the classes with the methods of this symbol are resolved.
      *
      * The check of a symbol reads nothing but these supertypes. If one of them
      * is not available yet, for example, because another processor generates it
@@ -170,49 +187,36 @@ internal class ReceptorPlacementProcessor(
      * to wait for.
      */
     private fun KSAnnotated.hasResolvedDeclaringClass(): Boolean {
-        val declaringClasses = when (this) {
-            is KSFunctionDeclaration -> listOf(modelClass)
-            else -> property?.accessors.orEmpty().map { it.modelClass }
+        val owners = when (this) {
+            is KSFunctionDeclaration -> methodOwners
+            else -> property?.accessorMethods.orEmpty().map { it.owner }
         }
-        return declaringClasses.filterNotNull().all { it.hasResolvedSupertypes() }
+        return owners.all { it.cls.hasResolvedSupertypes() }
     }
 
     /**
-     * Reports an error if this function is misplaced in a handler class: it has several
-     * receptor annotations, the base class of the class does not support its annotation,
-     * or the function is static.
-     *
-     * @return the base class of the handler class declaring the function if the function
-     *   has no problem of the placement, `null` if it has one or if the function is
-     *   not a member of a handler class.
+     * Describes the first problem with the placement of the method of this function in
+     * the given [owner] deriving from the given [base] class, or returns `null` if there
+     * is none.
      */
-    private fun KSFunctionDeclaration.checkPlacement(): BaseClass? {
-        val base = modelClass?.let(BaseClass::of) ?: return null
-        val message = misplacement(base)
-        if (message != null && !isSuppressed()) {
-            logger.error(message, this)
-        }
-        return base.takeIf { message == null }
-    }
-
-    /**
-     * Describes the first problem with the placement of this function in a class deriving
-     * from the given [base] class, or returns `null` if there is none.
-     */
-    private fun KSFunctionDeclaration.misplacement(base: BaseClass): String? {
+    private fun KSFunctionDeclaration.misplacement(base: BaseClass, owner: MethodOwner): String? {
         val annotations = receptorAnnotations
         val annotation = annotations.first()
         return when {
-            annotations.size > 1 -> base.severalAnnotationsError(this)
-            !base.supports(annotation) -> base.unsupportedReceptorError(this, annotation)
-            isStatic -> base.staticReceptorError(this, annotation)
+            annotations.size > 1 -> base.severalAnnotationsError(this, owner = owner.cls)
+            !base.supports(annotation) -> base.unsupportedReceptorError(
+                function = this,
+                annotation = annotation,
+                owner = owner.cls
+            )
+            owner.isStatic -> base.staticReceptorError(this, annotation)
             else -> null
         }
     }
 
     /**
-     * Reports an error if this receptor of a class deriving from the given [base] class
-     * returns one of the deprecated signal types.
+     * Reports an error if this receptor of the given [owner] deriving from the given [base]
+     * class returns one of the deprecated signal types.
      *
      * The result type may refer to a type which is not resolved yet, such as a class that
      * another processor generates in a later round. If the type has no deprecated type
@@ -221,11 +225,16 @@ internal class ReceptorPlacementProcessor(
      * @return `true` if the result type is checked, `false` if the receptor is to be
      *   checked again in the next round.
      */
-    private fun KSFunctionDeclaration.checkResult(base: BaseClass): Boolean {
+    private fun KSFunctionDeclaration.checkResult(base: BaseClass, owner: MethodOwner): Boolean {
         val search = TypeSearch(DeprecatedResultError.replacements.keys)
         val deprecated = returnType?.resolve()?.let(search::find)
         if (deprecated != null) {
-            logger.error(base.deprecatedResultError(this, deprecated), this)
+            val message = base.deprecatedResultError(
+                function = this,
+                type = deprecated,
+                owner = owner.cls
+            )
+            logger.error(message, this)
         }
         return deprecated != null || !search.metUnresolved
     }
@@ -235,8 +244,8 @@ internal class ReceptorPlacementProcessor(
      * if the property is declared in a handler class.
      *
      * An accessor of a property of a companion object annotated with [JvmStatic], by itself
-     * or together with the property, is also a static method of the enclosing class,
-     * so it is checked as such.
+     * or together with the property, has an instance method in the companion object and
+     * a static one in the enclosing class. Each of them is checked in its class.
      *
      * The name of the method of an accessor comes from [Resolver.getJvmName], which
      * KSP marks as experimental. It applies the rules of the Kotlin compiler, such as
@@ -245,11 +254,11 @@ internal class ReceptorPlacementProcessor(
      */
     @OptIn(KspExperimental::class)
     private fun KSPropertyDeclaration.checkAccessors(resolver: Resolver) {
-        accessors
+        accessorMethods
             .filter { it.isGenerated && it.declaration.receptorAnnotations.isNotEmpty() }
             .filterNot { it.declaration.isSuppressed() }
             .forEach { accessor ->
-                val base = accessor.modelClass?.let(BaseClass::of) ?: return@forEach
+                val base = BaseClass.of(accessor.owner.cls) ?: return@forEach
                 val jvmName = resolver.getJvmName(accessor.declaration)
                     ?: accessor.kind.defaultJvmName(simpleName.asString())
                 logger.error(accessor.misplacement(base, jvmName), accessor.declaration)
@@ -270,7 +279,7 @@ internal class ReceptorPlacementProcessor(
                 jvmName = jvmName,
                 annotation = annotation
             )
-            isStatic -> base.staticAccessorError(
+            owner.isStatic -> base.staticAccessorError(
                 accessor = this,
                 jvmName = jvmName,
                 annotation = annotation

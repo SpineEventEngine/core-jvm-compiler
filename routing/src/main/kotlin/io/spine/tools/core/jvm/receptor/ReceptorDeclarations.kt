@@ -57,15 +57,32 @@ internal val KSFunctionDeclaration.isStatic: Boolean
     get() = Modifier.JAVA_STATIC in modifiers || hasAnnotation(JvmStatic::class.java)
 
 /**
- * Obtains the class whose model the runtime builds with the method of this function,
- * or `null` if the function is not a member of a class.
+ * A class with a method compiled from a member of this or another class.
  *
- * It is the declaring class, except for a function of a companion object annotated
- * with [JvmStatic]. Such a function is also compiled to a static method of
- * the enclosing class, with the same annotations, so the runtime sees it there.
+ * @property cls The class which has the method.
+ * @property isStatic Tells if the method is static.
+ */
+internal class MethodOwner(val cls: KSClassDeclaration, val isStatic: Boolean)
+
+/**
+ * Obtains the classes which have the methods compiled from this function.
+ *
+ * There are none if the function is not a member of a class.
+ *
+ * @see KSDeclaration.ownersOfMethods
+ */
+internal val KSFunctionDeclaration.methodOwners: List<MethodOwner>
+    get() = ownersOfMethods(isStatic)
+
+/**
+ * Obtains the class with the method of this function, or `null` if the function is
+ * not a member of a class.
+ *
+ * For a function of a companion object annotated with [JvmStatic], it is the enclosing
+ * class, which has the static method.
  */
 internal val KSFunctionDeclaration.modelClass: KSClassDeclaration?
-    get() = classOfMethod(isStatic)
+    get() = methodOwners.lastOrNull()?.cls
 
 /**
  * Obtains the functions compiled to the methods of this class or interface.
@@ -83,20 +100,24 @@ internal fun KSClassDeclaration.methodFunctions(): Sequence<KSFunctionDeclaratio
 }
 
 /**
- * Obtains the class to which the method compiled from this member belongs,
- * or `null` if this declaration is not a member of a class.
+ * Obtains the classes which have the methods compiled from this member.
  *
- * @param isStatic Tells if the method is static. A static method compiled from a member
- *   of a companion object belongs to the enclosing class.
+ * It is the declaring class, except for a member of a companion object annotated
+ * with [JvmStatic]. Such a member is compiled to two methods with the same annotations:
+ * an instance method of the companion object, and a static method of the enclosing class,
+ * which comes last. The runtime sees each of them in the model of its class.
+ *
+ * @param isStatic Tells if this member is a `static` method of Java, or is annotated
+ *   with [JvmStatic].
  */
-private fun KSDeclaration.classOfMethod(isStatic: Boolean): KSClassDeclaration? {
+private fun KSDeclaration.ownersOfMethods(isStatic: Boolean): List<MethodOwner> {
     val parent = parentDeclaration as? KSClassDeclaration
-    val owner = if (isStatic && parent?.isCompanionObject == true) {
-        parent.parentDeclaration
-    } else {
-        parent
-    }
-    return owner as? KSClassDeclaration
+    val enclosing = parent?.takeIf { isStatic && it.isCompanionObject }
+        ?.parentDeclaration as? KSClassDeclaration
+    return listOfNotNull(
+        parent?.let { MethodOwner(it, isStatic = isStatic && enclosing == null) },
+        enclosing?.let { MethodOwner(it, isStatic = true) }
+    )
 }
 
 /**
@@ -114,12 +135,16 @@ internal val KSAnnotated.property: KSPropertyDeclaration?
     }
 
 /**
- * An accessor of a Kotlin property, seen as the method to which it is compiled.
+ * A method to which an accessor of a Kotlin property is compiled.
  *
  * @property declaration The declaration of the accessor. KSP gives one for a default
  *   accessor too.
+ * @property owner The class which has the method.
  */
-internal class AccessorMethod(val declaration: KSPropertyAccessor) {
+internal class AccessorMethod(
+    val declaration: KSPropertyAccessor,
+    val owner: MethodOwner
+) {
 
     /**
      * The property of the accessor.
@@ -146,36 +171,30 @@ internal class AccessorMethod(val declaration: KSPropertyAccessor) {
         get() = declaration.origin != Origin.SYNTHETIC ||
                 property.isDelegated() ||
                 Modifier.PRIVATE !in property.modifiers
-
-    /**
-     * Tells if the accessor is compiled to a static method.
-     *
-     * [JvmStatic] put on the property applies to both its accessors, while the one put
-     * on an accessor, directly or through the `@get:` or `@set:` use-site target, applies
-     * to this accessor only. KSP gives an annotation with such a target as an annotation
-     * of the accessor, and not of the property.
-     */
-    val isStatic: Boolean
-        get() = declaration.hasAnnotation(JvmStatic::class.java) ||
-                property.hasAnnotation(JvmStatic::class.java)
-
-    /**
-     * The class whose model the runtime builds with the method of the accessor,
-     * or `null` if the property is not a member of a class.
-     *
-     * It is the declaring class, except for a [static][isStatic] accessor of a property
-     * of a companion object. Such an accessor is also compiled to a static method of
-     * the enclosing class, with the same annotations, so the runtime sees it there.
-     */
-    val modelClass: KSClassDeclaration?
-        get() = property.classOfMethod(isStatic)
 }
 
 /**
- * The accessors of this property.
+ * The methods to which the accessors of this property are compiled.
+ *
+ * There are none if the property is not a member of a class.
+ *
+ * @see KSDeclaration.ownersOfMethods
  */
-internal val KSPropertyDeclaration.accessors: List<AccessorMethod>
-    get() = listOfNotNull(getter, setter).map { AccessorMethod(it) }
+internal val KSPropertyDeclaration.accessorMethods: List<AccessorMethod>
+    get() = listOfNotNull(getter, setter).flatMap { accessor ->
+        ownersOfMethods(accessor.isStatic).map { AccessorMethod(accessor, owner = it) }
+    }
+
+/**
+ * Tells if this accessor is annotated with [JvmStatic], by itself or with its property.
+ *
+ * The annotation put on the property applies to both its accessors, while the one put
+ * on an accessor, directly or through the `@get:` or `@set:` use-site target, applies
+ * to this accessor only. KSP gives an annotation with such a target as an annotation
+ * of the accessor, and not of the property.
+ */
+private val KSPropertyAccessor.isStatic: Boolean
+    get() = hasAnnotation(JvmStatic::class.java) || receiver.hasAnnotation(JvmStatic::class.java)
 
 /**
  * Obtains the name the Kotlin compiler gives by default to the method of this accessor
