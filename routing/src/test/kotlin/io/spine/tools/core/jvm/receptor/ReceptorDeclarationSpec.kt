@@ -14,12 +14,6 @@
 
 package io.spine.tools.core.jvm.receptor
 
-import com.google.devtools.ksp.processing.Dependencies
-import com.google.devtools.ksp.processing.Resolver
-import com.google.devtools.ksp.processing.SymbolProcessor
-import com.google.devtools.ksp.processing.SymbolProcessorEnvironment
-import com.google.devtools.ksp.processing.SymbolProcessorProvider
-import com.google.devtools.ksp.symbol.KSAnnotated
 import com.tschuchort.compiletesting.JvmCompilationResult
 import com.tschuchort.compiletesting.KotlinCompilation
 import com.tschuchort.compiletesting.KotlinCompilation.ExitCode.COMPILATION_ERROR
@@ -32,6 +26,7 @@ import io.kotest.matchers.string.shouldContainOnlyOnce
 import io.kotest.matchers.string.shouldNotContain
 import io.spine.logging.testing.ConsoleTap
 import io.spine.server.model.PropertyAccessor
+import io.spine.tools.core.jvm.receptor.given.SourceGeneratingProvider
 import io.spine.tools.core.jvm.routing.processor.compileSilently
 import io.spine.tools.core.jvm.routing.processor.javaFile
 import io.spine.tools.core.jvm.routing.processor.kotlinFile
@@ -405,15 +400,15 @@ internal class ReceptorDeclarationSpec {
                 import io.spine.server.event.React
                 import io.spine.server.procman.ProcessManager
 
-                class Reactions : ArrayList<NoReaction>(), Comparable<Reactions> {
-                    override fun compareTo(other: Reactions): Int = size - other.size
+                class Reactions<T : NoReaction> : ArrayList<T>(), Comparable<Reactions<T>> {
+                    override fun compareTo(other: Reactions<T>): Int = size - other.size
                 }
 
                 class InspectionProcess :
                     ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
 
                     @React
-                    fun on(event: StatusReported): Reactions = Reactions()
+                    fun on(event: StatusReported): Reactions<NoReaction> = Reactions()
                 }
                 """))
 
@@ -918,36 +913,4 @@ private class HidingClassLoader(
         }
         return super.loadClass(name, resolve)
     }
-}
-
-/**
- * Generates a Kotlin file with the given [code] in the first round.
- *
- * The types of the file are not resolved in the first round, so the checks which
- * read them run in the next round.
- */
-private class SourceGeneratingProvider(
-    private val fileName: String,
-    private val code: String
-) : SymbolProcessorProvider {
-
-    override fun create(environment: SymbolProcessorEnvironment): SymbolProcessor =
-        object : SymbolProcessor {
-
-            private var generated = false
-
-            override fun process(resolver: Resolver): List<KSAnnotated> {
-                if (!generated) {
-                    generated = true
-                    environment.codeGenerator
-                        .createNewFile(
-                            dependencies = Dependencies(aggregating = false),
-                            packageName = "io.spine.given.devices",
-                            fileName = fileName
-                        )
-                        .use { it.write(code.toByteArray()) }
-                }
-                return emptyList()
-            }
-        }
 }

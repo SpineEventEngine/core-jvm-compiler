@@ -18,7 +18,6 @@ import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSPropertyDeclaration
 import com.google.devtools.ksp.symbol.KSTypeReference
-import com.google.devtools.ksp.symbol.Origin
 import io.spine.server.model.DeprecatedResultError
 import io.spine.server.model.MethodNoun
 import io.spine.server.model.MisplacedReceptorAnnotationError
@@ -242,7 +241,7 @@ internal fun BaseClass.deprecatedResultError(
  * @param handlerClass The handler class that would fail, or `null` to name no class.
  * @param error The name of the error the runtime throws, wrapped in backticks.
  */
-private fun BaseClass.runtimeFailure(
+internal fun BaseClass.runtimeFailure(
     subject: String,
     handlerClass: KSClassDeclaration?,
     error: String = misplacedError
@@ -257,11 +256,19 @@ private fun BaseClass.runtimeFailure(
 }
 
 /**
- * Obtains the reference to this function in diagnostic messages.
+ * Obtains the reference to this function in diagnostic messages, wrapped in backticks.
+ *
+ * For example: `` `com.acme.TaskProcess.on(TaskAdded)` ``.
+ */
+private val KSFunctionDeclaration.reference: String
+    get() = backtick(plainReference)
+
+/**
+ * Obtains the reference to this function in diagnostic messages, without backticks.
  *
  * The reference gives the qualified name of the class of the method, the name of
- * the function, and the simple names of the parameter types, wrapped in backticks.
- * For example: `` `com.acme.TaskProcess.on(TaskAdded)` ``.
+ * the function, and the simple names of the parameter types. The parameters of
+ * the method start with the context parameters and the receiver of the function, if any.
  *
  * The class of the method is the declaring class, except for a function of a companion
  * object annotated with [JvmStatic], which is referenced as the static method
@@ -271,15 +278,15 @@ private fun BaseClass.runtimeFailure(
  * Unlike the runtime, it names nested classes with dots and gives parameter types
  * as declared in the code, for example, a type variable instead of its bound.
  */
-private val KSFunctionDeclaration.reference: String
+internal val KSFunctionDeclaration.plainReference: String
     get() {
         val owner = modelClass ?: parentDeclaration
         val declaringClass = owner?.qualifiedName?.asString()
         val name = listOfNotNull(declaringClass, shortName).joinToString(".")
-        val parameterTypes = parameters.map {
-            it.type.resolve().declaration.simpleName.asString()
-        }
-        return backtick("$name(${join(parameterTypes)})")
+        val types = contextParameters.map { it.type } +
+                listOfNotNull(extensionReceiver) +
+                parameters.map { it.type }
+        return "$name(${join(types.map { it.simpleTypeName() })})"
     }
 
 /**
@@ -327,8 +334,5 @@ private fun KSTypeReference.simpleTypeName(): String =
  * [MethodNoun.JAVA] for a function declared in Java code, in the sources or
  * in a library, and [MethodNoun.KOTLIN] otherwise.
  */
-private val KSFunctionDeclaration.noun: MethodNoun
-    get() = when (origin) {
-        Origin.JAVA, Origin.JAVA_LIB -> MethodNoun.JAVA
-        else -> MethodNoun.KOTLIN
-    }
+internal val KSFunctionDeclaration.noun: MethodNoun
+    get() = if (isJava) MethodNoun.JAVA else MethodNoun.KOTLIN

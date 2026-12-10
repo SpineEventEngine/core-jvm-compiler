@@ -1,0 +1,1077 @@
+/*
+ * Copyright 2026 CodeMatters, Lda.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file
+ * except in compliance with the License. You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under
+ * the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
+ * either express or implied. See the License for the specific language governing permissions
+ * and limitations under the License.
+ */
+
+package io.spine.tools.core.jvm.receptor
+
+import com.tschuchort.compiletesting.JvmCompilationResult
+import com.tschuchort.compiletesting.KotlinCompilation
+import com.tschuchort.compiletesting.KotlinCompilation.ExitCode.COMPILATION_ERROR
+import com.tschuchort.compiletesting.KotlinCompilation.ExitCode.OK
+import com.tschuchort.compiletesting.SourceFile
+import io.kotest.assertions.throwables.shouldNotThrowAny
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.assertions.withClue
+import io.kotest.matchers.nulls.shouldNotBeNull
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldContainOnlyOnce
+import io.kotest.matchers.string.shouldNotContain
+import io.spine.logging.testing.ConsoleTap
+import io.spine.server.command.AbstractAssignee
+import io.spine.server.command.AbstractCommander
+import io.spine.server.command.model.AssigneeClass.asCommandAssigneeClass
+import io.spine.server.command.model.CommanderClass.asCommanderClass
+import io.spine.server.event.AbstractEventReactor
+import io.spine.server.event.AbstractSubscriber
+import io.spine.server.event.model.EventReactorClass.asReactorClass
+import io.spine.server.event.model.EventSubscriberClass.asEventSubscriberClass
+import io.spine.server.model.SignatureMismatchException
+import io.spine.tools.core.jvm.receptor.given.SourceGeneratingProvider
+import io.spine.tools.core.jvm.routing.processor.compileSilently
+import io.spine.tools.core.jvm.routing.processor.javaFile
+import io.spine.tools.core.jvm.routing.processor.kotlinFile
+import io.spine.tools.core.jvm.routing.processor.newCompilation
+import org.intellij.lang.annotations.Language
+import org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi
+import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Nested
+import org.junit.jupiter.api.Test
+
+/**
+ * Checks that [ReceptorPlacementProcessor] reports the receptors with the signatures
+ * which the runtime rejects, and only those.
+ *
+ * Each test compiles a class named `Handler` with the processor, and then passes the same
+ * class, compiled without the processor, to the runtime. The runtime must come to
+ * the same conclusion, and the error of the processor must contain its text.
+ */
+@OptIn(ExperimentalCompilerApi::class)
+@DisplayName("`ReceptorPlacementProcessor` should")
+internal class ReceptorSignatureSpec {
+
+    companion object {
+
+        /**
+         * Suppresses excessive console output produced by [KotlinCompilation.compile].
+         *
+         * @see compileSilently
+         */
+        @BeforeAll
+        @JvmStatic
+        fun redirectStreams() {
+            ConsoleTap.install()
+        }
+
+        /**
+         * The qualified name of the class declared in the tests.
+         */
+        private const val HANDLER = "io.spine.given.devices.Handler"
+
+        /**
+         * The types which the code in the tests uses.
+         */
+        private val imports = listOf(
+            "io.spine.base.CommandMessage",
+            "io.spine.base.EventMessage",
+            "io.spine.core.CommandContext",
+            "io.spine.core.ContractFor",
+            "io.spine.core.EventContext",
+            "io.spine.core.Subscribe",
+            "io.spine.given.devices.commands.RegisterDevice",
+            "io.spine.given.devices.commands.ReportStatus",
+            "io.spine.given.devices.events.DeviceRegistered",
+            "io.spine.given.devices.events.StatusReported",
+            "io.spine.server.command.AbstractAssignee",
+            "io.spine.server.command.AbstractCommander",
+            "io.spine.server.command.Assign",
+            "io.spine.server.command.Command",
+            "io.spine.server.command.DoNothing",
+            "io.spine.server.event.AbstractEventReactor",
+            "io.spine.server.event.AbstractSubscriber",
+            "io.spine.server.event.NoReaction",
+            "io.spine.server.event.React",
+            "io.spine.server.entity.rejection.EntityAlreadyArchived",
+            "io.spine.server.entity.rejection.StandardRejections",
+            "io.spine.server.tuple.Pair",
+            "java.util.Optional"
+        )
+
+        /**
+         * Tells that the return type is wrong, as the runtime does.
+         */
+        private fun wrongResult(annotation: String) =
+            " - Error: The return type does not match the constraints set for" +
+                    " `@$annotation`-annotated method."
+
+        /**
+         * Tells that the parameters are wrong, as the runtime does.
+         */
+        private fun wrongParameters(annotation: String) =
+            " - Error: Invalid parameter types. Please refer to the documentation of" +
+                    " `@$annotation` for allowed types of parameters."
+
+        /**
+         * Tells that the access modifier is not a recommended one, as the runtime does.
+         */
+        private fun wrongModifier(modifier: String, annotation: String) =
+            " - Warning: The access modifier is $modifier. We recommend it to be one of:" +
+                    " package-private, `internal`, `protected` with `@Override`." +
+                    " Please refer to the documentation of `@$annotation` for details."
+    }
+
+    private fun kotlin(@Language("kotlin") code: String): SourceFile = kotlinFile(
+        "Handler",
+        "package io.spine.given.devices\n\n" +
+                imports.joinToString("\n") { "import $it" } + "\n\n" + code.trimIndent()
+    )
+
+    private fun java(@Language("java") code: String): SourceFile = javaFile(
+        "Handler",
+        "package io.spine.given.devices;\n\n" +
+                imports.joinToString("\n") { "import $it;" } + "\n\n" + code.trimIndent()
+    )
+
+    private fun compile(source: SourceFile): JvmCompilationResult =
+        newCompilation(ReceptorPlacementProcessorProvider())
+            .apply { sources = listOf(source) }
+            .compileSilently()
+
+    /**
+     * Builds the runtime model of the `Handler` class of this source file,
+     * compiled without the processor.
+     */
+    private fun SourceFile.buildModel() {
+        val result = newCompilation()
+            .apply { sources = listOf(this@buildModel) }
+            .compileSilently()
+        result.shouldCompile()
+        val cls = result.classLoader.loadClass(HANDLER)
+        when {
+            AbstractAssignee::class.java.isAssignableFrom(cls) ->
+                asCommandAssigneeClass(cls.asSubclass(AbstractAssignee::class.java))
+            AbstractCommander::class.java.isAssignableFrom(cls) ->
+                asCommanderClass(cls.asSubclass(AbstractCommander::class.java))
+            AbstractEventReactor::class.java.isAssignableFrom(cls) ->
+                asReactorClass(cls.asSubclass(AbstractEventReactor::class.java))
+            else ->
+                asEventSubscriberClass(cls.asSubclass(AbstractSubscriber::class.java))
+        }
+    }
+
+    /**
+     * Asserts that both the processor and the runtime reject the class with the given problems,
+     * using the same text.
+     *
+     * @return the messages of the compilation.
+     */
+    private fun SourceFile.shouldBeRejected(vararg problems: String): String {
+        val result = compile(this)
+        withClue(result.messages) {
+            result.exitCode shouldBe COMPILATION_ERROR
+        }
+        val runtimeText = shouldThrow<SignatureMismatchException> { buildModel() }
+            .message.shouldNotBeNull()
+        runtimeText.lines().drop(1) shouldBe problems.toList()
+        result.messages shouldContainOnlyOnce runtimeText
+        return result.messages
+    }
+
+    /**
+     * Asserts that both the processor and the runtime accept the class.
+     *
+     * @return the messages of the compilation.
+     */
+    private fun SourceFile.shouldBeAccepted(): String {
+        val result = compile(this)
+        result.shouldCompile()
+        shouldNotThrowAny { buildModel() }
+        return result.messages
+    }
+
+    private fun JvmCompilationResult.shouldCompile() {
+        withClue(messages) {
+            exitCode shouldBe OK
+        }
+    }
+
+    @Nested inner class
+    `name the runtime failure` {
+
+        @Test
+        fun `of a Kotlin function`() {
+            val messages = kotlin("""
+                internal class Handler : AbstractEventReactor() {
+                    @React
+                    fun on(event: StatusReported) = Unit
+                }
+                """).shouldBeRejected(wrongResult("React"))
+
+            messages shouldContain
+                    "The method `$HANDLER.on(StatusReported)` is declared with an issue:"
+            messages shouldContain "Any event reactor class with this function would fail" +
+                    " at runtime with `SignatureMismatchException`."
+        }
+
+        @Test
+        fun `of a Java method`() {
+            val messages = java("""
+                class Handler extends AbstractEventReactor {
+                    @React
+                    void on(StatusReported event) {
+                    }
+                }
+                """).shouldBeRejected(wrongResult("React"))
+
+            messages shouldContain "Any event reactor class with this method would fail" +
+                    " at runtime with `SignatureMismatchException`."
+        }
+    }
+
+    @Test
+    fun `list all the problems of a receptor in one error`() {
+        java("""
+            class Handler extends AbstractEventReactor {
+                @React
+                public void on(RegisterDevice command) throws java.io.IOException {
+                }
+            }
+            """).shouldBeRejected(
+            wrongResult("React"),
+            wrongParameters("React"),
+            " - Error: The method throws `java.io.IOException`." +
+                    " Throwing is not allowed for this kind of methods.",
+            wrongModifier("public", "React")
+        )
+    }
+
+    @Nested inner class
+    `report wrong parameters` {
+
+        @Test
+        fun `of '@Assign' taking an event`() {
+            kotlin("""
+                internal class Handler : AbstractAssignee() {
+                    @Assign
+                    fun handle(event: StatusReported): StatusReported = event
+                }
+                """).shouldBeRejected(wrongParameters("Assign"))
+        }
+
+        @Test
+        fun `of '@Assign' taking the context of an event`() {
+            java("""
+                class Handler extends AbstractAssignee {
+                    @Assign
+                    StatusReported handle(ReportStatus command, EventContext context) {
+                        return StatusReported.getDefaultInstance();
+                    }
+                }
+                """).shouldBeRejected(wrongParameters("Assign"))
+        }
+
+        @Test
+        fun `of '@Command' reacting to an event with a command`() {
+            kotlin("""
+                internal class Handler : AbstractCommander() {
+                    @Command
+                    fun on(
+                        event: StandardRejections.EntityAlreadyArchived,
+                        command: ReportStatus
+                    ): RegisterDevice = RegisterDevice.getDefaultInstance()
+                }
+                """).shouldBeRejected(wrongParameters("Command"))
+        }
+
+        @Test
+        fun `of '@React' taking an interface`() {
+            java("""
+                class Handler extends AbstractEventReactor {
+                    @React
+                    NoReaction on(EventMessage event) {
+                        return NoReaction.getDefaultInstance();
+                    }
+                }
+                """).shouldBeRejected(wrongParameters("React"))
+        }
+
+        @Test
+        fun `of '@React' taking a type variable bound by an interface`() {
+            val source = kotlin("""
+                internal class Handler : AbstractEventReactor() {
+                    @React
+                    fun <E : EventMessage> on(event: E): NoReaction =
+                        NoReaction.getDefaultInstance()
+                }
+                """)
+            val result = compile(source)
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            // Unlike the runtime, the processor names the type variable, not its bound.
+            result.messages shouldContain "`$HANDLER.on(E)`"
+            result.messages shouldContain wrongParameters("React")
+            shouldThrow<SignatureMismatchException> { source.buildModel() }
+        }
+
+        @Test
+        fun `of '@React' taking an entity state`() {
+            kotlin("""
+                internal class Handler : AbstractEventReactor() {
+                    @React
+                    fun on(state: DeviceStatus): NoReaction = NoReaction.getDefaultInstance()
+                }
+                """).shouldBeRejected(wrongParameters("React"))
+        }
+
+        @Test
+        fun `of '@Subscribe' taking an event with the context of a command`() {
+            java("""
+                class Handler extends AbstractSubscriber {
+                    @Subscribe
+                    void on(StatusReported event, CommandContext context) {
+                    }
+                }
+                """).shouldBeRejected(wrongParameters("Subscribe"))
+        }
+
+        @Test
+        fun `of '@Subscribe' taking nothing`() {
+            kotlin("""
+                internal class Handler : AbstractSubscriber() {
+                    @Subscribe
+                    fun on() = Unit
+                }
+                """).shouldBeRejected(wrongParameters("Subscribe"))
+        }
+
+        @Test
+        fun `of '@Subscribe' taking a variable number of events`() {
+            val kotlinSource = kotlin("""
+                internal class Handler : AbstractSubscriber() {
+                    @Subscribe
+                    fun on(vararg events: StatusReported) = Unit
+                }
+                """)
+            val javaSource = java("""
+                class Handler extends AbstractSubscriber {
+                    @Subscribe
+                    void on(StatusReported... events) {
+                    }
+                }
+                """)
+            listOf(kotlinSource, javaSource).forEach { source ->
+                val result = compile(source)
+
+                result.exitCode shouldBe COMPILATION_ERROR
+                result.messages shouldContain wrongParameters("Subscribe")
+                shouldThrow<SignatureMismatchException> { source.buildModel() }
+            }
+        }
+    }
+
+    @Nested inner class
+    `accept the parameters` {
+
+        @Test
+        fun `of '@Assign'`() {
+            kotlin("""
+                internal class Handler : AbstractAssignee() {
+                    @Assign
+                    fun handle(command: RegisterDevice): DeviceRegistered =
+                        DeviceRegistered.getDefaultInstance()
+
+                    @Assign
+                    fun handle(command: ReportStatus, context: CommandContext): StatusReported =
+                        StatusReported.getDefaultInstance()
+                }
+                """).shouldBeAccepted()
+        }
+
+        @Test
+        fun `of '@React' to a rejection`() {
+            java("""
+                class Handler extends AbstractEventReactor {
+                    @React
+                    NoReaction on(StandardRejections.EntityAlreadyArchived rejection,
+                                  ReportStatus command,
+                                  CommandContext context) {
+                        return NoReaction.getDefaultInstance();
+                    }
+
+                    @React
+                    NoReaction on(StandardRejections.EntityAlreadyDeleted rejection,
+                                  CommandContext context) {
+                        return NoReaction.getDefaultInstance();
+                    }
+
+                    @React
+                    NoReaction on(StatusReported event, EventContext context) {
+                        return NoReaction.getDefaultInstance();
+                    }
+                }
+                """).shouldBeAccepted()
+        }
+
+        @Test
+        fun `of '@Subscribe' to an entity state`() {
+            kotlin("""
+                internal class Handler : AbstractSubscriber() {
+                    @Subscribe
+                    fun on(state: DeviceStatus, context: EventContext) = Unit
+                }
+                """).shouldBeAccepted()
+        }
+
+        @Test
+        fun `given as the receiver of an extension function`() {
+            kotlin("""
+                internal class Handler : AbstractSubscriber() {
+                    @Subscribe
+                    fun StatusReported.on(context: EventContext) = Unit
+                }
+                """).shouldBeAccepted()
+        }
+
+        @Test
+        fun `given via a type alias or a type variable bound by a class`() {
+            kotlin("""
+                private typealias Reported = StatusReported
+
+                internal class Handler : AbstractSubscriber() {
+                    @Subscribe
+                    fun on(event: Reported) = Unit
+
+                    @Suppress("FINAL_UPPER_BOUND")
+                    @Subscribe
+                    fun <E : DeviceRegistered> on(event: E) = Unit
+                }
+                """).shouldBeAccepted()
+        }
+    }
+
+    @Nested inner class
+    `report a wrong result` {
+
+        @Test
+        fun `of '@Assign' returning a command`() {
+            kotlin("""
+                internal class Handler : AbstractAssignee() {
+                    @Assign
+                    fun handle(command: ReportStatus): ReportStatus = command
+                }
+                """).shouldBeRejected(wrongResult("Assign"))
+        }
+
+        @Test
+        fun `of '@Assign' returning 'Optional'`() {
+            java("""
+                class Handler extends AbstractAssignee {
+                    @Assign
+                    Optional<StatusReported> handle(ReportStatus command) {
+                        return Optional.empty();
+                    }
+                }
+                """).shouldBeRejected(wrongResult("Assign"))
+        }
+
+        @Test
+        fun `of '@Assign' returning an ignored event`() {
+            kotlin("""
+                internal class Handler : AbstractAssignee() {
+                    @Assign
+                    fun handle(command: ReportStatus): NoReaction =
+                        NoReaction.getDefaultInstance()
+                }
+                """).shouldBeRejected(wrongResult("Assign"))
+        }
+
+        @Test
+        fun `of '@Assign' returning an ignored event in a tuple`() {
+            java("""
+                class Handler extends AbstractAssignee {
+                    @Assign
+                    Pair<StatusReported, Optional<NoReaction>> handle(ReportStatus command) {
+                        return null;
+                    }
+                }
+                """).shouldBeRejected(wrongResult("Assign"))
+        }
+
+        @Test
+        fun `of '@Command' substituting a command with an ignored one`() {
+            kotlin("""
+                internal class Handler : AbstractCommander() {
+                    @Command
+                    fun handle(command: ReportStatus): List<DoNothing> = listOf()
+                }
+                """).shouldBeRejected(wrongResult("Command"))
+        }
+
+        @Test
+        fun `of '@Command' substituting a command with an optional one`() {
+            java("""
+                class Handler extends AbstractCommander {
+                    @Command
+                    Optional<RegisterDevice> handle(ReportStatus command) {
+                        return Optional.empty();
+                    }
+                }
+                """).shouldBeRejected(wrongResult("Command"))
+        }
+
+        @Test
+        fun `of '@Command' reacting with an event`() {
+            kotlin("""
+                internal class Handler : AbstractCommander() {
+                    @Command
+                    fun on(event: StatusReported): StatusReported = event
+                }
+                """).shouldBeRejected(wrongResult("Command"))
+        }
+
+        @Test
+        fun `of '@React' returning a rejection`() {
+            kotlin("""
+                internal class Handler : AbstractEventReactor() {
+                    @React
+                    fun on(event: StatusReported): StandardRejections.EntityAlreadyArchived =
+                        StandardRejections.EntityAlreadyArchived.getDefaultInstance()
+                }
+                """).shouldBeRejected(wrongResult("React"))
+        }
+
+        @Test
+        fun `of '@React' returning a list of rejections`() {
+            java("""
+                class Handler extends AbstractEventReactor {
+                    @React
+                    java.util.List<StandardRejections.EntityAlreadyArchived>
+                    on(StatusReported event) {
+                        return java.util.List.of();
+                    }
+                }
+                """).shouldBeRejected(wrongResult("React"))
+        }
+
+        @Test
+        fun `of '@React' returning a tuple with a command`() {
+            kotlin("""
+                internal class Handler : AbstractEventReactor() {
+                    @React
+                    fun on(event: StatusReported): Pair<StatusReported, ReportStatus> =
+                        TODO()
+                }
+                """).shouldBeRejected(wrongResult("React"))
+        }
+
+        @Test
+        fun `of '@React' returning a raw list`() {
+            java("""
+                class Handler extends AbstractEventReactor {
+                    @React
+                    @SuppressWarnings("rawtypes")
+                    java.util.List on(StatusReported event) {
+                        return java.util.List.of();
+                    }
+                }
+                """).shouldBeRejected(wrongResult("React"))
+        }
+
+        @Test
+        fun `of '@React' returning a list of a wildcard with no upper bound`() {
+            java("""
+                class Handler extends AbstractEventReactor {
+                    @React
+                    java.util.List<? super StatusReported> on(StatusReported event) {
+                        return java.util.List.of();
+                    }
+                }
+                """).shouldBeRejected(wrongResult("React"))
+        }
+
+        @Test
+        fun `of '@React' returning an array`() {
+            kotlin("""
+                internal class Handler : AbstractEventReactor() {
+                    @React
+                    fun on(event: StatusReported): Array<StatusReported> = arrayOf(event)
+                }
+                """).shouldBeRejected(wrongResult("React"))
+        }
+
+        /**
+         * A class with no type parameters has no elements for the runtime, so it matches
+         * the rule which prohibits rejections.
+         */
+        @Test
+        fun `of '@React' returning an iterable class with no type parameters`() {
+            kotlin("""
+                internal class Reactions : ArrayList<NoReaction>()
+
+                internal class Handler : AbstractEventReactor() {
+                    @React
+                    fun on(event: StatusReported): Reactions = Reactions()
+                }
+                """).shouldBeRejected(wrongResult("React"))
+        }
+
+        @Test
+        fun `of '@Subscribe' returning a value`() {
+            java("""
+                class Handler extends AbstractSubscriber {
+                    @Subscribe
+                    NoReaction on(StatusReported event) {
+                        return NoReaction.getDefaultInstance();
+                    }
+                }
+                """).shouldBeRejected(wrongResult("Subscribe"))
+        }
+
+        @Test
+        fun `of '@Subscribe' returning nullable 'Unit'`() {
+            kotlin("""
+                internal class Handler : AbstractSubscriber() {
+                    @Subscribe
+                    fun on(event: StatusReported): Unit? = null
+                }
+                """).shouldBeRejected(wrongResult("Subscribe"))
+        }
+
+        @Test
+        fun `of '@Subscribe' returning nullable 'Unit' via a type alias`() {
+            kotlin("""
+                private typealias Done = Unit
+
+                internal class Handler : AbstractSubscriber() {
+                    @Subscribe
+                    fun on(event: StatusReported): Done? = null
+                }
+                """).shouldBeRejected(wrongResult("Subscribe"))
+        }
+
+        @Test
+        fun `and wrong parameters of a suspending function`() {
+            val source = kotlin("""
+                internal class Handler : AbstractSubscriber() {
+                    @Subscribe
+                    suspend fun on(event: StatusReported) = Unit
+                }
+                """)
+            val result = compile(source)
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContain wrongResult("Subscribe")
+            result.messages shouldContain wrongParameters("Subscribe")
+            shouldThrow<SignatureMismatchException> { source.buildModel() }
+        }
+    }
+
+    @Nested inner class
+    `accept the result` {
+
+        @Test
+        fun `of '@Assign'`() {
+            kotlin("""
+                internal class Handler : AbstractAssignee() {
+                    @Assign
+                    fun handle(
+                        command: RegisterDevice
+                    ): Pair<DeviceRegistered, Optional<StatusReported>> = TODO()
+
+                    @Assign
+                    fun handle(command: ReportStatus): List<EventMessage> = listOf()
+                }
+                """).shouldBeAccepted()
+        }
+
+        @Test
+        fun `of '@Assign' being an iterable class with no type parameters`() {
+            kotlin("""
+                internal class Reports : ArrayList<StatusReported>()
+
+                internal class Handler : AbstractAssignee() {
+                    @Assign
+                    fun handle(command: ReportStatus): Reports = Reports()
+                }
+                """).shouldBeAccepted()
+        }
+
+        @Test
+        fun `of '@Command'`() {
+            java("""
+                class Handler extends AbstractCommander {
+                    @Command
+                    RegisterDevice handle(ReportStatus command) {
+                        return RegisterDevice.getDefaultInstance();
+                    }
+
+                    @Command
+                    Optional<RegisterDevice> on(StatusReported event) {
+                        return Optional.empty();
+                    }
+
+                    @Command
+                    DoNothing on(DeviceRegistered event) {
+                        return DoNothing.getDefaultInstance();
+                    }
+                }
+                """).shouldBeAccepted()
+        }
+
+        @Test
+        fun `of '@React'`() {
+            java("""
+                class Handler extends AbstractEventReactor {
+                    @React
+                    Iterable<? extends EventMessage> on(StatusReported event) {
+                        return java.util.List.of();
+                    }
+
+                    @React
+                    Optional<NoReaction> on(DeviceRegistered event) {
+                        return Optional.empty();
+                    }
+                }
+                """).shouldBeAccepted()
+        }
+
+        @Test
+        fun `given via a generic type alias`() {
+            kotlin("""
+                private typealias Maybe<A, B> = Pair<B, Optional<A>>
+
+                private typealias Reports = Maybe<StatusReported, DeviceRegistered>
+
+                internal class Handler : AbstractEventReactor() {
+                    @React
+                    internal fun on(event: StatusReported): Reports = TODO()
+                }
+                """).shouldBeAccepted()
+        }
+
+        @Test
+        fun `deriving from a type alias`() {
+            kotlin("""
+                private typealias Signal = EventMessage
+
+                internal interface DeviceEvent : Signal
+
+                internal class Handler : AbstractEventReactor() {
+                    @React
+                    fun on(event: StatusReported): Optional<DeviceEvent> = Optional.empty()
+                }
+                """).shouldBeAccepted()
+        }
+
+        @Test
+        fun `given as a type variable`() {
+            kotlin("""
+                internal class Handler : AbstractEventReactor() {
+                    @React
+                    fun <E : EventMessage> on(event: StatusReported): List<E> = listOf()
+
+                    @React
+                    fun <L : List<EventMessage>> on(event: DeviceRegistered): L = TODO()
+                }
+                """).shouldBeAccepted()
+        }
+    }
+
+    @Nested inner class
+    `report a prohibited exception` {
+
+        @Test
+        fun `in the 'throws' clause`() {
+            java("""
+                class Handler extends AbstractAssignee {
+                    static class Failure extends Exception {
+                    }
+
+                    @Assign
+                    StatusReported handle(ReportStatus command)
+                            throws EntityAlreadyArchived, Failure, Throwable {
+                        return StatusReported.getDefaultInstance();
+                    }
+                }
+                """).shouldBeRejected(
+                " - Error: The method throws `$HANDLER${'$'}Failure`, `java.lang.Throwable`." +
+                        " Only `io.spine.base.RejectionThrowable` is allowed for this kind" +
+                        " of methods."
+            )
+        }
+
+        @Test
+        fun `in '@Throws'`() {
+            kotlin("""
+                internal class Handler : AbstractSubscriber() {
+                    @Subscribe
+                    @Throws(IllegalStateException::class)
+                    fun on(event: StatusReported) = Unit
+                }
+                """).shouldBeRejected(
+                " - Error: The method throws `java.lang.IllegalStateException`." +
+                        " Throwing is not allowed for this kind of methods."
+            )
+        }
+
+        @Test
+        fun `being a rejection, if the receptor reacts to an event`() {
+            kotlin("""
+                internal class Handler : AbstractCommander() {
+                    @Command
+                    @Throws(EntityAlreadyArchived::class)
+                    fun on(event: StatusReported): ReportStatus =
+                        ReportStatus.getDefaultInstance()
+                }
+                """).shouldBeRejected(
+                " - Error: The method throws" +
+                        " `io.spine.server.entity.rejection.EntityAlreadyArchived`." +
+                        " Throwing is not allowed for this kind of methods."
+            )
+        }
+    }
+
+    @Test
+    fun `accept a rejection thrown by a receptor of a command`() {
+        kotlin("""
+            internal class Handler : AbstractAssignee() {
+                @Assign
+                @Throws(EntityAlreadyArchived::class)
+                fun handle(command: ReportStatus): StatusReported =
+                    StatusReported.getDefaultInstance()
+            }
+            """).shouldBeAccepted()
+        java("""
+            class Handler extends AbstractCommander {
+                @Command
+                RegisterDevice handle(ReportStatus command) throws EntityAlreadyArchived {
+                    return RegisterDevice.getDefaultInstance();
+                }
+            }
+            """).shouldBeAccepted()
+    }
+
+    @Nested inner class
+    `warn about the access modifier` {
+
+        @Test
+        fun `'public' in Kotlin`() {
+            val messages = kotlin("""
+                class Handler : AbstractSubscriber() {
+                    @Subscribe
+                    fun on(event: StatusReported) = Unit
+                }
+                """).shouldBeAccepted()
+
+            messages shouldContain
+                    "The method `$HANDLER.on(StatusReported)` is declared with an issue:"
+            messages shouldContainOnlyOnce wrongModifier("public", "Subscribe")
+            messages shouldNotContain "would fail at runtime"
+        }
+
+        @Test
+        fun `'private' in Kotlin`() {
+            val messages = kotlin("""
+                internal class Handler : AbstractSubscriber() {
+                    @Subscribe
+                    private fun on(event: StatusReported) = Unit
+                }
+                """).shouldBeAccepted()
+
+            messages shouldContainOnlyOnce wrongModifier("`private`", "Subscribe")
+        }
+
+        @Test
+        fun `'public' in Java, even if the class is package-private`() {
+            val messages = java("""
+                class Handler extends AbstractSubscriber {
+                    @Subscribe
+                    public void on(StatusReported event) {
+                    }
+                }
+                """).shouldBeAccepted()
+
+            messages shouldContainOnlyOnce wrongModifier("public", "Subscribe")
+        }
+
+        @Test
+        fun `'protected' of a method which overrides nothing`() {
+            val messages = java("""
+                class Handler extends AbstractSubscriber {
+                    @Subscribe
+                    protected void on(StatusReported event) {
+                    }
+                }
+                """).shouldBeAccepted()
+
+            messages shouldContainOnlyOnce wrongModifier("`protected`", "Subscribe")
+        }
+
+        @Test
+        fun `even if misplaced receptors are suppressed`() {
+            val messages = kotlin("""
+                @Suppress("MisplacedReceptorAnnotation")
+                class Handler : AbstractSubscriber() {
+                    @Subscribe
+                    fun on(event: StatusReported) = Unit
+                }
+                """).shouldBeAccepted()
+
+            messages shouldContainOnlyOnce wrongModifier("public", "Subscribe")
+        }
+    }
+
+    @Nested inner class
+    `not warn about the access modifier` {
+
+        @Test
+        fun `'internal', given by the function or by its class`() {
+            val ofFunction = kotlin("""
+                class Handler : AbstractSubscriber() {
+                    @Subscribe
+                    internal fun on(event: StatusReported) = Unit
+                }
+                """)
+            val ofClass = kotlin("""
+                internal class Handler : AbstractSubscriber() {
+                    @Subscribe
+                    fun on(event: StatusReported) = Unit
+                }
+                """)
+
+            ofFunction.shouldBeAccepted() shouldNotContain "The access modifier is"
+            ofClass.shouldBeAccepted() shouldNotContain "The access modifier is"
+        }
+
+        @Test
+        fun `of a package-private method`() {
+            java("""
+                class Handler extends AbstractSubscriber {
+                    @Subscribe
+                    void on(StatusReported event) {
+                    }
+                }
+                """).shouldBeAccepted() shouldNotContain "The access modifier is"
+        }
+
+        @Test
+        fun `'protected' of a method which fulfills a contract`() {
+            val kotlinSource = kotlin("""
+                abstract class Base<E : EventMessage> : AbstractSubscriber() {
+                    @ContractFor(handler = Subscribe::class)
+                    protected abstract fun on(event: E)
+                }
+
+                class Handler : Base<StatusReported>() {
+                    @Subscribe
+                    override fun on(event: StatusReported) = Unit
+                }
+                """)
+            val javaSource = java("""
+                abstract class Base extends AbstractSubscriber {
+                    @ContractFor(handler = Subscribe.class)
+                    protected abstract void on(StatusReported event);
+                }
+
+                class Handler extends Base {
+                    @Override
+                    @Subscribe
+                    protected void on(StatusReported event) {
+                    }
+                }
+                """)
+
+            kotlinSource.shouldBeAccepted() shouldNotContain "The access modifier is"
+            javaSource.shouldBeAccepted() shouldNotContain "The access modifier is"
+        }
+    }
+
+    @Test
+    fun `report a wrong signature even if misplaced receptors are suppressed`() {
+        kotlin("""
+            @Suppress("MisplacedReceptorAnnotation")
+            internal class Handler : AbstractSubscriber() {
+                @Subscribe
+                fun on(command: ReportStatus) = Unit
+            }
+            """).shouldBeRejected(wrongParameters("Subscribe"))
+    }
+
+    @Test
+    fun `not check the signatures in an abstract class`() {
+        kotlin("""
+            abstract class Base<E : EventMessage> : AbstractEventReactor() {
+                @React
+                abstract fun on(event: E): Any
+            }
+
+            internal class Handler : Base<StatusReported>() {
+                @React
+                override fun on(event: StatusReported): NoReaction =
+                    NoReaction.getDefaultInstance()
+            }
+            """).shouldBeAccepted()
+    }
+
+    @Test
+    fun `report only the deprecated result of a receptor with a wrong signature`() {
+        val result = compile(kotlin("""
+            class Handler : AbstractEventReactor() {
+                @Suppress("DEPRECATION")
+                @React
+                fun on(command: ReportStatus): io.spine.server.model.Nothing =
+                    io.spine.server.model.Nothing.getDefaultInstance()
+            }
+            """))
+
+        result.exitCode shouldBe COMPILATION_ERROR
+        result.messages shouldContain "returns the deprecated `io.spine.server.model.Nothing`"
+        result.messages shouldNotContain "is declared with"
+    }
+
+    @Test
+    fun `report only the placement of a misplaced receptor with a wrong signature`() {
+        val result = compile(kotlin("""
+            class Handler : AbstractEventReactor() {
+                @Subscribe
+                fun on(command: ReportStatus): Int = 0
+            }
+            """))
+
+        result.exitCode shouldBe COMPILATION_ERROR
+        result.messages shouldContain "event reactors do not subscribe to events"
+        result.messages shouldNotContain "is declared with"
+    }
+
+    @Test
+    fun `check a receptor taking a type generated in a later round`() {
+        val generator = SourceGeneratingProvider("Report", """
+            package io.spine.given.devices
+
+            typealias Report = io.spine.given.devices.commands.ReportStatus
+            """.trimIndent())
+        val result = newCompilation(generator, ReceptorPlacementProcessorProvider())
+            .apply {
+                sources = listOf(kotlin("""
+                    internal class Handler : AbstractSubscriber() {
+                        @Subscribe
+                        fun on(report: Report) = Unit
+                    }
+                    """))
+            }.compileSilently()
+
+        result.exitCode shouldBe COMPILATION_ERROR
+        result.messages shouldContainOnlyOnce wrongParameters("Subscribe")
+    }
+}

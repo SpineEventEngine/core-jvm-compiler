@@ -50,11 +50,13 @@ The repo is a multi-module Gradle build
   `ksp` infrastructure. Also hosts the KSP check that rejects receptors
   the runtime would reject: those placed where the runtime never calls them,
   such as `@Subscribe` functions in process managers, static methods, and
-  property accessors, and those returning the deprecated `Nothing` or
-  `DoNothing`. It shares the rules and the messages with the runtime through
-  `@Receptors`, `MisplacedReceptorAnnotations`, and `DeprecatedResults` of
-  the CoreJvm server. Each error names the error the class would fail with
-  at runtime, such as `MisplacedReceptorAnnotationError`.
+  property accessors, those returning the deprecated `Nothing` or `DoNothing`,
+  and those with wrong parameters, results, or exceptions. An access modifier
+  that the runtime does not recommend is a warning. The check shares the rules
+  and the messages with the runtime through `@Receptors`,
+  `MisplacedReceptorAnnotations`, `DeprecatedResults`, `ReceptorRules`, and
+  `SignatureTexts` of the CoreJvm server. Each error names the error the class
+  would fail with at runtime, such as `MisplacedReceptorAnnotationError`.
 - `*-tests` — paired test-only modules for feature modules. They exist
   because tests need vanilla (non-enhanced) Protobuf code; see
   [`TESTING.md`](../TESTING.md) for the rationale.

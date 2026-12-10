@@ -55,8 +55,26 @@ receptor that the runtime of CoreJvm rejects, with the same wording as the runti
   - [x] Suppression: static and accessor cases honour the misplaced-annotation IDs;
         deprecated results are not suppressible, as at runtime.
   - [x] Specs in `ReceptorDeclarationSpec`, Java and Kotlin.
-- [ ] Phase 2 (next PR): signature rules (parameters, results, ignored results,
-      throwables, access modifiers) from `ReceptorRules`, with `signatureMismatch` texts.
+- [x] Phase 2 (PR stacked on #150): signatures, from `ReceptorRules`.
+  - [x] Check each correctly placed receptor of a concrete class. The runtime scans only
+        the methods declared in the class whose model it builds, so the receptors of abstract
+        classes, such as `handle(C)` of `SingleCommandAssignee<C>`, are not checked.
+  - [x] A deprecated result goes first and hides the signature problems, as at runtime.
+  - [x] Compare the types after erasure: the first bound of a type variable, the expanded
+        type alias, an extension receiver as the first parameter, an array for `vararg`.
+  - [x] Parameters: `ParamsRule` with `IMPLEMENTING` (a class, not an interface) and
+        `EXACTLY`. The `(entity)` option is not visible to KSP; `EntityState` stands for it.
+  - [x] Results: the algorithm of `ReturnTypes` and `TypeMatcher`: the raw class has the
+        shape, and each own type parameter, with `Optional` unpacked, is of the type.
+        A class with no own type parameters matches any element type, so `@React` rejects it
+        because of the prohibited rejections.
+  - [x] Exceptions: `Resolver.getJvmCheckedException()` for `throws` and `@Throws`.
+  - [x] Access modifiers: warnings, with no sentence about the runtime failure unless
+        there are errors too, since the runtime only logs them.
+  - [x] No suppression: the runtime has none for signatures.
+  - [x] Defer a receptor until the types of its signature are resolved.
+  - [x] `ReceptorSignatureSpec`, comparing the errors with the ones of the runtime.
+  - [x] Fix the fixtures of the other specs which the new rules reject.
 - [ ] Phase 3 (next PR): argument filters, clashing filters, duplicate receptors.
 - [ ] Build once; open a new PR from `claude/angry-hofstadter-945a6d` (PR #149 was closed).
 
@@ -67,3 +85,8 @@ receptor that the runtime of CoreJvm rejects, with the same wording as the runti
   Maven Local (106 tests). Known gaps, left to the runtime: static receptors of library
   superclasses, receptor annotations on accessors of interface properties, and deprecated
   results of interface functions.
+- 2026-12-10 — phase 2 implemented in `SignatureCheck`, `RuleMatcher`, `JvmSignature`, and
+  `JvmTypes`. `ReceptorSignatureSpec` passes each class to the runtime model too, so the spec
+  fails if the compile-time rules or texts differ from the ones of CoreJvm. Known gaps, left to
+  the runtime: a `protected` receptor overriding a method without `@ContractFor`, and the
+  `(entity)` option of a state whose class implements `EntityState` without it.

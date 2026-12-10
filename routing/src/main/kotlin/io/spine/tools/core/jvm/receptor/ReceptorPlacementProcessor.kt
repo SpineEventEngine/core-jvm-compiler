@@ -30,7 +30,8 @@ import io.spine.server.model.PropertyAccessor
 import io.spine.server.model.Receptors
 
 /**
- * Reports receptors that the runtime would never call because of where they are declared.
+ * Reports receptors that the runtime would never call because of where they are declared,
+ * and the ones it would reject because of their signatures.
  *
  * The processor reports the cases that the runtime rejects when it builds the model
  * of a handler class, as far as they are visible in the sources of the compiled module.
@@ -70,6 +71,9 @@ import io.spine.server.model.Receptors
  * a receptor annotation with no problem of the placement. Otherwise, the runtime rejects
  * the placement, or ignores the function, before it checks the result.
  *
+ * A receptor of a concrete class which passes these checks is checked for its parameters,
+ * result, exceptions, and access modifier. See [SignatureCheck].
+ *
  * An interface has no base class, so a function of an interface annotated with
  * an annotation that the base class of an implementing class does not support is reported
  * at the concrete class, together with the inherited receptors.
@@ -85,6 +89,7 @@ import io.spine.server.model.Receptors
  * The same annotation on a class, or on a declaration or file enclosing it, turns off
  * the check of inherited receptors for the class. See [InheritedReceptors] for the details.
  * A deprecated result cannot be suppressed, as there is no reason to keep one.
+ * Neither can a wrong signature, as the runtime has no such suppression.
  *
  * The check is skipped if [Receptors] is not in the compilation classpath.
  * This is the case for a module that does not depend on the server.
@@ -97,8 +102,9 @@ internal class ReceptorPlacementProcessor(
     /**
      * Enables all the API features of KSP, which KSP recommends for every processor.
      *
-     * The check reads the supertypes of classes and the annotations of their
-     * functions, so neither of these features affects it.
+     * The check of the signatures needs context parameters, which are the first
+     * parameters of a method. The processor does not read backing fields, so enabling
+     * them does not affect it.
      */
     override val apiFeatures: ApiFeatures = buildApiFeatures {
         enableBackingFields = true
@@ -133,13 +139,16 @@ internal class ReceptorPlacementProcessor(
         // A symbol with several receptor annotations is deferred only once.
         val deferred = mutableSetOf<KSAnnotated>()
         // A function with several receptor annotations is checked for its result only once.
-        val resultChecked = mutableSetOf<KSFunctionDeclaration>()
+        val results = mutableMapOf<KSFunctionDeclaration, ResultCheck>()
+        val signatures = SignatureCheck(resolver, logger)
         for (annotation in Receptors.all) {
             val (checkable, waiting) = resolver
                 .getSymbolsWithAnnotation(annotation.canonicalName)
                 .partition { it.hasResolvedDeclaringClass() }
             deferred += checkable.filterIsInstance<KSFunctionDeclaration>()
-                .filterNot { it.check(annotation, resultChecked) }
+                .filterNot {
+                    it.check(annotation = annotation, results = results, signatures = signatures)
+                }
             checkable.mapNotNull { it.property }
                 .distinctBy { it.identity }
                 .forEach { it.checkAccessors(annotation, resolver) }
@@ -150,32 +159,36 @@ internal class ReceptorPlacementProcessor(
 
     /**
      * Checks the placement of this function annotated with the given [annotation],
-     * and, once per function, its result type.
+     * then, once per function, its result for deprecated types, and then its signature.
      *
-     * @param resultChecked The functions whose result types are already checked.
-     *   The function is added to them if its result type is checked now.
-     * @return `false` if the result type of the function is not resolved yet,
+     * Like the runtime, stops at the first of these checks that fails.
+     *
+     * @param results The outcomes of the checks of the results made in this round.
+     * @param signatures The check of the signatures.
+     * @return `false` if a type in the signature of the function is not resolved yet,
      *   so the function is to be checked again in the next round, `true` otherwise.
      */
     private fun KSFunctionDeclaration.check(
         annotation: Class<out Annotation>,
-        resultChecked: MutableSet<KSFunctionDeclaration>
+        results: MutableMap<KSFunctionDeclaration, ResultCheck>,
+        signatures: SignatureCheck
     ): Boolean {
-        val base = checkPlacement(annotation)
-        if (base == null || this in resultChecked) {
-            return true
+        val base = checkPlacement(annotation) ?: return true
+        return when (results.getOrPut(this) { checkResult(base) }) {
+            ResultCheck.PASSED -> signatures.check(
+                function = this,
+                base = base,
+                annotation = annotation
+            )
+            ResultCheck.DEPRECATED -> true
+            ResultCheck.UNRESOLVED -> false
         }
-        val checked = checkResult(base)
-        if (checked) {
-            resultChecked += this
-        }
-        return checked
     }
 
     /**
      * Tells if all the supertypes of the class declaring this symbol are resolved.
      *
-     * The check of a symbol reads nothing but these supertypes. If one of them
+     * The check of the placement reads nothing but these supertypes. If one of them
      * is not available yet, for example, because another processor generates it
      * in a later round, the check could not tell the base class of the class,
      * so the symbol is deferred.
@@ -232,17 +245,18 @@ internal class ReceptorPlacementProcessor(
      * The result type may refer to a type which is not resolved yet, such as a class that
      * another processor generates in a later round. If the type has no deprecated type
      * but such a type, the check is not conclusive, and the receptor is to be deferred.
-     *
-     * @return `true` if the result type is checked, `false` if the receptor is to be
-     *   checked again in the next round.
      */
-    private fun KSFunctionDeclaration.checkResult(base: BaseClass): Boolean {
+    private fun KSFunctionDeclaration.checkResult(base: BaseClass): ResultCheck {
         val search = TypeSearch(DeprecatedResultError.replacements.keys)
         val deprecated = returnType?.resolve()?.let(search::find)
         if (deprecated != null) {
             logger.error(base.deprecatedResultError(this, deprecated), this)
         }
-        return deprecated != null || !search.metUnresolved
+        return when {
+            deprecated != null -> ResultCheck.DEPRECATED
+            search.metUnresolved -> ResultCheck.UNRESOLVED
+            else -> ResultCheck.PASSED
+        }
     }
 
     /**
@@ -320,4 +334,25 @@ internal class ReceptorPlacementProcessor(
             BaseClass.of(cls)?.let { base -> inheritedReceptors.check(cls, base) }
         }
     }
+}
+
+/**
+ * The outcome of checking the result type of a receptor for deprecated signal types.
+ */
+private enum class ResultCheck {
+
+    /**
+     * The type has no deprecated signal types.
+     */
+    PASSED,
+
+    /**
+     * The type has a deprecated signal type, which is reported.
+     */
+    DEPRECATED,
+
+    /**
+     * The type refers to a type which is not resolved yet, so the check is not conclusive.
+     */
+    UNRESOLVED
 }

@@ -55,13 +55,28 @@ private fun Sequence<KSDeclaration>.classes(): Sequence<KSClassDeclaration> =
         .flatMap { sequenceOf(it) + it.declarations.classes() }
 
 /**
+ * Obtains the binary name of this class, which [Class.forName] takes,
+ * or `null` if the class has no qualified name.
+ *
+ * Unlike the qualified name, the binary name separates a nested class
+ * from its enclosing class with `$`.
+ */
+internal val KSClassDeclaration.binaryName: String?
+    get() {
+        val qualified = qualifiedName?.asString() ?: return null
+        val pkg = packageName.asString()
+        val prefix = if (pkg.isEmpty()) "" else "$pkg."
+        return prefix + qualified.removePrefix(prefix).replace('.', '$')
+    }
+
+/**
  * Tells if an instance of this class may be created, so that the runtime may
  * build the model of the class.
  *
  * A sealed class of Kotlin is abstract, while a sealed class of Java is abstract
  * only if it is declared so.
  */
-private val KSClassDeclaration.isConcrete: Boolean
+internal val KSClassDeclaration.isConcrete: Boolean
     get() = classKind == ClassKind.OBJECT ||
             (classKind == ClassKind.CLASS && !isAbstract() && !isKotlinSealed)
 
@@ -134,7 +149,7 @@ private fun KSClassDeclaration.directSupertypes(): Sequence<KSClassDeclaration> 
  * Obtains the class declared by this declaration, resolving a type alias
  * to the class it stands for, or `null` if this is not a class.
  */
-private fun KSDeclaration.actualClass(): KSClassDeclaration? =
+internal fun KSDeclaration.actualClass(): KSClassDeclaration? =
     when (this) {
         is KSTypeAlias -> findActualType()
         else -> this as? KSClassDeclaration
