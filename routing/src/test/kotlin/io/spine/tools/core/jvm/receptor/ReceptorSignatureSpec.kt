@@ -119,6 +119,14 @@ internal class ReceptorSignatureSpec {
         /**
          * Tells that the parameters are wrong, as the runtime does.
          */
+        private fun typeParameters(vararg names: String): String {
+            val list = names.joinToString { "`$it`" }
+            val declares =
+                if (names.size == 1) "the type parameter $list" else "type parameters $list"
+            return " - Error: The method declares $declares." +
+                    " Receptors cannot have type parameters."
+        }
+
         private fun wrongParameters(annotation: String) =
             " - Error: Invalid parameter types. Please refer to the documentation of" +
                     " `@$annotation` for allowed types of parameters."
@@ -321,8 +329,10 @@ internal class ReceptorSignatureSpec {
             result.exitCode shouldBe COMPILATION_ERROR
             // Unlike the runtime, the processor names the type variable, not its bound.
             result.messages shouldContain "`$HANDLER.on(E)`"
-            result.messages shouldContain wrongParameters("React")
+            val problems = typeParameters("E") + System.lineSeparator() + wrongParameters("React")
+            result.messages shouldContain problems
             shouldThrow<SignatureMismatchException> { source.buildModel() }
+                .message shouldContain problems
         }
 
         @Test
@@ -368,8 +378,11 @@ internal class ReceptorSignatureSpec {
             val result = compile(source)
 
             result.exitCode shouldBe COMPILATION_ERROR
-            result.messages shouldContainOnlyOnce wrongParameters("Subscribe")
+            val problems = typeParameters("T") + System.lineSeparator() +
+                    wrongParameters("Subscribe")
+            result.messages shouldContainOnlyOnce problems
             shouldThrow<SignatureMismatchException> { source.buildModel() }
+                .message shouldContain problems
         }
 
         @Test
@@ -473,17 +486,13 @@ internal class ReceptorSignatureSpec {
         }
 
         @Test
-        fun `given via a type alias or a type variable bound by a class`() {
+        fun `given via a type alias`() {
             kotlin("""
                 private typealias Reported = StatusReported
 
                 internal class Handler : AbstractSubscriber() {
                     @Subscribe
                     fun on(event: Reported) = Unit
-
-                    @Suppress("FINAL_UPPER_BOUND")
-                    @Subscribe
-                    fun <E : DeviceRegistered> on(event: E) = Unit
                 }
                 """).shouldBeAccepted()
         }
@@ -732,7 +741,7 @@ internal class ReceptorSignatureSpec {
                     @Subscribe
                     fun <U : Unit> on(event: StatusReported): U = Unit as U
                 }
-                """).shouldBeRejected(wrongResult("Subscribe"))
+                """).shouldBeRejected(typeParameters("U"), wrongResult("Subscribe"))
         }
 
         @Test
@@ -906,17 +915,6 @@ internal class ReceptorSignatureSpec {
         }
 
         @Test
-        fun `having a type variable which refers to itself`() {
-            kotlin("""
-                internal class Handler : AbstractEventReactor() {
-                    @React
-                    fun <E> on(event: StatusReported): List<E>
-                        where E : EventMessage, E : Comparable<E> = listOf()
-                }
-                """).shouldBeAccepted()
-        }
-
-        @Test
         fun `having a type alias as its element`() {
             kotlin("""
                 private typealias Reported = StatusReported
@@ -939,19 +937,6 @@ internal class ReceptorSignatureSpec {
                 internal class Handler : AbstractEventReactor() {
                     @React
                     fun on(event: StatusReported): Optional<DeviceEvent> = Optional.empty()
-                }
-                """).shouldBeAccepted()
-        }
-
-        @Test
-        fun `given as a type variable`() {
-            kotlin("""
-                internal class Handler : AbstractEventReactor() {
-                    @React
-                    fun <E : EventMessage> on(event: StatusReported): List<E> = listOf()
-
-                    @React
-                    fun <L : List<EventMessage>> on(event: DeviceRegistered): L = TODO()
                 }
                 """).shouldBeAccepted()
         }
@@ -1296,6 +1281,77 @@ internal class ReceptorSignatureSpec {
                     }
                 }
                 """).shouldBeAccepted() shouldNotContain "The access modifier is"
+        }
+    }
+
+    @Nested inner class
+    `report type parameters` {
+
+        @Test
+        fun `of a parameter bound by a class`() {
+            val source = kotlin("""
+                internal class Handler : AbstractSubscriber() {
+                    @Suppress("FINAL_UPPER_BOUND")
+                    @Subscribe
+                    fun <E : DeviceRegistered> on(event: E) = Unit
+                }
+                """)
+            val result = compile(source)
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContainOnlyOnce typeParameters("E")
+            result.messages shouldNotContain "Invalid parameter types"
+            shouldThrow<SignatureMismatchException> { source.buildModel() }
+                .message.shouldNotBeNull().lines().drop(1) shouldBe listOf(typeParameters("E"))
+        }
+
+        @Test
+        fun `of a result which refers to itself`() {
+            kotlin("""
+                internal class Handler : AbstractEventReactor() {
+                    @React
+                    fun <E> on(event: StatusReported): List<E>
+                        where E : EventMessage, E : Comparable<E> = listOf()
+                }
+                """).shouldBeRejected(typeParameters("E"))
+        }
+
+        @Test
+        fun `of a result`() {
+            kotlin("""
+                internal class Handler : AbstractEventReactor() {
+                    @React
+                    fun <L : List<EventMessage>> on(event: DeviceRegistered): L = TODO()
+                }
+                """).shouldBeRejected(typeParameters("L"))
+        }
+
+        @Test
+        fun `in the order of their declaration`() {
+            java("""
+                class Handler extends AbstractEventReactor {
+                    @React
+                    <E extends EventMessage, C> java.util.List<E> on(StatusReported event) {
+                        return java.util.List.of();
+                    }
+                }
+                """).shouldBeRejected(typeParameters("E", "C"))
+        }
+
+        @Test
+        fun `but not those of the class`() {
+            kotlin("""
+                abstract class Base<E : EventMessage> : AbstractEventReactor() {
+                    @ContractFor(handler = React::class)
+                    protected abstract fun on(event: E): NoReaction
+                }
+
+                class Handler : Base<StatusReported>() {
+                    @React
+                    override fun on(event: StatusReported): NoReaction =
+                        NoReaction.getDefaultInstance()
+                }
+                """).shouldBeAccepted()
         }
     }
 

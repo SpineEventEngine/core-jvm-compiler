@@ -29,6 +29,7 @@ import io.spine.server.model.contractNotMarked
 import io.spine.server.model.parametersMismatch
 import io.spine.server.model.prohibitedException
 import io.spine.server.model.returnTypeMismatch
+import io.spine.server.model.typeParameters
 
 /**
  * Reports the receptors whose signatures break the [rules][ReceptorRules] of
@@ -36,9 +37,10 @@ import io.spine.server.model.returnTypeMismatch
  *
  * The check applies the same rules as the runtime and uses the same texts:
  *
- *  1. The type of the result, the types of the parameters, and the exceptions a receptor
- *     declares must match the rules. Otherwise, the runtime rejects the class with
- *     [SignatureMismatchException], so the problems are reported as one error.
+ *  1. A receptor may not declare type parameters. The type of the result, the types of
+ *     the parameters, and the exceptions a receptor declares must match the rules.
+ *     Otherwise, the runtime rejects the class with [SignatureMismatchException], so
+ *     the problems are reported as one error, in the order the runtime lists them.
  *  2. The access modifier should be one of the recommended ones. Otherwise, the runtime
  *     logs a warning, so the problem is reported as a warning. If the receptor has errors
  *     too, the warning is listed after them, as the runtime does.
@@ -133,6 +135,7 @@ internal class SignatureCheck(
         val name = annotation.simpleName
         // The order is the one in which the runtime lists the problems.
         val errors = listOfNotNull(
+            signature.typeParametersError(),
             returnTypeMismatch(name).takeUnless { matcher.allowsResult(rules, signature) },
             parametersMismatch(name).takeUnless { matcher.allowsParameters(rules, signature) },
             rules.prohibitedExceptionOf(signature)
@@ -186,6 +189,18 @@ internal class SignatureCheck(
             )
         }
     }
+
+    /**
+     * Describes the type parameters which the function of this signature declares,
+     * or returns `null` if there are none.
+     *
+     * The type parameters of the class with the method do not count.
+     */
+    private fun JvmSignature.typeParametersError(): String? =
+        function.typeParameters
+            .map { it.name.asString() }
+            .takeIf { it.isNotEmpty() }
+            ?.let(::typeParameters)
 
     /**
      * Describes the exceptions of the given signature which these rules prohibit,
