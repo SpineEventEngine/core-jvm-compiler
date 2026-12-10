@@ -15,6 +15,7 @@
 package io.spine.tools.core.jvm.receptor
 
 import com.google.devtools.ksp.getAllSuperTypes
+import com.google.devtools.ksp.getDeclaredFunctions
 import com.google.devtools.ksp.symbol.KSAnnotated
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSDeclaration
@@ -65,6 +66,21 @@ internal val KSFunctionDeclaration.isStatic: Boolean
  */
 internal val KSFunctionDeclaration.modelClass: KSClassDeclaration?
     get() = classOfMethod(isStatic)
+
+/**
+ * Obtains the functions compiled to the methods of this class or interface.
+ *
+ * These are the functions it declares, and the functions of its companion object annotated
+ * with [JvmStatic], which are also compiled to static methods of this class.
+ */
+internal fun KSClassDeclaration.methodFunctions(): Sequence<KSFunctionDeclaration> {
+    val companionFunctions = declarations
+        .filterIsInstance<KSClassDeclaration>()
+        .filter { it.isCompanionObject }
+        .flatMap { it.getDeclaredFunctions() }
+        .filter { it.isStatic }
+    return getDeclaredFunctions() + companionFunctions
+}
 
 /**
  * Obtains the class to which the method compiled from this member belongs,

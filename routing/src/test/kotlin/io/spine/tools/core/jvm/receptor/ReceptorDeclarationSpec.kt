@@ -203,6 +203,57 @@ internal class ReceptorDeclarationSpec {
         }
 
         @Test
+        fun `of a companion object of an interface at the implementing class`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.core.Subscribe
+                import io.spine.given.devices.events.DeviceRegistered
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                interface StatusHandler {
+
+                    companion object {
+
+                        @JvmStatic
+                        @React
+                        fun on(event: StatusReported) = Unit
+
+                        @JvmStatic
+                        @Subscribe
+                        fun watch(event: StatusReported) = Unit
+
+                        @JvmStatic
+                        @React
+                        @Subscribe
+                        fun both(event: StatusReported) = Unit
+
+                        @React
+                        fun notStatic(event: DeviceRegistered) = Unit
+                    }
+                }
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>(),
+                    StatusHandler
+                """))
+
+            val handler = "The function `$PKG.StatusHandler"
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages.let {
+                it shouldContainOnlyOnce "$handler.on(StatusReported)` is annotated with" +
+                        " $REACT_REF, but it is static"
+                it shouldContainOnlyOnce "$handler.watch(StatusReported)` is annotated with" +
+                        " $SUBSCRIBE_REF, but process managers do not subscribe to events"
+                it shouldContainOnlyOnce "$handler.both(StatusReported)` is annotated with" +
+                        " $REACT_REF and $SUBSCRIBE_REF"
+                it shouldNotContain "notStatic"
+            }
+        }
+
+        @Test
         fun `of a superclass once, at the function`() {
             val result = compile(javaFile("AbstractProcess", """
                 package io.spine.given.devices;
@@ -1336,6 +1387,38 @@ internal class ReceptorDeclarationSpec {
                             @React
                             fun on(event: StatusReported) = Unit
                         }
+                    }
+                    """))
+            }.compileSilently()
+
+            result.shouldCompile()
+            result.messages shouldContainOnlyOnce
+                    "Misplaced receptors are not checked at compile time"
+        }
+
+        @Test
+        fun `if the server has the classes, but not a function it needs`() {
+            val tooOld = ReceptorPlacementProcessorProvider(
+                classLoader = ReceptorPlacementProcessorProvider::class.java.classLoader,
+                callLatestApi = { throw NoSuchMethodError("severalReceptorAnnotations") }
+            )
+            val result = newCompilation(tooOld).apply {
+                sources = listOf(kotlinFile("InspectionProcess", """
+                    package io.spine.given.devices
+
+                    import io.spine.core.Subscribe
+                    import io.spine.given.devices.events.StatusReported
+                    import io.spine.server.event.NoReaction
+                    import io.spine.server.event.React
+                    import io.spine.server.procman.ProcessManager
+
+                    class InspectionProcess :
+                        ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                        @React
+                        @Subscribe
+                        fun on(event: StatusReported): NoReaction =
+                            NoReaction.getDefaultInstance()
                     }
                     """))
             }.compileSilently()
