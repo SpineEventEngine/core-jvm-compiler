@@ -19,6 +19,7 @@ import io.spine.tools.compiler.ast.MessageType
 import io.spine.tools.java.javadoc.JavadocText.fromEscaped
 import io.spine.tools.java.javadoc.JavadocText.fromUnescaped
 import io.spine.tools.core.jvm.signal.rejection.Javadoc.PROTO_MESSAGE_NOTE_TEMPLATE
+import java.lang.System.lineSeparator
 
 /**
  * Pieces of Javadoc code used in the generated code of rejections.
@@ -106,7 +107,7 @@ private fun classSummaryFor(messageType: MessageType): String {
     }
     val javadoc = fromUnescaped(
         // Add line separator to simulate behavior of native Protobuf API.
-        leadingComment + System.lineSeparator())
+        leadingComment + lineSeparator())
         // Wrap the comment in `<pre>` tags similarly to how Protobuf does
         // it for Javadocs of message types.
         .inPreTags()

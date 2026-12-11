@@ -44,6 +44,7 @@ import io.spine.tools.core.jvm.routing.processor.compileSilently
 import io.spine.tools.core.jvm.routing.processor.javaFile
 import io.spine.tools.core.jvm.routing.processor.kotlinFile
 import io.spine.tools.core.jvm.routing.processor.newCompilation
+import java.lang.System.lineSeparator
 import org.intellij.lang.annotations.Language
 import org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi
 import org.junit.jupiter.api.BeforeAll
@@ -381,7 +382,7 @@ internal class ReceptorSignatureSpec {
             val result = compile(source)
 
             result.exitCode shouldBe COMPILATION_ERROR
-            val problems = typeParameters("T") + System.lineSeparator() +
+            val problems = typeParameters("T") + lineSeparator() +
                     wrongParameters("Subscribe")
             result.messages shouldContainOnlyOnce problems
             shouldThrow<SignatureMismatchException> { source.buildModel() }

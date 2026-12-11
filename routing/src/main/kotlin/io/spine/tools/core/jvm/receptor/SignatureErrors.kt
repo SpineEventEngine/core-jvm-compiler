@@ -18,6 +18,7 @@ import io.spine.server.model.ModelError
 import io.spine.server.model.SignatureMismatchException
 import io.spine.server.model.signatureMismatch
 import io.spine.string.Diags.backtick
+import java.lang.System.lineSeparator
 
 /**
  * The name of the exception that the runtime throws for a receptor with a wrong signature,
@@ -51,7 +52,7 @@ internal fun BaseClass.signatureError(
         handlerClass = null,
         error = signatureException
     )
-    return problem + System.lineSeparator() + failure
+    return problem + lineSeparator() + failure
 }
 
 /**
