@@ -1627,6 +1627,23 @@ internal class ReceptorSignatureSpec {
         }
 
         @Test
+        fun `not of an override, which inherits them`() {
+            kotlin("""
+                abstract class Base : AbstractSubscriber() {
+                    open fun on(
+                        event: StatusReported,
+                        context: EventContext = EventContext.getDefaultInstance()
+                    ) = Unit
+                }
+
+                internal class Handler : Base() {
+                    @Subscribe
+                    override fun on(event: StatusReported, context: EventContext) = Unit
+                }
+                """).shouldBeAccepted()
+        }
+
+        @Test
         fun `once for a function with generated overloads`() {
             val source = kotlin("""
                 internal class Handler : AbstractSubscriber() {

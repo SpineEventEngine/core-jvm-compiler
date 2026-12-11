@@ -19,6 +19,7 @@ import com.google.devtools.ksp.processing.Resolver
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSType
+import com.google.devtools.ksp.symbol.Modifier
 import io.spine.core.ContractFor
 import io.spine.server.model.AccessModifier
 import io.spine.server.model.ReceptorRules
@@ -209,12 +210,17 @@ internal class SignatureCheck(
      * Describes the parameters with default values which the function of this signature
      * declares, or returns `null` if there are none.
      *
+     * An override is not reported: Kotlin does not let it declare default values, and
+     * the ones it inherits are reported for the function it overrides.
+     *
      * For a function annotated with [JvmOverloads], the Kotlin compiler generates overloads
      * which drop such parameters and keep the receptor annotation. The runtime reports
      * the same error for each of them, while the function is reported once here.
      */
     private fun JvmSignature.defaultValuesError(): String? =
         function.parameters
+            .takeUnless { Modifier.OVERRIDE in function.modifiers }
+            .orEmpty()
             .filter { it.hasDefault }
             .map { it.name?.asString().orEmpty() }
             .takeIf { it.isNotEmpty() }
