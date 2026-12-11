@@ -41,12 +41,8 @@ internal class ValueClasses(function: KSFunctionDeclaration) {
     /**
      * The value classes among the types of the parameters, in the order of the parameters.
      */
-    private val taken: List<KSClassDeclaration> = (
-            function.contextParameters.map { it.type } +
-                    listOfNotNull(function.extensionReceiver) +
-                    function.parameters.map { it.type }
-            ).flatMap { valueClassesOf(it.resolve()) }
-        .distinct()
+    private val taken: List<KSClassDeclaration> =
+        function.methodParameterTypes.flatMap { valueClassesOf(it.resolve()) }.distinct()
 
     /**
      * The value classes in the type of the result.

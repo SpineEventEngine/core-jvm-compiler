@@ -26,6 +26,7 @@ import com.google.devtools.ksp.symbol.KSPropertyGetter
 import com.google.devtools.ksp.symbol.KSType
 import com.google.devtools.ksp.symbol.KSTypeAlias
 import com.google.devtools.ksp.symbol.KSTypeParameter
+import com.google.devtools.ksp.symbol.KSTypeReference
 import com.google.devtools.ksp.symbol.Modifier
 import com.google.devtools.ksp.symbol.Origin
 import com.google.protobuf.Message
@@ -85,6 +86,18 @@ internal val KSFunctionDeclaration.methodOwners: List<MethodOwner>
  */
 internal val KSFunctionDeclaration.modelClass: KSClassDeclaration?
     get() = methodOwners.lastOrNull()?.cls
+
+/**
+ * Obtains the types of the parameters of the method compiled from this function,
+ * as declared in the code.
+ *
+ * They are the types of the context parameters, the receiver, and the parameters
+ * of the function, in this order.
+ */
+internal val KSFunctionDeclaration.methodParameterTypes: List<KSTypeReference>
+    get() = contextParameters.map { it.type } +
+            listOfNotNull(extensionReceiver) +
+            parameters.map { it.type }
 
 /**
  * Obtains the functions compiled to the methods of this class or interface.

@@ -50,12 +50,8 @@ internal fun KSFunctionDeclaration.reference(owner: KSClassDeclaration? = modelC
  * @param owner The class of the method. It matters for a function of a companion object
  *   annotated with [JvmStatic], which has [two methods][methodOwners].
  */
-internal fun KSFunctionDeclaration.plainReference(owner: KSClassDeclaration?): String {
-    val parameterTypes = contextParameters.map { it.type } +
-            listOfNotNull(extensionReceiver) +
-            parameters.map { it.type }
-    return methodReference(owner = owner, name = shortName, parameterTypes = parameterTypes)
-}
+internal fun KSFunctionDeclaration.plainReference(owner: KSClassDeclaration?): String =
+    methodReference(owner = owner, name = shortName, parameterTypes = methodParameterTypes)
 
 /**
  * Obtains the reference to this property in diagnostic messages, which gives

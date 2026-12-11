@@ -207,15 +207,15 @@ internal class JvmSignature(
     /**
      * Obtains the types of the parameters of the method of this function.
      *
-     * They are the types of the context parameters, the receiver, and the parameters.
-     * A `vararg` parameter is compiled to an array.
+     * They are the [types declared in the code][methodParameterTypes], except that
+     * a `vararg` parameter is compiled to an array.
      */
-    private fun KSFunctionDeclaration.methodParameters(): List<KSType> =
-        contextParameters.map { it.type.resolve() } +
-                listOfNotNull(extensionReceiver?.resolve()) +
-                parameters.map {
-                    if (it.isVararg) arrayOf(it) else it.type.resolve()
-                }
+    private fun KSFunctionDeclaration.methodParameters(): List<KSType> {
+        val vararg = parameters.firstOrNull { it.isVararg }
+        return methodParameterTypes.map {
+            if (vararg != null && it === vararg.type) arrayOf(vararg) else it.resolve()
+        }
+    }
 
     /**
      * Obtains the type of the array to which the given `vararg` parameter is compiled.
