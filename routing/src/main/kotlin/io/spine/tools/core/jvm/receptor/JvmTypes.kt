@@ -37,10 +37,10 @@ import kotlin.reflect.KClass
 internal class JvmTypes(private val resolver: Resolver) {
 
     /**
-     * Obtains the type which the given one has at runtime, with its type arguments.
+     * Obtains the type that the given one has at runtime, with its type arguments.
      *
      * A type alias gives the type it stands for. A type variable gives its first bound
-     * which is a class, or the first of the bounds if all of them are interfaces.
+     * that is a class, or the first of the bounds if all of them are interfaces.
      * Any other type is returned as is.
      */
     fun erase(type: KSType): KSType = when (val declaration = type.declaration) {
@@ -86,7 +86,7 @@ internal class JvmTypes(private val resolver: Resolver) {
      * and `TaskAssigned`. If an element is an `Optional`, its type argument is taken instead,
      * one level deep.
      *
-     * Only the type parameters of the class itself count. So a class which extends
+     * Only the type parameters of the class itself count. So a class that extends
      * `ArrayList<TaskCreated>` and has no type parameters has no elements.
      *
      * @param type The [erased][erase] type.

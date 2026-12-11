@@ -47,7 +47,7 @@ import io.spine.server.model.typeParameters
  *  2. The access modifier should be one of the recommended ones. Otherwise, the runtime
  *     logs a warning, so the problem is reported as a warning. If the receptor has errors
  *     too, the warning is listed after them, as the runtime does.
- *  3. A `protected` receptor which fulfills a contract of a superclass must match it:
+ *  3. A `protected` receptor that fulfills a contract of a superclass must match it:
  *     the contract method must be marked with [ContractFor], and require the annotation
  *     of the receptor. Otherwise, the runtime throws
  *     [ModelError][io.spine.server.model.ModelError] while it tests the access modifier,
@@ -66,7 +66,7 @@ import io.spine.server.model.typeParameters
  * The code generated for such a state is the same, so it cannot tell the two apart.
  *
  * One rule is stricter than the runtime: a receptor may not take or return a Kotlin value
- * class, even one which wraps a signal and so is compiled to the type of the signal.
+ * class, even one that wraps a signal and so is compiled to the type of the signal.
  * The value class would hide the contract of the receptor. See [ValueClasses].
  * Such a receptor is reported before the rules of the runtime are checked.
  *
@@ -162,7 +162,7 @@ internal class SignatureCheck(
     }
 
     /**
-     * Describes the problem with the contract which the given signature fulfills,
+     * Describes the problem with the contract that the given signature fulfills,
      * or returns `null` if there is none.
      *
      * The runtime looks for the contract only for a `protected` method, while it tests
@@ -199,7 +199,7 @@ internal class SignatureCheck(
     }
 
     /**
-     * Describes the type parameters which the function of this signature declares,
+     * Describes the type parameters that the function of this signature declares,
      * or returns `null` if there are none.
      *
      * The type parameters of the class with the method do not count.
@@ -211,14 +211,14 @@ internal class SignatureCheck(
             ?.let(::typeParameters)
 
     /**
-     * Describes the parameters with default values which the function of this signature
+     * Describes the parameters with default values that the function of this signature
      * declares, or returns `null` if there are none.
      *
      * An override is not reported: Kotlin does not let it declare default values, and
      * the ones it inherits are reported for the function it overrides.
      *
      * For a function annotated with [JvmOverloads], the Kotlin compiler generates overloads
-     * which drop such parameters and keep the receptor annotation. The runtime reports
+     * that drop such parameters and keep the receptor annotation. The runtime reports
      * the same error for each of them, while the function is reported once here.
      */
     private fun JvmSignature.defaultValuesError(): String? =
@@ -231,7 +231,7 @@ internal class SignatureCheck(
             ?.let(::defaultValues)
 
     /**
-     * Describes the exceptions of the given signature which these rules prohibit,
+     * Describes the exceptions of the given signature that these rules prohibit,
      * or returns `null` if there are none.
      */
     private fun ReceptorRules.prohibitedExceptionOf(signature: JvmSignature): String? {
@@ -268,13 +268,13 @@ internal class SignatureCheck(
     private companion object {
 
         /**
-         * The name of the parameter of [ContractFor] which gives the receptor annotation
+         * The name of the parameter of [ContractFor] that gives the receptor annotation
          * required by the contract.
          */
         const val handlerParameter = "handler"
 
         /**
-         * The access modifiers which the runtime recommends for receptors of all kinds,
+         * The access modifiers that the runtime recommends for receptors of all kinds,
          * in the order it lists them.
          */
         val recommendedModifiers: List<AccessModifier> = listOf(

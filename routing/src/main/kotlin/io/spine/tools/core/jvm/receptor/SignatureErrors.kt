@@ -74,7 +74,7 @@ internal fun signatureWarning(method: String, warnings: List<String>): String =
     )
 
 /**
- * Describes the given receptor which breaks the contract it fulfills, and the runtime
+ * Describes the given receptor that breaks the contract it fulfills, and the runtime
  * failure it leads to.
  *
  * @param signature The signature of the receptor.
@@ -90,7 +90,7 @@ internal fun BaseClass.contractError(signature: JvmSignature, problem: String): 
 }
 
 /**
- * The name of the error that the runtime throws for a receptor which breaks its contract,
+ * The name of the error that the runtime throws for a receptor that breaks its contract,
  * wrapped in backticks.
  */
 private val modelError: String = backtick(ModelError::class.java.simpleName)

@@ -23,10 +23,10 @@ import com.google.devtools.ksp.symbol.Modifier
 import io.spine.string.Diags.backtick
 
 /**
- * The Kotlin value classes which a receptor takes or returns.
+ * The Kotlin value classes that a receptor takes or returns.
  *
  * Receptors must take and return signal types directly, so that their contract is visible
- * in their signatures. A value class which wraps a signal is compiled to the type of
+ * in their signatures. A value class that wraps a signal is compiled to the type of
  * the signal, so the runtime would accept such a receptor, but the compile-time check
  * rejects it.
  *
@@ -57,7 +57,7 @@ internal class ValueClasses(function: KSFunctionDeclaration) {
         get() = taken.isNotEmpty() || returned.isNotEmpty()
 
     /**
-     * Describes the receptor which takes or returns value classes.
+     * Describes the receptor that takes or returns value classes.
      *
      * @param reference The reference to the receptor, wrapped in backticks.
      */
@@ -79,7 +79,7 @@ internal class ValueClasses(function: KSFunctionDeclaration) {
          *
          * A type declared via a type alias is replaced with the type for which the alias
          * stands, in which the parameters of the alias are replaced with the given
-         * arguments. An argument which the alias does not use is not searched.
+         * arguments. An argument that the alias does not use is not searched.
          *
          * @param type The type to search.
          * @param arguments The value classes of the arguments of an enclosing alias,

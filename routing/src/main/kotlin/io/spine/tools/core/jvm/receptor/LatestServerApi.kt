@@ -30,7 +30,7 @@ import io.spine.server.model.typeParameters
  *
  * The functions describing type parameters, default values, and broken contracts were
  * added after [severalReceptorAnnotations], all in the same version of the server.
- * They belong to a class which an older server has too, so the check of the classes
+ * They belong to a class that an older server has too, so the check of the classes
  * does not find them missing, and each of them is called.
  *
  * The function is declared in its own file, so that [ReceptorPlacementProcessorProvider]

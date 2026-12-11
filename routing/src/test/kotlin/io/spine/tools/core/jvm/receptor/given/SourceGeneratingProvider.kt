@@ -24,7 +24,7 @@ import com.google.devtools.ksp.symbol.KSAnnotated
 /**
  * Generates a Kotlin file with the given code in the first round.
  *
- * The types of the file are not resolved in the first round, so the checks which
+ * The types of the file are not resolved in the first round, so the checks that
  * read them run in the next round.
  *
  * @param fileName The name of the file, without the extension.

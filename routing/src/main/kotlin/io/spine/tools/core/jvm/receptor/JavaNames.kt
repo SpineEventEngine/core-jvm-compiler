@@ -86,7 +86,7 @@ internal class JavaNames(
         typeName(type).substringAfterLast('.').substringAfterLast('$')
 
     /**
-     * Obtains the name of the method of the given signature without the suffix which
+     * Obtains the name of the method of the given signature without the suffix that
      * the Kotlin compiler adds to the name of an `internal` function.
      */
     private fun unmangled(signature: JvmSignature): String {

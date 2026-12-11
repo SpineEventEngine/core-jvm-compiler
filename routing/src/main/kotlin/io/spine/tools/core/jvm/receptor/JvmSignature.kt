@@ -34,7 +34,7 @@ import io.spine.server.model.AccessModifier
  * The signature of a method to which a function is compiled.
  *
  * @property function The function.
- * @property owner The class with the method. It is not always the class which declares
+ * @property owner The class with the method. It is not always the class that declares
  *   the function: a function of a companion object annotated with [JvmStatic] is compiled
  *   to a method of the companion object and to a static method of the enclosing class.
  *   See [methodOwners].
@@ -69,7 +69,7 @@ internal class JvmSignature(
      * The types in the `throws` clause of the method, as declared in the code.
      *
      * They come from the `throws` clause in Java, and from [Throws] in Kotlin.
-     * The KSP function which obtains them is experimental. It reads both sources,
+     * The KSP function that obtains them is experimental. It reads both sources,
      * but recognizes [Throws] only by its simple name, so the types of an annotation
      * imported under another name are added here.
      */
@@ -109,7 +109,7 @@ internal class JvmSignature(
      * Tells if the method is `void`.
      *
      * A function returning `Unit` is compiled to a `void` method, unless the result is
-     * `Unit?` or a type variable. This holds for a function which overrides one with
+     * `Unit?` or a type variable. This holds for a function that overrides one with
      * a generic result too: the compiler adds a synthetic bridge method returning `Object`,
      * which the runtime skips.
      *
@@ -160,8 +160,8 @@ internal class JvmSignature(
         get() = function.jvmName
 
     /**
-     * The signature of the method of a superclass which the runtime takes for the contract
-     * which this method fulfills, or `null` if there is none.
+     * The signature of the method of a superclass that the runtime takes for the contract
+     * that this method fulfills, or `null` if there is none.
      *
      * The runtime looks for a method with the same name and with parameters of the same types
      * or of their supertypes, rather than for the overridden one. It takes the first such
@@ -188,7 +188,7 @@ internal class JvmSignature(
     /**
      * The name of the method of this function, which [JvmName] may set.
      *
-     * The function which obtains it is experimental. It applies the rules of the Kotlin
+     * The function that obtains it is experimental. It applies the rules of the Kotlin
      * compiler, which would otherwise have to be repeated here.
      */
     @OptIn(KspExperimental::class)
@@ -257,7 +257,7 @@ private val KSClassDeclaration.isHidden: Boolean
     get() = getVisibility() in setOf(Visibility.INTERNAL, Visibility.PRIVATE)
 
 /**
- * Obtains the exceptions listed by the [Throws] annotations of this function which are
+ * Obtains the exceptions listed by the [Throws] annotations of this function that are
  * imported under another name.
  */
 private fun KSFunctionDeclaration.aliasedThrows(): Sequence<KSType> =

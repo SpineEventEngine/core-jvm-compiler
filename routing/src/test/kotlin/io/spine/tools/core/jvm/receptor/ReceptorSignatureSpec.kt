@@ -53,7 +53,7 @@ import org.junit.jupiter.api.Test
 
 /**
  * Checks that [ReceptorPlacementProcessor] reports the receptors with the signatures
- * which the runtime rejects, and only those.
+ * that the runtime rejects, and only those.
  *
  * Each test compiles a class named `Handler` with the processor, and then passes the same
  * class, compiled without the processor, to the runtime. The runtime must come to
@@ -82,7 +82,7 @@ internal class ReceptorSignatureSpec {
         private const val handlerClass = "io.spine.given.devices.Handler"
 
         /**
-         * The types which the code in the tests uses.
+         * The types that the code in the tests uses.
          */
         private val imports = listOf(
             "io.spine.base.CommandMessage",
@@ -666,7 +666,7 @@ internal class ReceptorSignatureSpec {
 
         /**
          * A class with no type parameters has no elements for the runtime, so it matches
-         * the rule which prohibits rejections.
+         * the rule that prohibits rejections.
          */
         @Test
         fun `of '@React' returning an iterable class with no type parameters`() {
@@ -1723,7 +1723,7 @@ internal class ReceptorSignatureSpec {
 
             result.exitCode shouldBe COMPILATION_ERROR
             result.messages shouldContainOnlyOnce defaultValues("context")
-            // The runtime reports the overload which it checks first.
+            // The runtime reports the overload that it checks first.
             shouldThrow<SignatureMismatchException> { source.buildModel() }
                 .message shouldContain defaultValues("context")
         }

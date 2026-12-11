@@ -70,7 +70,7 @@ internal class RuleMatcher(private val types: JvmTypes) {
     }
 
     /**
-     * Tells if this type is one of the results which are never posted, or has one of
+     * Tells if this type is one of the results that are never posted, or has one of
      * them among its elements.
      */
     private fun KSType.hasIgnored(): Boolean {
@@ -117,7 +117,7 @@ internal class RuleMatcher(private val types: JvmTypes) {
         )
 
         /**
-         * The qualified names of the types of the results which are never posted.
+         * The qualified names of the types of the results that are never posted.
          */
         private val ignoredResults: Set<String> =
             ReceptorRules.ignoredResults.map { it.javaClass.canonicalName }.toSet()

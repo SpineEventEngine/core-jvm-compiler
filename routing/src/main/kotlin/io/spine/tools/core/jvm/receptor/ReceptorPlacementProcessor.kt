@@ -74,7 +74,7 @@ import io.spine.server.model.Receptors
  * the same text. It is reported at the function, and only if the function has no problem
  * of the placement. Otherwise, the runtime rejects the placement before it checks the result.
  *
- * A receptor of a concrete class which passes these checks is checked for its parameters,
+ * A receptor of a concrete class that passes these checks is checked for its parameters,
  * result, exceptions, and access modifier. See [SignatureCheck].
  *
  * An interface has no base class, so a function of an interface annotated with
@@ -160,7 +160,7 @@ internal class ReceptorPlacementProcessor(
 
     /**
      * Checks the methods of this function marked with receptor annotations in the handler
-     * classes which [have them][methodOwners]: the placement of each method,
+     * classes that [have them][methodOwners]: the placement of each method,
      * then the result for deprecated types, and then the signature.
      *
      * If the function is to be checked again, nothing is reported, so that the next round
@@ -367,7 +367,7 @@ private enum class ResultCheck {
     DEPRECATED,
 
     /**
-     * The type refers to a type which is not resolved yet, so the check is not conclusive.
+     * The type refers to a type that is not resolved yet, so the check is not conclusive.
      */
     UNRESOLVED
 }
