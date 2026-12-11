@@ -60,7 +60,7 @@ import org.junit.jupiter.api.Test
  * class, compiled without the processor, to the runtime. The runtime must come to
  * the same conclusion, and the error of the processor must contain its text.
  */
-@OptIn(ExperimentalCompilerApi::class)
+@OptIn(ExperimentalCompilerApi::class) // For `KotlinCompilation` and its results.
 @DisplayName("`ReceptorPlacementProcessor` should")
 internal class ReceptorSignatureSpec {
 

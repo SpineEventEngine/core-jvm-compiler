@@ -50,7 +50,7 @@ import org.junit.jupiter.api.Test
  *
  * The tests use types from the Protobuf code generated for the `given.devices` proto package.
  */
-@OptIn(ExperimentalCompilerApi::class)
+@OptIn(ExperimentalCompilerApi::class) // For `KotlinCompilation` and its results.
 @DisplayName("`ReceptorPlacementProcessor` should")
 internal class ReceptorDeclarationSpec {
 

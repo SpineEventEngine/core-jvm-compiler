@@ -73,7 +73,7 @@ internal class JvmSignature(
      * but recognizes [Throws] only by its simple name, so the types of an annotation
      * imported under another name are added here.
      */
-    @OptIn(KspExperimental::class)
+    @OptIn(KspExperimental::class) // For `Resolver.getJvmCheckedException`.
     private val declaredExceptions: List<KSType> =
         (resolver.getJvmCheckedException(function) + function.aliasedThrows())
             .distinctBy { it.className }
@@ -191,7 +191,7 @@ internal class JvmSignature(
      * The function that obtains it is experimental. It applies the rules of the Kotlin
      * compiler, which would otherwise have to be repeated here.
      */
-    @OptIn(KspExperimental::class)
+    @OptIn(KspExperimental::class) // For `Resolver.getJvmName`.
     private val KSFunctionDeclaration.jvmName: String
         get() = resolver.getJvmName(this) ?: simpleName.asString()
 

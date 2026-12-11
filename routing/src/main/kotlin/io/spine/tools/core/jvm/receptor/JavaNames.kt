@@ -38,7 +38,7 @@ internal class JavaNames(
      * [Resolver.mapKotlinNameToJava] maps their names back. It is experimental, but it spares
      * repeating the mapping of the Kotlin compiler here.
      */
-    @OptIn(KspExperimental::class)
+    @OptIn(KspExperimental::class) // For `Resolver.mapKotlinNameToJava`.
     fun className(type: KSType): String {
         val mapped = type.declaration.qualifiedName?.let(resolver::mapKotlinNameToJava)
         return mapped?.asString()

@@ -28,7 +28,7 @@ import org.junit.jupiter.api.Test
  *
  * @see NestedEntityRoutingSpec
  */
-@OptIn(ExperimentalCompilerApi::class)
+@OptIn(ExperimentalCompilerApi::class) // For `KotlinCompilation` and its results.
 @DisplayName("`RouteProcessor` should detect routing classes with the same name")
 internal class RoutingClassClashSpec : RouteCompilationTest() {
 

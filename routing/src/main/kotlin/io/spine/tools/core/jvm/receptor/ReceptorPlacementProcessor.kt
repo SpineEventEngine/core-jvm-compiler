@@ -294,7 +294,7 @@ internal class ReceptorPlacementProcessor(
      * the names of the accessors of an `is`-prefixed property and [JvmName], which
      * would otherwise have to be repeated here.
      */
-    @OptIn(KspExperimental::class)
+    @OptIn(KspExperimental::class) // For `Resolver.getJvmName`.
     private fun KSPropertyDeclaration.checkAccessors(resolver: Resolver) {
         accessorMethods
             .filter { it.isGenerated && it.declaration.receptorAnnotations.isNotEmpty() }
