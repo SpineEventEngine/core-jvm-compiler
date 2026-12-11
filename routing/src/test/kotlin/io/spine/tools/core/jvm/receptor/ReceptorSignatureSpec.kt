@@ -329,22 +329,13 @@ internal class ReceptorSignatureSpec {
 
         @Test
         fun `of '@React' taking a type variable bound by an interface`() {
-            val source = kotlin("""
+            kotlin("""
                 internal class Handler : AbstractEventReactor() {
                     @React
                     fun <E : EventMessage> on(event: E): NoReaction =
                         NoReaction.getDefaultInstance()
                 }
-                """)
-            val result = compile(source)
-
-            result.exitCode shouldBe COMPILATION_ERROR
-            // Unlike the runtime, the processor names the type variable, not its bound.
-            result.messages shouldContain "`$HANDLER.on(E)`"
-            val problems = typeParameters("E") + System.lineSeparator() + wrongParameters("React")
-            result.messages shouldContain problems
-            shouldThrow<SignatureMismatchException> { source.buildModel() }
-                .message shouldContain problems
+                """).shouldBeRejected(typeParameters("E"), wrongParameters("React"))
         }
 
         @Test
@@ -1461,6 +1452,38 @@ internal class ReceptorSignatureSpec {
             """).shouldBreakContract("which is not marked with `@ContractFor`.")
 
         @Test
+        fun `naming the types of its parameters as the runtime does`() = kotlin("""
+            abstract class Base : AbstractSubscriber() {
+                protected open fun accept(
+                    event: EventMessage,
+                    count: Int,
+                    limit: Int?,
+                    numbers: IntArray,
+                    codes: Array<Int>,
+                    table: Array<IntArray>,
+                    names: Array<Array<String>>,
+                    anything: Array<*>,
+                    failure: Throwable
+                ) = Unit
+            }
+
+            class Handler : Base() {
+                @Subscribe
+                protected fun accept(
+                    event: StatusReported,
+                    count: Int,
+                    limit: Int?,
+                    numbers: IntArray,
+                    codes: Array<Int>,
+                    table: Array<IntArray>,
+                    names: Array<Array<String>>,
+                    anything: Array<*>,
+                    failure: Throwable
+                ) = Unit
+            }
+            """).shouldBreakContract("which is not marked with `@ContractFor`.")
+
+        @Test
         fun `in Java`() = java("""
             abstract class Base extends AbstractSubscriber {
                 protected void accept(EventMessage event) {
@@ -1563,6 +1586,46 @@ internal class ReceptorSignatureSpec {
                 """),
             "The function `$HANDLER.on(DeviceRegistered)` returns the value class" +
                     " `io.spine.given.devices.Outcome` in place of a signal."
+        )
+
+        @Test
+        fun `several of them, taken and returned`() = shouldBeRejected(
+            kotlin("""
+                @JvmInline
+                value class Report(val event: StatusReported)
+
+                @JvmInline
+                value class Registration(val event: DeviceRegistered)
+
+                @JvmInline
+                value class Outcome(val event: StatusReported)
+
+                internal class Handler : AbstractEventReactor() {
+                    @React
+                    fun on(report: Report, registration: Registration): Outcome =
+                        Outcome(report.event)
+                }
+                """),
+            "The function `$HANDLER.on(Report, Registration)` takes the value classes" +
+                    " `io.spine.given.devices.Report`, `io.spine.given.devices.Registration`" +
+                    " and returns the value class `io.spine.given.devices.Outcome`" +
+                    " in place of signals."
+        )
+
+        @Test
+        fun `declared with the deprecated modifier`() = shouldBeRejected(
+            kotlin("""
+                @Suppress("DEPRECATION")
+                inline class Report(val event: StatusReported)
+
+                internal class Handler : AbstractSubscriber() {
+                    @JvmName("on")
+                    @Subscribe
+                    fun on(report: Report) = Unit
+                }
+                """),
+            "The function `$HANDLER.on(Report)` takes the value class" +
+                    " `io.spine.given.devices.Report` in place of a signal."
         )
 
         @Test
@@ -1793,6 +1856,18 @@ internal class ReceptorSignatureSpec {
     }
 
     @Test
+    fun `report a parameter given by a type variable bound by an interface only`() {
+        // The type variable is erased to its bound, the interface of all events,
+        // which is not a type of an event a subscriber can take.
+        kotlin("""
+            internal class Handler<E : EventMessage> : AbstractSubscriber() {
+                @Subscribe
+                fun on(event: E, context: EventContext) = Unit
+            }
+            """).shouldBeRejected(wrongParameters("Subscribe"))
+    }
+
+    @Test
     fun `report a wrong signature even if misplaced receptors are suppressed`() {
         kotlin("""
             @Suppress("MisplacedReceptorAnnotation")
@@ -1862,7 +1937,7 @@ internal class ReceptorSignatureSpec {
             """))
 
         result.exitCode shouldBe COMPILATION_ERROR
-        result.messages shouldContainOnlyOnce "`$HANDLER.Companion.on(ReportStatus)`"
+        result.messages shouldContainOnlyOnce "`$HANDLER\$Companion.on(ReportStatus)`"
         result.messages shouldContainOnlyOnce wrongParameters("Subscribe")
     }
 

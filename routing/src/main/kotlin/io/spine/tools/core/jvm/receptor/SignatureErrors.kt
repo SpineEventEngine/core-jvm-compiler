@@ -34,17 +34,19 @@ private val signatureException: String =
  * the failure goes on a line of its own.
  *
  * @param signature The signature of the receptor.
+ * @param method The reference to the method of the receptor, as the runtime gives it.
  * @param errors The texts of the errors in the signature.
  * @param warnings The texts of the warnings about the signature, which the runtime
  *   lists after the errors.
  */
 internal fun BaseClass.signatureError(
     signature: JvmSignature,
+    method: String,
     errors: List<String>,
     warnings: List<String>
 ): String {
     val problem = signatureMismatch(
-        method = signature.reference,
+        method = method,
         errors = errors,
         warnings = warnings
     )
@@ -61,21 +63,15 @@ internal fun BaseClass.signatureError(
  *
  * The runtime logs the same text and accepts the receptor, so the text mentions no failure.
  *
- * @param signature The signature of the receptor.
+ * @param method The reference to the method of the receptor, as the runtime gives it.
  * @param warnings The texts of the warnings.
  */
-internal fun signatureWarning(signature: JvmSignature, warnings: List<String>): String =
+internal fun signatureWarning(method: String, warnings: List<String>): String =
     signatureMismatch(
-        method = signature.reference,
+        method = method,
         errors = emptyList(),
         warnings = warnings
     )
-
-/**
- * The reference to the method with this signature, without backticks.
- */
-private val JvmSignature.reference: String
-    get() = function.plainReference(owner)
 
 /**
  * Describes the given receptor which breaks the contract it fulfills, and the runtime

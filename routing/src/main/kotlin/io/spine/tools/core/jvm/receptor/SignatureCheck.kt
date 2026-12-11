@@ -147,15 +147,17 @@ internal class SignatureCheck(
             rules.prohibitedExceptionOf(signature)
         )
         val warnings = listOfNotNull(signature.modifierMismatch(name))
+        val method = names.reference(signature)
         if (errors.isNotEmpty()) {
             val message = base.signatureError(
                 signature = signature,
+                method = method,
                 errors = errors,
                 warnings = warnings
             )
             logger.error(message, signature.function)
         } else if (warnings.isNotEmpty()) {
-            logger.warn(signatureWarning(signature, warnings), signature.function)
+            logger.warn(signatureWarning(method, warnings), signature.function)
         }
     }
 
