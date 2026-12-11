@@ -29,16 +29,6 @@ import io.spine.tools.core.jvm.ksp.processor.shortName
  *
  * For example: `` `com.acme.TaskProcess.on(TaskAdded)` ``.
  *
- * @param owner The class of the method. By default, it is the [class][modelClass] of
- *   the static method if the function has two. See [plainReference] for the details.
- */
-internal fun KSFunctionDeclaration.reference(owner: KSClassDeclaration? = modelClass): String =
-    backtick(plainReference(owner))
-
-/**
- * Obtains the reference to the method of this function in diagnostic messages,
- * without backticks.
- *
  * The reference gives the qualified name of the class of the method, the name of
  * the function, and the simple names of the parameter types. The parameters of
  * the method start with the context parameters and the receiver of the function, if any.
@@ -47,11 +37,14 @@ internal fun KSFunctionDeclaration.reference(owner: KSClassDeclaration? = modelC
  * Unlike the runtime, it names nested classes with dots and gives parameter types
  * as declared in the code, for example, a type variable instead of its bound.
  *
- * @param owner The class of the method. It matters for a function of a companion object
- *   annotated with [JvmStatic], which has [two methods][methodOwners].
+ * @param owner The class of the method. By default, it is the [class][modelClass] of
+ *   the static method if the function has two. It matters for a function of a companion
+ *   object annotated with [JvmStatic], which has [two methods][methodOwners].
  */
-internal fun KSFunctionDeclaration.plainReference(owner: KSClassDeclaration?): String =
-    methodReference(owner = owner, name = shortName, parameterTypes = methodParameterTypes)
+internal fun KSFunctionDeclaration.reference(owner: KSClassDeclaration? = modelClass): String =
+    backtick(
+        methodReference(owner = owner, name = shortName, parameterTypes = methodParameterTypes)
+    )
 
 /**
  * Obtains the reference to this property in diagnostic messages, which gives
