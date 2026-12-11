@@ -70,9 +70,11 @@ import io.spine.server.model.typeParameters
  * The value class would hide the contract of the receptor. See [ValueClasses].
  * Such a receptor is reported before the rules of the runtime are checked.
  *
- * The check is not run for a receptor whose reporting is suppressed with
- * [ReceptorRules.SUPPRESSION_ID][io.spine.server.model.ReceptorRules.SUPPRESSION_ID].
- * See [ReceptorPlacementProcessor].
+ * The check is not run for a receptor whose reporting is
+ * [suppressed][isSignatureSuppressed] with
+ * [ReceptorRules.SUPPRESSION_ID][io.spine.server.model.ReceptorRules.SUPPRESSION_ID]
+ * at the function, at the class with its method, at a declaration enclosing them,
+ * or at their file.
  *
  * @param resolver The resolver of the current round.
  * @param logger The logger to report errors and warnings to.
@@ -89,46 +91,53 @@ internal class SignatureCheck(
      * Checks the signature of the given function of the [owner] class, which derives from
      * the [base] class.
      *
+     * A receptor of an abstract class, or one whose reporting is suppressed,
+     * is not checked.
+     *
      * @param function The function, which has no problem of the placement.
      * @param owner The class with the method of the function.
      * @param base The base class of the owner.
      * @param annotation The receptor annotation of the function.
-     * @return `false` if a type in the signature is not resolved yet, so the function
-     *   is to be checked again in the next round, `true` otherwise.
      */
     fun check(
         function: KSFunctionDeclaration,
         owner: KSClassDeclaration,
         base: BaseClass,
         annotation: Class<out Annotation>
-    ): Boolean {
-        if (!owner.isConcrete) {
-            return true
+    ): Progress {
+        val suppressed = function.isSignatureSuppressed() || owner.isSignatureSuppressed()
+        if (!owner.isConcrete || suppressed) {
+            return Progress.DONE
         }
         val signature = JvmSignature(function, owner, resolver, types)
-        val resolved = signature.isResolved
-        if (resolved) {
-            val valueClasses = ValueClasses(function)
-            if (valueClasses.found) {
-                logger.error(valueClasses.error(function.reference(owner)), function)
-            } else {
-                report(base, signature, annotation)
-            }
+        return if (signature.isResolved) {
+            report(base, signature, annotation)
+            Progress.DONE
+        } else {
+            Progress.DEFERRED
         }
-        return resolved
     }
 
     /**
      * Reports the problems with the given signature, if any.
+     *
+     * Value classes are reported first, and alone. Then a broken contract is reported
+     * alone, as the runtime does. Otherwise, the problems with the rules are reported.
      */
     private fun report(
         base: BaseClass,
         signature: JvmSignature,
         annotation: Class<out Annotation>
     ) {
+        val function = signature.function
+        val valueClasses = ValueClasses(function)
+        if (valueClasses.found) {
+            logger.error(valueClasses.error(function.reference(signature.owner)), function)
+            return
+        }
         val contractProblem = contractProblem(signature, annotation)
         if (contractProblem != null) {
-            logger.error(base.contractError(signature, contractProblem), signature.function)
+            logger.error(base.contractError(signature, contractProblem), function)
             return
         }
         val rules = ReceptorRules.of(annotation.kotlin, matcher.firstIsCommand(signature))

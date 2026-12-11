@@ -154,7 +154,7 @@ internal class ReceptorPlacementProcessor(
             .forEach { it.checkAccessors(resolver) }
         val signatures = SignatureCheck(resolver, logger)
         val unchecked = checkable.filterIsInstance<KSFunctionDeclaration>()
-            .filterNot { it.check(signatures) }
+            .filter { it.check(signatures) == Progress.DEFERRED }
         return waiting + unchecked
     }
 
@@ -169,48 +169,45 @@ internal class ReceptorPlacementProcessor(
      * Like the runtime, stops at the first of these checks that fails for a method.
      *
      * @param signatures The check of the signatures.
-     * @return `false` if a type in the signature of the function is not resolved yet,
-     *   so the function is to be checked again in the next round, `true` otherwise.
      */
-    private fun KSFunctionDeclaration.check(signatures: SignatureCheck): Boolean {
+    private fun KSFunctionDeclaration.check(signatures: SignatureCheck): Progress {
         val misplacements = mutableListOf<String>()
         methodOwners.forEach { owner ->
             val base = BaseClass.of(owner.cls) ?: return@forEach
             val message = misplacement(base, owner)
             if (message != null) {
                 misplacements += message
-            } else if (!checkPlaced(base, owner, signatures)) {
-                return false
+            } else if (checkDeclaration(base, owner, signatures) == Progress.DEFERRED) {
+                return Progress.DEFERRED
             }
         }
         if (!isSuppressed()) {
             misplacements.forEach { logger.error(it, this) }
         }
-        return true
+        return Progress.DONE
     }
 
     /**
-     * Checks the result and the signature of this receptor of the given [owner] deriving
-     * from the given [base] class. The receptor has no problem of the placement.
+     * Checks the declaration of the method of this receptor in the given [owner] deriving
+     * from the given [base] class: the result for deprecated signal types, and then
+     * the signature. The receptor has no problem of the placement.
      *
-     * @return `false` if a type in the signature is not resolved yet, `true` otherwise.
+     * Like the runtime, does not check the signature if the result is deprecated.
      */
-    private fun KSFunctionDeclaration.checkPlaced(
+    private fun KSFunctionDeclaration.checkDeclaration(
         base: BaseClass,
         owner: MethodOwner,
         signatures: SignatureCheck
-    ): Boolean = when (checkResult(base, owner)) {
-        ResultCheck.PASSED -> isSignatureSuppressed() || owner.cls.isSignatureSuppressed() ||
-                signatures.check(
-                    function = this,
-                    owner = owner.cls,
-                    base = base,
-                    // A function with several receptor annotations fails
-                    // the check of the placement.
-                    annotation = receptorAnnotations.single()
-                )
-        ResultCheck.DEPRECATED -> true
-        ResultCheck.UNRESOLVED -> false
+    ): Progress = when (checkResult(base, owner)) {
+        ResultCheck.PASSED -> signatures.check(
+            function = this,
+            owner = owner.cls,
+            base = base,
+            // A function with several receptor annotations fails the check of the placement.
+            annotation = receptorAnnotations.single()
+        )
+        ResultCheck.DEPRECATED -> Progress.DONE
+        ResultCheck.UNRESOLVED -> Progress.DEFERRED
     }
 
     /**
