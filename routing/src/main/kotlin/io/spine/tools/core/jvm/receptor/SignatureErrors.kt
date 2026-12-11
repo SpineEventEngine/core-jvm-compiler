@@ -45,11 +45,7 @@ internal fun BaseClass.signatureError(
     errors: List<String>,
     warnings: List<String>
 ): String {
-    val problem = signatureMismatch(
-        method = method,
-        errors = errors,
-        warnings = warnings
-    )
+    val problem = signatureMismatch(method, errors, warnings)
     val failure = runtimeFailure(
         subject = signature.function.noun.word,
         handlerClass = null,

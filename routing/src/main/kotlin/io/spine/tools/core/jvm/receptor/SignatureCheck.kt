@@ -105,19 +105,14 @@ internal class SignatureCheck(
         if (!owner.isConcrete) {
             return true
         }
-        val signature = JvmSignature(
-            function = function,
-            owner = owner,
-            resolver = resolver,
-            types = types
-        )
+        val signature = JvmSignature(function, owner, resolver, types)
         val resolved = signature.isResolved
         if (resolved) {
             val valueClasses = ValueClasses(function)
             if (valueClasses.found) {
                 logger.error(valueClasses.error(function.reference(owner)), function)
             } else {
-                report(base = base, signature = signature, annotation = annotation)
+                report(base, signature, annotation)
             }
         }
         return resolved
@@ -149,12 +144,7 @@ internal class SignatureCheck(
         val warnings = listOfNotNull(signature.modifierMismatch(name))
         val method = names.reference(signature)
         if (errors.isNotEmpty()) {
-            val message = base.signatureError(
-                signature = signature,
-                method = method,
-                errors = errors,
-                warnings = warnings
-            )
+            val message = base.signatureError(signature, method, errors, warnings)
             logger.error(message, signature.function)
         } else if (warnings.isNotEmpty()) {
             logger.warn(signatureWarning(method, warnings), signature.function)

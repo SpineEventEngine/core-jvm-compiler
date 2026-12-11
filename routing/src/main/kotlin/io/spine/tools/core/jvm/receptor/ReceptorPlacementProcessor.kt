@@ -179,7 +179,7 @@ internal class ReceptorPlacementProcessor(
             val message = misplacement(base, owner)
             if (message != null) {
                 misplacements += message
-            } else if (!checkPlaced(base = base, owner = owner, signatures = signatures)) {
+            } else if (!checkPlaced(base, owner, signatures)) {
                 return false
             }
         }
