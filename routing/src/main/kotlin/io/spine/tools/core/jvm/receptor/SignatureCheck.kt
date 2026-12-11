@@ -70,7 +70,9 @@ import io.spine.server.model.typeParameters
  * The value class would hide the contract of the receptor. See [ValueClasses].
  * Such a receptor is reported before the rules of the runtime are checked.
  *
- * The runtime has no suppression for wrong signatures, so there is none here.
+ * The check is not run for a receptor whose reporting is suppressed with
+ * [ReceptorRules.SUPPRESSION_ID][io.spine.server.model.ReceptorRules.SUPPRESSION_ID].
+ * See [ReceptorPlacementProcessor].
  *
  * @param resolver The resolver of the current round.
  * @param logger The logger to report errors and warnings to.

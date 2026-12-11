@@ -26,6 +26,7 @@ import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSPropertyDeclaration
 import io.spine.server.model.DeprecatedResultError
 import io.spine.server.model.MisplacedReceptorAnnotationError
+import io.spine.server.model.ReceptorRules
 import io.spine.server.model.Receptors
 
 /**
@@ -91,8 +92,12 @@ import io.spine.server.model.Receptors
  * `@SuppressWarnings` listing [MisplacedReceptorAnnotationError.SUPPRESSION_ID].
  * The same annotation on a class, or on a declaration or file enclosing it, turns off
  * the check of inherited receptors for the class. See [InheritedReceptors] for the details.
- * A deprecated result cannot be suppressed, as there is no reason to keep one.
- * Neither can a wrong signature, as the runtime has no such suppression.
+ * A wrong signature or contract of a receptor is not reported if the function, the class
+ * with its method, a declaration enclosing them, or their file is annotated with
+ * [ReceptorRules.SUPPRESSION_ID]. A deprecated result is not reported if the function
+ * itself is annotated with [DeprecatedResultError.SUPPRESSION_ID].
+ * The runtime has no such suppressions and rejects these receptors anyway, so they allow
+ * compiling such receptors for tests only.
  *
  * The check is skipped if [Receptors] is not in the compilation classpath.
  * This is the case for a module that does not depend on the server.
@@ -195,13 +200,15 @@ internal class ReceptorPlacementProcessor(
         owner: MethodOwner,
         signatures: SignatureCheck
     ): Boolean = when (checkResult(base, owner)) {
-        ResultCheck.PASSED -> signatures.check(
-            function = this,
-            owner = owner.cls,
-            base = base,
-            // A function with several receptor annotations fails the check of the placement.
-            annotation = receptorAnnotations.single()
-        )
+        ResultCheck.PASSED -> isSignatureSuppressed() || owner.cls.isSignatureSuppressed() ||
+                signatures.check(
+                    function = this,
+                    owner = owner.cls,
+                    base = base,
+                    // A function with several receptor annotations fails
+                    // the check of the placement.
+                    annotation = receptorAnnotations.single()
+                )
         ResultCheck.DEPRECATED -> true
         ResultCheck.UNRESOLVED -> false
     }
@@ -252,6 +259,9 @@ internal class ReceptorPlacementProcessor(
      * The result type may refer to a type which is not resolved yet, such as a class that
      * another processor generates in a later round. If the type has no deprecated type
      * but such a type, the check is not conclusive, and the receptor is to be deferred.
+     *
+     * A suppressed deprecated result is not reported, but the signature is not checked
+     * either, as the runtime stops at this error.
      */
     private fun KSFunctionDeclaration.checkResult(
         base: BaseClass,
@@ -259,7 +269,7 @@ internal class ReceptorPlacementProcessor(
     ): ResultCheck {
         val search = TypeSearch(DeprecatedResultError.replacements.keys)
         val deprecated = returnType?.resolve()?.let(search::find)
-        if (deprecated != null) {
+        if (deprecated != null && !isDeprecatedResultSuppressed()) {
             val message = base.deprecatedResultError(
                 function = this,
                 type = deprecated,

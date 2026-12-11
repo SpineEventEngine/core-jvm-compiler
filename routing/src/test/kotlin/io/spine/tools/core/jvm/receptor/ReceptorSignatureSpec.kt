@@ -21,6 +21,7 @@ import com.tschuchort.compiletesting.KotlinCompilation.ExitCode.OK
 import com.tschuchort.compiletesting.SourceFile
 import io.kotest.assertions.throwables.shouldNotThrowAny
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.assertions.throwables.shouldThrowAny
 import io.kotest.assertions.withClue
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -1662,6 +1663,132 @@ internal class ReceptorSignatureSpec {
             // The runtime reports the overload which it checks first.
             shouldThrow<SignatureMismatchException> { source.buildModel() }
                 .message shouldContain defaultValues("context")
+        }
+    }
+
+    @Nested inner class
+    `allow suppressing` {
+
+        /**
+         * Asserts that the processor accepts the class, while the runtime still rejects it.
+         */
+        private fun SourceFile.shouldBeSuppressed() {
+            compile(this).shouldCompile()
+            shouldThrowAny { buildModel() }
+        }
+
+        @Test
+        fun `a wrong signature, at the function`() = kotlin("""
+            internal class Handler : AbstractSubscriber() {
+                @Suppress("ReceptorSignature")
+                @Subscribe
+                fun on(command: ReportStatus) = Unit
+            }
+            """).shouldBeSuppressed()
+
+        @Test
+        fun `a wrong signature, at the class`() = java("""
+            @SuppressWarnings("ReceptorSignature")
+            class Handler extends AbstractSubscriber {
+                @Subscribe
+                String on(StatusReported event) {
+                    return "";
+                }
+            }
+            """).shouldBeSuppressed()
+
+        @Test
+        fun `a broken contract`() = kotlin("""
+            abstract class Base : AbstractSubscriber() {
+                protected open fun accept(event: EventMessage) = Unit
+            }
+
+            @Suppress("ReceptorSignature")
+            class Handler : Base() {
+                @Subscribe
+                protected fun accept(event: StatusReported) = Unit
+            }
+            """).shouldBeSuppressed()
+
+        @Test
+        fun `a value class`() {
+            compile(kotlin("""
+                @JvmInline
+                value class Report(val event: StatusReported)
+
+                internal class Handler : AbstractSubscriber() {
+                    @Suppress("ReceptorSignature")
+                    @JvmName("on")
+                    @Subscribe
+                    fun on(report: Report) = Unit
+                }
+                """)).shouldCompile()
+        }
+
+        @Test
+        fun `a deprecated result, at the function`() {
+            compile(kotlin("""
+                internal class Handler : AbstractEventReactor() {
+                    @Suppress("DEPRECATION", "DeprecatedReceptorResult")
+                    @React
+                    fun on(event: StatusReported): io.spine.server.model.Nothing =
+                        io.spine.server.model.Nothing.getDefaultInstance()
+                }
+                """)).shouldCompile()
+        }
+
+        @Test
+        fun `with the constants of the IDs in Kotlin`() = kotlin("""
+            internal class Handler : AbstractEventReactor() {
+                @Suppress(
+                    "DEPRECATION",
+                    io.spine.server.model.DeprecatedResultError.SUPPRESSION_ID,
+                    io.spine.server.model.ReceptorRules.SUPPRESSION_ID
+                )
+                @React
+                fun <T> on(event: StatusReported): io.spine.server.model.Nothing =
+                    io.spine.server.model.Nothing.getDefaultInstance()
+
+                @Suppress(io.spine.server.model.ReceptorRules.SUPPRESSION_ID)
+                @React
+                fun on(command: ReportStatus): NoReaction = NoReaction.getDefaultInstance()
+            }
+            """).shouldBeSuppressed()
+
+        @Test
+        fun `with the constants of the IDs in Java`() = java("""
+            class Handler extends AbstractEventReactor {
+                @SuppressWarnings({
+                    "deprecation",
+                    io.spine.server.model.DeprecatedResultError.SUPPRESSION_ID
+                })
+                @React
+                io.spine.server.model.Nothing on(StatusReported event) {
+                    return io.spine.server.model.Nothing.getDefaultInstance();
+                }
+
+                @SuppressWarnings(io.spine.server.model.ReceptorRules.SUPPRESSION_ID)
+                @React
+                NoReaction on(ReportStatus command) {
+                    return NoReaction.getDefaultInstance();
+                }
+            }
+            """).shouldBeSuppressed()
+
+        @Test
+        fun `but not a deprecated result, at the class`() {
+            val result = compile(kotlin("""
+                @Suppress("DEPRECATION", "DeprecatedReceptorResult", "ReceptorSignature")
+                internal class Handler : AbstractEventReactor() {
+                    @React
+                    fun on(event: StatusReported): io.spine.server.model.Nothing =
+                        io.spine.server.model.Nothing.getDefaultInstance()
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContainOnlyOnce
+                    "returns the deprecated `io.spine.server.model.Nothing`"
         }
     }
 
