@@ -79,7 +79,7 @@ internal class ReceptorSignatureSpec {
         /**
          * The qualified name of the class declared in the tests.
          */
-        private const val HANDLER = "io.spine.given.devices.Handler"
+        private const val handlerClass = "io.spine.given.devices.Handler"
 
         /**
          * The types which the code in the tests uses.
@@ -178,7 +178,7 @@ internal class ReceptorSignatureSpec {
             .apply { sources = listOf(this@buildModel) }
             .compileSilently()
         result.shouldCompile()
-        val cls = result.classLoader.loadClass(HANDLER)
+        val cls = result.classLoader.loadClass(handlerClass)
         when {
             AbstractAssignee::class.java.isAssignableFrom(cls) ->
                 asCommandAssigneeClass(cls.asSubclass(AbstractAssignee::class.java))
@@ -240,7 +240,7 @@ internal class ReceptorSignatureSpec {
                 """).shouldBeRejected(wrongResult("React"))
 
             messages shouldContain
-                    "The method `$HANDLER.on(StatusReported)` is declared with an issue:"
+                    "The method `$handlerClass.on(StatusReported)` is declared with an issue:"
             messages shouldContain "Any event reactor class with this function would fail" +
                     " at runtime with `SignatureMismatchException`."
         }
@@ -981,7 +981,7 @@ internal class ReceptorSignatureSpec {
                     }
                 }
                 """).shouldBeRejected(
-                " - Error: The method throws `$HANDLER${'$'}Failure`, `java.lang.Throwable`." +
+                " - Error: The method throws `$handlerClass${'$'}Failure`, `java.lang.Throwable`." +
                         " Only `io.spine.base.RejectionThrowable` is allowed for this kind" +
                         " of methods."
             )
@@ -1115,7 +1115,7 @@ internal class ReceptorSignatureSpec {
                 """).shouldBeAccepted()
 
             messages shouldContain
-                    "The method `$HANDLER.on(StatusReported)` is declared with an issue:"
+                    "The method `$handlerClass.on(StatusReported)` is declared with an issue:"
             messages shouldContainOnlyOnce wrongModifier("public", "Subscribe")
             messages shouldNotContain "would fail at runtime"
         }
@@ -1537,7 +1537,7 @@ internal class ReceptorSignatureSpec {
                     fun on(report: Report) = Unit
                 }
                 """),
-            "The function `$HANDLER.on(Report)` takes the value class" +
+            "The function `$handlerClass.on(Report)` takes the value class" +
                     " `io.spine.given.devices.Report` in place of a signal."
         )
 
@@ -1553,7 +1553,7 @@ internal class ReceptorSignatureSpec {
                         Outcome(StatusReported.getDefaultInstance())
                 }
                 """),
-            "The function `$HANDLER.on(DeviceRegistered)` returns the value class" +
+            "The function `$handlerClass.on(DeviceRegistered)` returns the value class" +
                     " `io.spine.given.devices.Outcome` in place of a signal."
         )
 
@@ -1568,7 +1568,7 @@ internal class ReceptorSignatureSpec {
                     fun on(report: Report?) = Unit
                 }
                 """),
-            "The function `$HANDLER.on(Report)` takes the value class" +
+            "The function `$handlerClass.on(Report)` takes the value class" +
                     " `io.spine.given.devices.Report` in place of a signal."
         )
 
@@ -1584,7 +1584,7 @@ internal class ReceptorSignatureSpec {
                         listOf(Outcome(StatusReported.getDefaultInstance()))
                 }
                 """),
-            "The function `$HANDLER.on(DeviceRegistered)` returns the value class" +
+            "The function `$handlerClass.on(DeviceRegistered)` returns the value class" +
                     " `io.spine.given.devices.Outcome` in place of a signal."
         )
 
@@ -1606,7 +1606,7 @@ internal class ReceptorSignatureSpec {
                         Outcome(report.event)
                 }
                 """),
-            "The function `$HANDLER.on(Report, Registration)` takes the value classes" +
+            "The function `$handlerClass.on(Report, Registration)` takes the value classes" +
                     " `io.spine.given.devices.Report`, `io.spine.given.devices.Registration`" +
                     " and returns the value class `io.spine.given.devices.Outcome`" +
                     " in place of signals."
@@ -1624,7 +1624,7 @@ internal class ReceptorSignatureSpec {
                     fun on(report: Report) = Unit
                 }
                 """),
-            "The function `$HANDLER.on(Report)` takes the value class" +
+            "The function `$handlerClass.on(Report)` takes the value class" +
                     " `io.spine.given.devices.Report` in place of a signal."
         )
 
@@ -1643,7 +1643,7 @@ internal class ReceptorSignatureSpec {
                     fun on(event: DeviceRegistered): Outcomes<Outcome> = emptyList()
                 }
                 """),
-            "The function `$HANDLER.on(DeviceRegistered)` returns the value class" +
+            "The function `$handlerClass.on(DeviceRegistered)` returns the value class" +
                     " `io.spine.given.devices.Outcome` in place of a signal."
         )
     }
@@ -1937,7 +1937,7 @@ internal class ReceptorSignatureSpec {
             """))
 
         result.exitCode shouldBe COMPILATION_ERROR
-        result.messages shouldContainOnlyOnce "`$HANDLER\$Companion.on(ReportStatus)`"
+        result.messages shouldContainOnlyOnce "`$handlerClass\$Companion.on(ReportStatus)`"
         result.messages shouldContainOnlyOnce wrongParameters("Subscribe")
     }
 
@@ -1960,7 +1960,7 @@ internal class ReceptorSignatureSpec {
             }.compileSilently()
 
         result.exitCode shouldBe COMPILATION_ERROR
-        result.messages shouldContain "`$HANDLER.on(EventContext, DeviceRegistered)`"
+        result.messages shouldContain "`$handlerClass.on(EventContext, DeviceRegistered)`"
         result.messages shouldContainOnlyOnce wrongParameters("Subscribe")
     }
 

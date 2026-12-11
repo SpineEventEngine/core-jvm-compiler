@@ -183,7 +183,7 @@ internal class SignatureCheck(
             ?: return null
         val marker = contract.function.annotations.firstOrNull { it.isOf(ContractFor::class.java) }
         val handler = marker?.arguments
-            ?.firstOrNull { it.name?.asString() == HANDLER }
+            ?.firstOrNull { it.name?.asString() == handlerParameter }
             ?.value as? KSType
         val method = names.reference(signature)
         val contractText = names.reference(contract)
@@ -271,7 +271,7 @@ internal class SignatureCheck(
          * The name of the parameter of [ContractFor] which gives the receptor annotation
          * required by the contract.
          */
-        const val HANDLER = "handler"
+        const val handlerParameter = "handler"
 
         /**
          * The access modifiers which the runtime recommends for receptors of all kinds,

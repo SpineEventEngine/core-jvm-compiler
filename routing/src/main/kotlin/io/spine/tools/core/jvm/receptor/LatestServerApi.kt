@@ -37,14 +37,10 @@ import io.spine.server.model.typeParameters
  * does not refer to the types of the server model.
  */
 internal fun callLatestServerApi() {
-    severalReceptorAnnotations(method = PROBE, annotations = Receptors.all)
+    val probeMethod = "`probe()`"
+    severalReceptorAnnotations(method = probeMethod, annotations = Receptors.all)
     typeParameters(listOf("T"))
     defaultValues(listOf("probe"))
-    contractNotMarked(method = PROBE, contract = PROBE)
-    contractHandlerMismatch(method = PROBE, contract = PROBE, annotation = PROBE)
+    contractNotMarked(method = probeMethod, contract = probeMethod)
+    contractHandlerMismatch(method = probeMethod, contract = probeMethod, annotation = probeMethod)
 }
-
-/**
- * The reference to a method passed to the called functions.
- */
-private const val PROBE = "`probe()`"
