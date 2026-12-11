@@ -82,8 +82,9 @@ internal class ValueClasses(function: KSFunctionDeclaration) {
          * arguments. An argument which the alias does not use is not searched.
          *
          * @param type The type to search.
-         * @param arguments Find the value classes in the arguments which replace
-         *   the type parameters of an enclosing alias, by the names of the parameters.
+         * @param arguments The value classes of the arguments of an enclosing alias,
+         *   by the names of the type parameters the arguments replace. They are found
+         *   only when the alias uses the parameter.
          */
         fun valueClassesOf(
             type: KSType,
