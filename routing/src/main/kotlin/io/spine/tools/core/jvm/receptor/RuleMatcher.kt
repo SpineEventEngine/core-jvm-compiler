@@ -93,7 +93,7 @@ internal class RuleMatcher(private val types: JvmTypes) {
     private fun ResultRule.matches(result: KSType): Boolean = when (shape) {
         ResultShape.SINGLE -> result isA type
         ResultShape.ITERABLE -> types.isSubtype(result, iterables) && result.hasOnly(type)
-        ResultShape.OPTIONAL -> result.className == OPTIONAL_CLASS && result.hasOnly(type)
+        ResultShape.OPTIONAL -> result.className == optionalClass && result.hasOnly(type)
     }
 
     private fun KSType.hasOnly(type: KClass<*>): Boolean =
@@ -111,15 +111,15 @@ internal class RuleMatcher(private val types: JvmTypes) {
          * The qualified names of the `Iterable` interface: the Kotlin one, and the Java one,
          * which KSP may give for a class from a library.
          */
-        val iterables: Set<String> = setOf(
-            "kotlin.collections.Iterable",
-            "java.lang.Iterable"
+        private val iterables: Set<String> = setOf(
+            checkNotNull(Iterable::class.qualifiedName),
+            Iterable::class.java.canonicalName
         )
 
         /**
          * The qualified names of the types of the results which are never posted.
          */
-        val ignoredResults: Set<String> =
+        private val ignoredResults: Set<String> =
             ReceptorRules.ignoredResults.map { it.javaClass.canonicalName }.toSet()
     }
 }

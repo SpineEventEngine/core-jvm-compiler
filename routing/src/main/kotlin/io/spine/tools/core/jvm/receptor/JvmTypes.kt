@@ -23,13 +23,15 @@ import com.google.devtools.ksp.symbol.KSTypeAlias
 import com.google.devtools.ksp.symbol.KSTypeArgument
 import com.google.devtools.ksp.symbol.KSTypeParameter
 import com.google.devtools.ksp.symbol.Variance
+import io.spine.tools.java.reference
+import java.util.Optional
 import kotlin.reflect.KClass
 
 /**
  * The qualified name of the class whose type argument the runtime takes instead of
  * the class itself when it looks at the elements of a type.
  */
-internal const val OPTIONAL_CLASS = "java.util.Optional"
+internal val optionalClass: String = Optional::class.java.reference
 
 /**
  * Looks at the types of the code the way the runtime does, after the code is compiled.
@@ -101,7 +103,7 @@ internal class JvmTypes(private val resolver: Resolver) {
         argumentBounds(type).map { bounds ->
             val optional = bounds.firstOrNull()
                 ?.let(::erase)
-                ?.takeIf { it.className == OPTIONAL_CLASS }
+                ?.takeIf { it.className == optionalClass }
             optional?.let { argumentBounds(it).first() } ?: bounds
         }
 

@@ -60,7 +60,7 @@ internal class JavaNames(
         return when {
             primitive != null -> primitive
             primitiveElement != null -> "$primitiveElement[]"
-            name == ARRAY -> elementName(type) + "[]"
+            name == arrayClass -> elementName(type) + "[]"
             else -> className(type)
         }
     }
@@ -103,35 +103,42 @@ internal class JavaNames(
         val element = array.arguments.singleOrNull()?.type?.resolve()?.let(types::erase)
         val name = element?.declaration?.qualifiedName?.asString()
         return when {
-            element == null -> OBJECT
-            name == ARRAY || name in primitiveArrays -> typeName(element)
+            element == null -> objectClass
+            name == arrayClass || name in primitiveArrays -> typeName(element)
             else -> className(element)
         }
     }
 
     private companion object {
 
-        const val ARRAY = "kotlin.Array"
-        const val OBJECT = "java.lang.Object"
+        /**
+         * The qualified name of the Kotlin class of arrays.
+         */
+        private val arrayClass: String = checkNotNull(Array<Any>::class.qualifiedName)
+
+        /**
+         * The qualified name of the Java class from which all the classes derive.
+         */
+        private val objectClass: String = Any::class.java.canonicalName
 
         /**
          * The simple names of the primitive Kotlin types.
          */
-        val primitiveNames = listOf(
+        private val primitiveNames = listOf(
             "Boolean", "Byte", "Char", "Short", "Int", "Long", "Float", "Double"
         )
 
         /**
          * Maps the names of the primitive Kotlin types to the primitive Java types.
          */
-        val primitives: Map<String, String> =
+        private val primitives: Map<String, String> =
             primitiveNames.associate { "kotlin.$it" to it.lowercase() }
 
         /**
          * Maps the names of the Kotlin arrays of primitives to the primitive Java types
          * of their elements.
          */
-        val primitiveArrays: Map<String, String> =
+        private val primitiveArrays: Map<String, String> =
             primitiveNames.associate { "kotlin.${it}Array" to it.lowercase() }
     }
 }

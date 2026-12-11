@@ -28,13 +28,15 @@ import com.google.devtools.ksp.symbol.KSTypeAlias
 import com.google.devtools.ksp.symbol.KSTypeParameter
 import com.google.devtools.ksp.symbol.Modifier
 import com.google.devtools.ksp.symbol.Origin
+import com.google.protobuf.Message
 import io.spine.server.model.PropertyAccessor
 import io.spine.server.model.Receptors
+import io.spine.tools.java.reference
 
 /**
  * The qualified name of the interface which all Protobuf messages implement.
  */
-private const val MESSAGE_CLASS = "com.google.protobuf.Message"
+private val messageClass: String = Message::class.java.reference
 
 /**
  * The prefix of the names of properties for which the Kotlin compiler names
@@ -329,5 +331,5 @@ private fun KSType.argumentTypes(): Sequence<KSType> =
  */
 private val KSClassDeclaration.isMessage: Boolean
     get() = getAllSuperTypes().any {
-        it.declaration.qualifiedName?.asString() == MESSAGE_CLASS
+        it.declaration.qualifiedName?.asString() == messageClass
     }

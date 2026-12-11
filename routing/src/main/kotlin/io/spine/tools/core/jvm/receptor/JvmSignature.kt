@@ -34,7 +34,10 @@ import io.spine.server.model.AccessModifier
  * The signature of a method to which a function is compiled.
  *
  * @property function The function.
- * @property owner The class with the method.
+ * @property owner The class with the method. It is not always the class which declares
+ *   the function: a function of a companion object annotated with [JvmStatic] is compiled
+ *   to a method of the companion object and to a static method of the enclosing class.
+ *   See [methodOwners].
  * @param resolver The resolver of the current round.
  * @param types Gives the types the runtime sees.
  */
