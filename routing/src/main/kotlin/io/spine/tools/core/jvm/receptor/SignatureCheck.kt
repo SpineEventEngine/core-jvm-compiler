@@ -105,8 +105,7 @@ internal class SignatureCheck(
         base: BaseClass,
         annotation: Class<out Annotation>
     ): Progress {
-        val suppressed = function.isSignatureSuppressed() || owner.isSignatureSuppressed()
-        if (!owner.isConcrete || suppressed) {
+        if (!owner.isConcrete || function.isSignatureSuppressed()) {
             return Progress.DONE
         }
         val signature = JvmSignature(function, owner, resolver, types)

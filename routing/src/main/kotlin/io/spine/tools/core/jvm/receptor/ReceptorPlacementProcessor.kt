@@ -340,7 +340,7 @@ internal class ReceptorPlacementProcessor(
         val pending = pendingClasses.mapNotNull { resolver.classByName(it) }
         val (ready, waiting) = (resolver.newConcreteClasses() + pending)
             .partition { it.hasResolvedSupertypes() }
-        pendingClasses = waiting.mapNotNull { it.qualifiedName?.asString() }
+        pendingClasses = waiting.mapNotNull { it.fullName }
         val inheritedReceptors = InheritedReceptors(resolver, logger)
         ready.forEach { cls ->
             BaseClass.of(cls)?.let { base -> inheritedReceptors.check(cls, base) }

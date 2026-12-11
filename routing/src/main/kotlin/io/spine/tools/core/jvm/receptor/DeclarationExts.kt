@@ -128,7 +128,7 @@ internal fun Iterable<KSClassDeclaration>.interfaces(): List<KSClassDeclaration>
     var level = flatMap { it.directInterfaces() }
     while (level.isNotEmpty()) {
         val unseen = level.filter { type ->
-            val name = type.qualifiedName?.asString()
+            val name = type.fullName
             name == null || names.add(name)
         }
         found += unseen
@@ -176,5 +176,5 @@ internal fun KSAnnotated.hasAnnotation(annotation: Class<out Annotation>): Boole
  * An annotation used via a type alias is resolved to the aliased class.
  */
 internal fun KSAnnotation.isOf(annotation: Class<out Annotation>): Boolean =
-    annotationType.resolve().declaration.actualClass()?.qualifiedName?.asString() ==
+    annotationType.resolve().declaration.actualClass()?.fullName ==
             annotation.canonicalName

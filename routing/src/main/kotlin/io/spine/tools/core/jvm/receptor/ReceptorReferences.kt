@@ -54,7 +54,7 @@ internal fun KSFunctionDeclaration.reference(owner: KSClassDeclaration? = modelC
  * For example: `` `com.acme.TaskProcess.lastStatus` ``.
  */
 internal val KSPropertyDeclaration.reference: String
-    get() = backtick(qualifiedName?.asString() ?: simpleName.asString())
+    get() = backtick(fullName ?: simpleName.asString())
 
 /**
  * Obtains the reference to the method of this accessor with the given name,
@@ -85,7 +85,7 @@ private fun methodReference(
     name: String,
     parameterTypes: List<KSTypeReference>
 ): String {
-    val qualifiedName = listOfNotNull(owner?.qualifiedName?.asString(), name).joinToString(".")
+    val qualifiedName = listOfNotNull(owner?.fullName, name).joinToString(".")
     return "$qualifiedName(${join(parameterTypes.map { it.simpleTypeName() })})"
 }
 

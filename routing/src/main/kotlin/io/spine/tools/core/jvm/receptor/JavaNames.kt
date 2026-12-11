@@ -54,7 +54,7 @@ internal class JavaNames(
      * by the type of its elements followed by brackets.
      */
     private fun typeName(type: KSType): String {
-        val name = type.declaration.qualifiedName?.asString()
+        val name = type.declaration.fullName
         val primitive = primitives[name]?.takeIf { type.nullability == Nullability.NOT_NULL }
         val primitiveElement = primitiveArrays[name]
         return when {
@@ -101,7 +101,7 @@ internal class JavaNames(
      */
     private fun elementName(array: KSType): String {
         val element = array.arguments.singleOrNull()?.type?.resolve()?.let(types::erase)
-        val name = element?.declaration?.qualifiedName?.asString()
+        val name = element?.declaration?.fullName
         return when {
             element == null -> objectClass
             name == arrayClass || name in primitiveArrays -> typeName(element)

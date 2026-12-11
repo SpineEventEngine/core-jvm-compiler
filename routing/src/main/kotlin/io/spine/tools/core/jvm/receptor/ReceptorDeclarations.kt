@@ -250,7 +250,7 @@ private fun String.capitalizeAscii(): String =
  * A property without a qualified name, such as one of a local class, is its own key.
  */
 internal val KSPropertyDeclaration.identity: Any
-    get() = qualifiedName?.asString()
+    get() = fullName
         ?.let { name -> name to extensionReceiver?.toString() }
         ?: this
 
@@ -297,7 +297,7 @@ internal class TypeSearch(private val classes: Set<String>) {
             is KSTypeAlias -> find(sequenceOf(declaration.type.resolve()) + type.argumentTypes())
             is KSTypeParameter -> find(boundsToVisit(declaration))
             is KSClassDeclaration ->
-                declaration.qualifiedName?.asString()?.takeIf { it in classes }
+                declaration.fullName?.takeIf { it in classes }
                     ?: find(type.argumentTypes())
                     ?: find(supertypesToVisit(declaration))
             else -> null
@@ -323,7 +323,7 @@ internal class TypeSearch(private val classes: Set<String>) {
      * and for a class visited before.
      */
     private fun supertypesToVisit(cls: KSClassDeclaration): Sequence<KSType> {
-        val name = cls.qualifiedName?.asString()
+        val name = cls.fullName
         val unseen = name != null && visited.add(name)
         return if (unseen && !cls.isMessage) {
             cls.superTypes.map { it.resolve() }
@@ -344,5 +344,5 @@ private fun KSType.argumentTypes(): Sequence<KSType> =
  */
 private val KSClassDeclaration.isMessage: Boolean
     get() = getAllSuperTypes().any {
-        it.declaration.qualifiedName?.asString() == messageClass
+        it.declaration.fullName == messageClass
     }
