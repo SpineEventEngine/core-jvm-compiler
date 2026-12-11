@@ -390,6 +390,16 @@ internal class ReceptorSignatureSpec {
         }
 
         @Test
+        fun `of '@Subscribe' taking a variable number of values after an event`() {
+            kotlin("""
+                internal class Handler : AbstractSubscriber() {
+                    @Subscribe
+                    fun on(event: StatusReported, vararg codes: String) = Unit
+                }
+                """).shouldBeRejected(wrongParameters("Subscribe"))
+        }
+
+        @Test
         fun `of '@Subscribe' taking a variable number of events`() {
             val kotlinSource = kotlin("""
                 internal class Handler : AbstractSubscriber() {
