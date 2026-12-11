@@ -28,12 +28,6 @@ import java.util.Optional
 import kotlin.reflect.KClass
 
 /**
- * The qualified name of the class whose type argument the runtime takes instead of
- * the class itself when it looks at the elements of a type.
- */
-internal val optionalClass: String = Optional::class.java.reference
-
-/**
  * Looks at the types of the code the way the runtime does, after the code is compiled.
  *
  * The runtime has no type aliases, and sees a type variable as its first bound.
@@ -103,7 +97,7 @@ internal class JvmTypes(private val resolver: Resolver) {
         argumentBounds(type).map { bounds ->
             val optional = bounds.firstOrNull()
                 ?.let(::erase)
-                ?.takeIf { it.className == optionalClass }
+                ?.takeIf { it.isOptional() }
             optional?.let { argumentBounds(it).first() } ?: bounds
         }
 
@@ -179,6 +173,12 @@ internal val KSType.isInterface: Boolean
     get() = (declaration as? KSClassDeclaration)?.classKind == ClassKind.INTERFACE
 
 /**
+ * Tells if this type is `Optional`, whose type argument the runtime takes instead of
+ * the class itself when it looks at the elements of a type.
+ */
+internal fun KSType.isOptional(): Boolean = className == optionalClass
+
+/**
  * Tells if this type, the types it is made of, and the supertypes of their classes
  * are resolved.
  *
@@ -201,3 +201,8 @@ internal fun KSType.isResolved(visited: MutableSet<KSTypeParameter> = mutableSet
     return (declaration as? KSClassDeclaration)?.hasResolvedSupertypes() != false &&
             (parts + arguments).all { it.resolve().isResolved(visited) }
 }
+
+/**
+ * The qualified name of the `Optional` class.
+ */
+private val optionalClass: String = Optional::class.java.reference

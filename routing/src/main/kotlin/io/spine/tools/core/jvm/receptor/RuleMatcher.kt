@@ -93,7 +93,7 @@ internal class RuleMatcher(private val types: JvmTypes) {
     private fun ResultRule.matches(result: KSType): Boolean = when (shape) {
         ResultShape.SINGLE -> result isA type
         ResultShape.ITERABLE -> types.isSubtype(result, iterables) && result.hasOnly(type)
-        ResultShape.OPTIONAL -> result.className == optionalClass && result.hasOnly(type)
+        ResultShape.OPTIONAL -> result.isOptional() && result.hasOnly(type)
     }
 
     private fun KSType.hasOnly(type: KClass<*>): Boolean =
