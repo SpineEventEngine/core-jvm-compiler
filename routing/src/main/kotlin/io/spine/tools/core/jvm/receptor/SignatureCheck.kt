@@ -165,14 +165,14 @@ internal class SignatureCheck(
      * Describes the problem with the contract which the given signature fulfills,
      * or returns `null` if there is none.
      *
-     * @param signature The signature of the receptor.
-     * @param annotation The receptor annotation, which the contract must require.
-     *
      * The runtime looks for the contract only for a `protected` method, while it tests
      * the access modifier. If the contract method is not marked with [ContractFor], or
      * requires another receptor annotation, the runtime throws
      * [ModelError][io.spine.server.model.ModelError] at once, whatever other problems
      * the signature has.
+     *
+     * @param signature The signature of the receptor.
+     * @param annotation The receptor annotation, which the contract must require.
      */
     private fun contractProblem(
         signature: JvmSignature,
