@@ -262,7 +262,9 @@ internal val KSPropertyDeclaration.identity: Any
  * recursively, the bounds of a type variable, and the supertypes of a class which is not
  * a Protobuf message, such as the element type of a class extending `ArrayList<Nothing>`.
  * An array is a class with a type argument in Kotlin, so its component type is a type
- * argument. A type alias is resolved to the type it stands for.
+ * argument. A type alias is resolved to the type it stands for, in which the parameters
+ * of the alias are replaced with the arguments given to it. So an argument that the alias
+ * does not use is not searched, as it is not a part of the type at runtime.
  *
  * A search goes to each class and each type variable once, so it ends for types that
  * refer to themselves, such as `Comparable<T>`.
@@ -288,17 +290,31 @@ internal class TypeSearch(private val classes: Set<String>) {
     /**
      * Obtains the first of the [classes] found in the given type, or `null` if there is none.
      */
-    fun find(type: KSType): String? {
+    fun find(type: KSType): String? = find(type, arguments = emptyMap())
+
+    /**
+     * Obtains the first of the [classes] found in the given type, or `null` if there is none.
+     *
+     * @param type The type to search.
+     * @param arguments The searches of the arguments of an enclosing alias, by the names of
+     *   the type parameters that the arguments replace. An argument is searched only when
+     *   the alias uses the parameter.
+     */
+    private fun find(type: KSType, arguments: Map<String, () -> String?>): String? {
         if (type.isError) {
             metUnresolved = true
             return null
         }
         return when (val declaration = type.declaration) {
-            is KSTypeAlias -> find(sequenceOf(declaration.type.resolve()) + type.argumentTypes())
-            is KSTypeParameter -> find(boundsToVisit(declaration))
+            is KSTypeAlias ->
+                find(declaration.type.resolve(), declaration.argumentsOf(type, arguments))
+            is KSTypeParameter -> {
+                val argument = arguments[declaration.name.asString()]
+                if (argument != null) argument() else find(boundsToVisit(declaration))
+            }
             is KSClassDeclaration ->
                 declaration.fullName?.takeIf { it in classes }
-                    ?: find(type.argumentTypes())
+                    ?: find(type.argumentTypes(), arguments)
                     ?: find(supertypesToVisit(declaration))
             else -> null
         }
@@ -306,9 +322,36 @@ internal class TypeSearch(private val classes: Set<String>) {
 
     /**
      * Obtains the first of the [classes] found in the given types, or `null` if there is none.
+     *
+     * @param types The types to search.
+     * @param arguments The searches of the arguments of an enclosing alias.
      */
-    private fun find(types: Sequence<KSType>): String? =
-        types.firstNotNullOfOrNull { find(it) }
+    private fun find(
+        types: Sequence<KSType>,
+        arguments: Map<String, () -> String?> = emptyMap()
+    ): String? = types.firstNotNullOfOrNull { find(it, arguments) }
+
+    /**
+     * Obtains the searches of the arguments that the given type passes to this alias,
+     * by the names of the type parameters of the alias.
+     *
+     * A star projection passes no type, so it has no search.
+     *
+     * @param type The type declared via this alias.
+     * @param arguments The searches of the arguments of an enclosing alias, which
+     *   the arguments of the type may use.
+     */
+    private fun KSTypeAlias.argumentsOf(
+        type: KSType,
+        arguments: Map<String, () -> String?>
+    ): Map<String, () -> String?> =
+        typeParameters.zip(type.arguments)
+            .mapNotNull { (parameter, argument) ->
+                argument.type?.resolve()?.let { argumentType ->
+                    parameter.name.asString() to { find(argumentType, arguments) }
+                }
+            }
+            .toMap()
 
     /**
      * Obtains the bounds of the given type variable, unless it was visited before.

@@ -1426,6 +1426,32 @@ internal class ReceptorDeclarationSpec {
         }
 
         @Test
+        fun `'Nothing' only if it is a part of the type at runtime`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                typealias Outcome<T> = String
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @Suppress("DEPRECATION")
+                    @React
+                    fun on(event: StatusReported): Outcome<io.spine.server.model.Nothing> = ""
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldNotContain "the deprecated"
+            // The signature is checked instead.
+            result.messages shouldContainOnlyOnce "The return type does not match"
+        }
+
+        @Test
         fun `'Nothing' in a class generated in a later round`() {
             val generator = SourceGeneratingProvider("Skips", """
                 package io.spine.given.devices
