@@ -104,7 +104,7 @@ private fun Project.applyKspPlugin() {
 
 private fun Project.useKsp2() {
     kspExtension?.apply {
-        @OptIn(KspExperimental::class)
+        @OptIn(KspExperimental::class) // For `KspExtension.useKsp2`.
         useKsp2.set(true)
     }
 }

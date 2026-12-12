@@ -56,7 +56,7 @@ import org.junit.jupiter.api.Test
  *
  * The tests use types from the Protobuf code generated for the `given.devices` proto package.
  */
-@OptIn(ExperimentalCompilerApi::class)
+@OptIn(ExperimentalCompilerApi::class) // For `KotlinCompilation` and its results.
 @DisplayName("`ReceptorPlacementProcessor` should")
 internal class ReceptorPlacementProcessorSpec {
 
@@ -120,6 +120,7 @@ internal class ReceptorPlacementProcessorSpec {
             import io.spine.given.devices.DeviceId;
             import io.spine.given.devices.Inspection;
             import io.spine.given.devices.events.StatusReported;
+            import io.spine.server.event.NoReaction;
             import io.spine.server.event.React;
             import io.spine.server.procman.ProcessManager;
 
@@ -127,7 +128,8 @@ internal class ReceptorPlacementProcessorSpec {
                     extends ProcessManager<DeviceId, Inspection, Inspection.Builder> {
 
                 @React
-                void on(StatusReported event) {
+                NoReaction on(StatusReported event) {
+                    return NoReaction.getDefaultInstance();
                 }
             }
             """.trimIndent()),
@@ -135,11 +137,13 @@ internal class ReceptorPlacementProcessorSpec {
             package io.spine.given.devices.base;
 
             import io.spine.given.devices.events.StatusReported;
+            import io.spine.server.event.NoReaction;
 
             public abstract class WideningInspection extends BaseInspection {
 
                 @Override
-                public void on(StatusReported event) {
+                public NoReaction on(StatusReported event) {
+                    return NoReaction.getDefaultInstance();
                 }
             }
             """.trimIndent())
@@ -561,14 +565,17 @@ internal class ReceptorPlacementProcessorSpec {
             import io.spine.core.Subscribe
             import io.spine.given.devices.commands.RegisterDevice
             import io.spine.given.devices.commands.ReportStatus
+            import io.spine.given.devices.events.DeviceRegistered
             import io.spine.given.devices.events.StatusReported
             import io.spine.server.aggregate.Aggregate
             import io.spine.server.command.AbstractAssignee
             import io.spine.server.command.AbstractCommander
             import io.spine.server.command.Assign
             import io.spine.server.command.Command
+            import io.spine.server.command.DoNothing
             import io.spine.server.event.AbstractEventReactor
             import io.spine.server.event.AbstractSubscriber
+            import io.spine.server.event.NoReaction
             import io.spine.server.event.React
             import io.spine.server.procman.ProcessManager
             import io.spine.server.projection.Projection
@@ -577,22 +584,25 @@ internal class ReceptorPlacementProcessorSpec {
                 ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
 
                 @Assign
-                fun handle(command: RegisterDevice) = Unit
+                fun handle(command: RegisterDevice): DeviceRegistered =
+                    DeviceRegistered.getDefaultInstance()
 
                 @React
-                fun on(event: StatusReported) = Unit
+                fun on(event: StatusReported): NoReaction = NoReaction.getDefaultInstance()
 
                 @Command
-                fun transform(command: ReportStatus) = Unit
+                fun transform(command: ReportStatus): RegisterDevice =
+                    RegisterDevice.getDefaultInstance()
             }
 
             class DeviceAggregate : Aggregate<DeviceId, Device, Device.Builder>() {
 
                 @Assign
-                fun handle(command: RegisterDevice) = Unit
+                fun handle(command: RegisterDevice): DeviceRegistered =
+                    DeviceRegistered.getDefaultInstance()
 
                 @React
-                fun on(event: StatusReported) = Unit
+                fun on(event: StatusReported): NoReaction = NoReaction.getDefaultInstance()
             }
 
             class StatusProjection :
@@ -605,7 +615,7 @@ internal class ReceptorPlacementProcessorSpec {
             class StatusReactor : AbstractEventReactor() {
 
                 @React
-                fun on(event: StatusReported) = Unit
+                fun on(event: StatusReported): NoReaction = NoReaction.getDefaultInstance()
             }
 
             class StatusWatcher : AbstractSubscriber() {
@@ -617,13 +627,14 @@ internal class ReceptorPlacementProcessorSpec {
             class RegistrationAssignee : AbstractAssignee() {
 
                 @Assign
-                fun handle(command: RegisterDevice) = Unit
+                fun handle(command: RegisterDevice): DeviceRegistered =
+                    DeviceRegistered.getDefaultInstance()
             }
 
             class StatusCommander : AbstractCommander() {
 
                 @Command
-                fun on(event: StatusReported) = Unit
+                fun on(event: StatusReported): DoNothing = DoNothing.getDefaultInstance()
             }
             """))
 
@@ -681,6 +692,7 @@ internal class ReceptorPlacementProcessorSpec {
                 package io.spine.given.devices
 
                 import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.NoReaction
                 import io.spine.server.event.React
                 import io.spine.server.procman.ProcessManager
 
@@ -688,7 +700,8 @@ internal class ReceptorPlacementProcessorSpec {
                     ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
 
                     @React
-                    fun on(event: StatusReported) = Unit
+                    fun on(event: StatusReported): NoReaction =
+                        NoReaction.getDefaultInstance()
                 }
 
                 class ScheduledInspection : BaseInspection()
@@ -712,6 +725,7 @@ internal class ReceptorPlacementProcessorSpec {
                 package io.spine.given.devices
 
                 import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.NoReaction
                 import io.spine.server.event.React
                 import io.spine.server.procman.ProcessManager
 
@@ -719,12 +733,14 @@ internal class ReceptorPlacementProcessorSpec {
                     ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
 
                     @React
-                    open fun on(event: StatusReported) = Unit
+                    open fun on(event: StatusReported): NoReaction =
+                        NoReaction.getDefaultInstance()
                 }
 
                 class ScheduledInspection : BaseInspection() {
 
-                    override fun on(event: StatusReported) = Unit
+                    override fun on(event: StatusReported): NoReaction =
+                        NoReaction.getDefaultInstance()
                 }
                 """))
 
@@ -741,6 +757,7 @@ internal class ReceptorPlacementProcessorSpec {
 
                 import io.spine.base.EventMessage
                 import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.NoReaction
                 import io.spine.server.event.React
                 import io.spine.server.procman.ProcessManager
 
@@ -748,13 +765,15 @@ internal class ReceptorPlacementProcessorSpec {
                     ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
 
                     @React
-                    open fun on(event: EventMessage) = Unit
+                    open fun on(event: EventMessage): NoReaction =
+                        NoReaction.getDefaultInstance()
                 }
 
                 class ScheduledInspection : BaseInspection() {
 
                     @React
-                    fun on(event: StatusReported) = Unit
+                    fun on(event: StatusReported): NoReaction =
+                        NoReaction.getDefaultInstance()
                 }
                 """))
 
@@ -772,6 +791,7 @@ internal class ReceptorPlacementProcessorSpec {
                 import io.spine.given.devices.commands.ReportStatus
                 import io.spine.given.devices.events.DeviceRegistered
                 import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.NoReaction
                 import io.spine.server.event.React
                 import io.spine.server.procman.ProcessManager
 
@@ -779,12 +799,14 @@ internal class ReceptorPlacementProcessorSpec {
                     ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
 
                     @React
-                    fun on(event: StatusReported) = Unit
+                    fun on(event: StatusReported): NoReaction =
+                        NoReaction.getDefaultInstance()
                 }
 
                 abstract class DeviceInspection : BaseInspection() {
 
-                    open fun on(event: DeviceRegistered) = Unit
+                    open fun on(event: DeviceRegistered): NoReaction =
+                        NoReaction.getDefaultInstance()
 
                     open fun on(command: ReportStatus) = Unit
                 }
@@ -792,7 +814,8 @@ internal class ReceptorPlacementProcessorSpec {
                 class ScheduledInspection : DeviceInspection() {
 
                     @React
-                    override fun on(event: DeviceRegistered) = Unit
+                    override fun on(event: DeviceRegistered): NoReaction =
+                        NoReaction.getDefaultInstance()
                 }
                 """))
 
@@ -808,6 +831,7 @@ internal class ReceptorPlacementProcessorSpec {
                 package io.spine.given.devices
 
                 import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.NoReaction
                 import io.spine.server.event.React
                 import io.spine.server.procman.ProcessManager
 
@@ -817,7 +841,8 @@ internal class ReceptorPlacementProcessorSpec {
                     ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
 
                     @React
-                    fun on(event: StatusReported) = Unit
+                    fun on(event: StatusReported): NoReaction =
+                        NoReaction.getDefaultInstance()
                 }
 
                 class ScheduledInspection : Scheduled, BaseInspection()
@@ -835,6 +860,7 @@ internal class ReceptorPlacementProcessorSpec {
                 package io.spine.given.devices
 
                 import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.NoReaction
                 import io.spine.server.event.React
                 import io.spine.server.procman.ProcessManager
 
@@ -842,7 +868,8 @@ internal class ReceptorPlacementProcessorSpec {
                     ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
 
                     @React
-                    fun on(event: StatusReported) = Unit
+                    fun on(event: StatusReported): NoReaction =
+                        NoReaction.getDefaultInstance()
                 }
 
                 typealias InspectionBase = BaseInspection
@@ -862,6 +889,7 @@ internal class ReceptorPlacementProcessorSpec {
                 package io.spine.given.devices
 
                 import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.NoReaction
                 import io.spine.server.event.React
                 import io.spine.server.procman.ProcessManager
 
@@ -871,7 +899,8 @@ internal class ReceptorPlacementProcessorSpec {
                     ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
 
                     @OnEvent
-                    fun on(event: StatusReported) = Unit
+                    fun on(event: StatusReported): NoReaction =
+                        NoReaction.getDefaultInstance()
                 }
 
                 class ScheduledInspection : BaseInspection()
@@ -889,6 +918,7 @@ internal class ReceptorPlacementProcessorSpec {
                 package io.spine.given.devices
 
                 import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.NoReaction
                 import io.spine.server.event.React
                 import io.spine.server.procman.ProcessManager
 
@@ -898,7 +928,8 @@ internal class ReceptorPlacementProcessorSpec {
                         ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
 
                         @React
-                        fun on(event: StatusReported) = Unit
+                        fun on(event: StatusReported): NoReaction =
+                            NoReaction.getDefaultInstance()
                     }
 
                     class ScheduledInspection : BaseInspection()
@@ -917,12 +948,14 @@ internal class ReceptorPlacementProcessorSpec {
 
                 import io.spine.given.devices.events.StatusReported
                 import io.spine.server.event.AbstractEventReactor
+                import io.spine.server.event.NoReaction
                 import io.spine.server.event.React
 
                 abstract class BaseReactor : AbstractEventReactor() {
 
                     @React
-                    fun on(event: StatusReported) = Unit
+                    fun on(event: StatusReported): NoReaction =
+                        NoReaction.getDefaultInstance()
                 }
 
                 object StatusReactor : BaseReactor()
@@ -940,6 +973,7 @@ internal class ReceptorPlacementProcessorSpec {
                 package io.spine.given.devices;
 
                 import io.spine.given.devices.events.StatusReported;
+                import io.spine.server.event.NoReaction;
                 import io.spine.server.event.React;
                 import io.spine.server.procman.ProcessManager;
 
@@ -947,7 +981,8 @@ internal class ReceptorPlacementProcessorSpec {
                         extends ProcessManager<DeviceId, Inspection, Inspection.Builder> {
 
                     @React
-                    void on(StatusReported event) {
+                    NoReaction on(StatusReported event) {
+                        return NoReaction.getDefaultInstance();
                     }
                 }
 
@@ -969,8 +1004,11 @@ internal class ReceptorPlacementProcessorSpec {
             val result = compile(kotlinFile("DailyInspection", """
                 package io.spine.given.devices
 
+                import com.google.protobuf.Message
                 import io.spine.given.devices.events.StatusReported
                 import io.spine.server.command.Command
+                import io.spine.server.command.DoNothing
+                import io.spine.server.event.NoReaction
                 import io.spine.server.event.React
                 import io.spine.server.procman.ProcessManager
 
@@ -978,19 +1016,22 @@ internal class ReceptorPlacementProcessorSpec {
                     ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
 
                     @React
-                    open fun on(event: StatusReported) = Unit
+                    open fun on(event: StatusReported): Message =
+                        NoReaction.getDefaultInstance()
                 }
 
                 abstract class ScheduledInspection : BaseInspection() {
 
                     @Command
-                    override fun on(event: StatusReported) = Unit
+                    override fun on(event: StatusReported): DoNothing =
+                        DoNothing.getDefaultInstance()
                 }
 
                 class DailyInspection : ScheduledInspection() {
 
                     @Command
-                    override fun on(event: StatusReported) = Unit
+                    override fun on(event: StatusReported): DoNothing =
+                        DoNothing.getDefaultInstance()
                 }
                 """))
 
@@ -1009,6 +1050,7 @@ internal class ReceptorPlacementProcessorSpec {
                 package io.spine.given.devices;
 
                 import io.spine.given.devices.events.StatusReported;
+                import io.spine.server.event.NoReaction;
                 import io.spine.server.event.React;
                 import io.spine.server.procman.ProcessManager;
 
@@ -1016,7 +1058,8 @@ internal class ReceptorPlacementProcessorSpec {
                         extends ProcessManager<DeviceId, Inspection, Inspection.Builder> {
 
                     @React
-                    private void on(StatusReported event) {
+                    private NoReaction on(StatusReported event) {
+                        return NoReaction.getDefaultInstance();
                     }
                 }
 
@@ -1038,6 +1081,7 @@ internal class ReceptorPlacementProcessorSpec {
                 import io.spine.given.devices.DeviceId;
                 import io.spine.given.devices.Inspection;
                 import io.spine.given.devices.events.StatusReported;
+                import io.spine.server.event.NoReaction;
                 import io.spine.server.event.React;
                 import io.spine.server.procman.ProcessManager;
 
@@ -1045,7 +1089,8 @@ internal class ReceptorPlacementProcessorSpec {
                         extends ProcessManager<DeviceId, Inspection, Inspection.Builder> {
 
                     @React
-                    void on(StatusReported event) {
+                    NoReaction on(StatusReported event) {
+                        return NoReaction.getDefaultInstance();
                     }
                 }
                 """.trimIndent())
@@ -1054,12 +1099,14 @@ internal class ReceptorPlacementProcessorSpec {
 
                 import io.spine.given.devices.base.BaseInspection;
                 import io.spine.given.devices.events.StatusReported;
+                import io.spine.server.event.NoReaction;
                 import io.spine.server.event.React;
 
                 class ScheduledInspection extends BaseInspection {
 
                     @React
-                    void on(StatusReported event) {
+                    NoReaction on(StatusReported event) {
+                        return NoReaction.getDefaultInstance();
                     }
                 }
                 """))
@@ -1077,10 +1124,12 @@ internal class ReceptorPlacementProcessorSpec {
 
                 import io.spine.given.devices.base.WideningInspection
                 import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.NoReaction
 
                 class ScheduledInspection : WideningInspection() {
 
-                    override fun on(event: StatusReported) = Unit
+                    override fun on(event: StatusReported): NoReaction =
+                        NoReaction.getDefaultInstance()
                 }
                 """))
 
@@ -1120,6 +1169,7 @@ internal class ReceptorPlacementProcessorSpec {
                 package io.spine.given.devices
 
                 import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.NoReaction
                 import io.spine.server.event.React
                 import io.spine.server.procman.ProcessManager
 
@@ -1127,13 +1177,15 @@ internal class ReceptorPlacementProcessorSpec {
                     ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
 
                     @React
-                    open fun on(event: StatusReported) = Unit
+                    open fun on(event: StatusReported): NoReaction =
+                        NoReaction.getDefaultInstance()
                 }
 
                 abstract class ScheduledInspection : BaseInspection() {
 
                     @React
-                    override fun on(event: StatusReported) = Unit
+                    override fun on(event: StatusReported): NoReaction =
+                        NoReaction.getDefaultInstance()
                 }
 
                 class DailyInspection : ScheduledInspection()
@@ -1147,20 +1199,26 @@ internal class ReceptorPlacementProcessorSpec {
                         " `$PKG.DailyInspection`"
             }
         }
+    }
+
+    @Nested inner class
+    `report a receptor inherited from` {
 
         @Test
-        fun `of an interface`() {
+        fun `an interface`() {
             val result = compile(kotlinFile("ScheduledInspection", """
                 package io.spine.given.devices
 
                 import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.NoReaction
                 import io.spine.server.event.React
                 import io.spine.server.procman.ProcessManager
 
                 interface StatusReactor {
 
                     @React
-                    fun on(event: StatusReported) = Unit
+                    fun on(event: StatusReported): NoReaction =
+                        NoReaction.getDefaultInstance()
                 }
 
                 class ScheduledInspection :
@@ -1175,18 +1233,20 @@ internal class ReceptorPlacementProcessorSpec {
         }
 
         @Test
-        fun `of a superinterface`() {
+        fun `a superinterface`() {
             val result = compile(kotlinFile("ScheduledInspection", """
                 package io.spine.given.devices
 
                 import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.NoReaction
                 import io.spine.server.event.React
                 import io.spine.server.procman.ProcessManager
 
                 interface StatusReactor {
 
                     @React
-                    fun on(event: StatusReported) = Unit
+                    fun on(event: StatusReported): NoReaction =
+                        NoReaction.getDefaultInstance()
                 }
 
                 interface InspectionReactor : StatusReactor
@@ -1203,18 +1263,20 @@ internal class ReceptorPlacementProcessorSpec {
         }
 
         @Test
-        fun `of an interface implemented by a superclass`() {
+        fun `an interface implemented by a superclass`() {
             val result = compile(kotlinFile("ScheduledInspection", """
                 package io.spine.given.devices
 
                 import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.NoReaction
                 import io.spine.server.event.React
                 import io.spine.server.procman.ProcessManager
 
                 interface StatusReactor {
 
                     @React
-                    fun on(event: StatusReported) = Unit
+                    fun on(event: StatusReported): NoReaction =
+                        NoReaction.getDefaultInstance()
                 }
 
                 abstract class BaseInspection :
@@ -1231,18 +1293,19 @@ internal class ReceptorPlacementProcessorSpec {
         }
 
         @Test
-        fun `once for an interface method implemented in a superclass`() {
+        fun `an interface once if a superclass implements the method`() {
             val result = compile(kotlinFile("ScheduledInspection", """
                 package io.spine.given.devices
 
                 import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.NoReaction
                 import io.spine.server.event.React
                 import io.spine.server.procman.ProcessManager
 
                 interface StatusReactor {
 
                     @React
-                    fun on(event: StatusReported)
+                    fun on(event: StatusReported): NoReaction
                 }
 
                 abstract class BaseInspection :
@@ -1250,7 +1313,8 @@ internal class ReceptorPlacementProcessorSpec {
                     StatusReactor {
 
                     @React
-                    override fun on(event: StatusReported) = Unit
+                    override fun on(event: StatusReported): NoReaction =
+                        NoReaction.getDefaultInstance()
                 }
 
                 class ScheduledInspection : BaseInspection()
@@ -1275,6 +1339,7 @@ internal class ReceptorPlacementProcessorSpec {
                 package io.spine.given.devices
 
                 import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.NoReaction
                 import io.spine.server.event.React
                 import io.spine.server.procman.ProcessManager
 
@@ -1282,13 +1347,15 @@ internal class ReceptorPlacementProcessorSpec {
                     ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
 
                     @React
-                    open fun on(event: StatusReported) = Unit
+                    open fun on(event: StatusReported): NoReaction =
+                        NoReaction.getDefaultInstance()
                 }
 
                 class ScheduledInspection : BaseInspection() {
 
                     @React
-                    override fun on(event: StatusReported) = Unit
+                    override fun on(event: StatusReported): NoReaction =
+                        NoReaction.getDefaultInstance()
                 }
                 """))
 
@@ -1301,6 +1368,7 @@ internal class ReceptorPlacementProcessorSpec {
                 package io.spine.given.devices
 
                 import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.NoReaction
                 import io.spine.server.event.React
                 import io.spine.server.procman.ProcessManager
 
@@ -1308,14 +1376,16 @@ internal class ReceptorPlacementProcessorSpec {
                     ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
 
                     @React
-                    open fun on(event: StatusReported) = Unit
+                    open fun on(event: StatusReported): NoReaction =
+                        NoReaction.getDefaultInstance()
                 }
 
                 class HiddenScheduledInspection : BaseInspection() {
 
                     @JvmSynthetic
                     @React
-                    override fun on(event: StatusReported) = Unit
+                    override fun on(event: StatusReported): NoReaction =
+                        NoReaction.getDefaultInstance()
                 }
                 """))
 
@@ -1328,6 +1398,7 @@ internal class ReceptorPlacementProcessorSpec {
                 package io.spine.given.devices;
 
                 import io.spine.given.devices.events.StatusReported;
+                import io.spine.server.event.NoReaction;
                 import io.spine.server.event.React;
                 import io.spine.server.procman.ProcessManager;
 
@@ -1335,7 +1406,8 @@ internal class ReceptorPlacementProcessorSpec {
                         extends ProcessManager<DeviceId, Inspection, Inspection.Builder> {
 
                     @React
-                    void on(StatusReported event) {
+                    NoReaction on(StatusReported event) {
+                        return NoReaction.getDefaultInstance();
                     }
                 }
 
@@ -1343,7 +1415,8 @@ internal class ReceptorPlacementProcessorSpec {
 
                     @React
                     @Override
-                    void on(StatusReported event) {
+                    NoReaction on(StatusReported event) {
+                        return NoReaction.getDefaultInstance();
                     }
                 }
                 """))
@@ -1358,12 +1431,14 @@ internal class ReceptorPlacementProcessorSpec {
 
                 import io.spine.given.devices.base.WideningInspection
                 import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.NoReaction
                 import io.spine.server.event.React
 
                 class ScheduledInspection : WideningInspection() {
 
                     @React
-                    override fun on(event: StatusReported) = Unit
+                    override fun on(event: StatusReported): NoReaction =
+                        NoReaction.getDefaultInstance()
                 }
                 """))
 
@@ -1377,6 +1452,7 @@ internal class ReceptorPlacementProcessorSpec {
 
                 import io.spine.core.ContractFor
                 import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.NoReaction
                 import io.spine.server.event.React
                 import io.spine.server.procman.ProcessManager
 
@@ -1384,13 +1460,14 @@ internal class ReceptorPlacementProcessorSpec {
                     ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
 
                     @ContractFor(handler = React::class)
-                    protected abstract fun on(event: StatusReported)
+                    protected abstract fun on(event: StatusReported): NoReaction
                 }
 
                 class ScheduledInspection : BaseInspection() {
 
                     @React
-                    override fun on(event: StatusReported) = Unit
+                    override fun on(event: StatusReported): NoReaction =
+                        NoReaction.getDefaultInstance()
                 }
                 """))
 
@@ -1424,6 +1501,7 @@ internal class ReceptorPlacementProcessorSpec {
                 package io.spine.given.devices
 
                 import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.NoReaction
                 import io.spine.server.event.React as OnEvent
                 import io.spine.server.procman.ProcessManager
 
@@ -1431,13 +1509,15 @@ internal class ReceptorPlacementProcessorSpec {
                     ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
 
                     @OnEvent
-                    open fun on(event: StatusReported) = Unit
+                    open fun on(event: StatusReported): NoReaction =
+                        NoReaction.getDefaultInstance()
                 }
 
                 class ScheduledInspection : BaseInspection() {
 
                     @OnEvent
-                    override fun on(event: StatusReported) = Unit
+                    override fun on(event: StatusReported): NoReaction =
+                        NoReaction.getDefaultInstance()
                 }
                 """))
 
@@ -1450,6 +1530,7 @@ internal class ReceptorPlacementProcessorSpec {
                 package io.spine.given.devices
 
                 import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.NoReaction
                 import io.spine.server.event.React
                 import io.spine.server.procman.ProcessManager
 
@@ -1459,13 +1540,15 @@ internal class ReceptorPlacementProcessorSpec {
                     ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
 
                     @React
-                    open fun on(event: StatusReported) = Unit
+                    open fun on(event: StatusReported): NoReaction =
+                        NoReaction.getDefaultInstance()
                 }
 
                 class ScheduledInspection : BaseInspection() {
 
                     @OnEvent
-                    override fun on(event: StatusReported) = Unit
+                    override fun on(event: StatusReported): NoReaction =
+                        NoReaction.getDefaultInstance()
                 }
                 """))
 
@@ -1478,6 +1561,7 @@ internal class ReceptorPlacementProcessorSpec {
                 package io.spine.given.devices
 
                 import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.NoReaction
                 import io.spine.server.event.React
                 import io.spine.server.procman.ProcessManager
 
@@ -1485,7 +1569,8 @@ internal class ReceptorPlacementProcessorSpec {
                     ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
 
                     @React
-                    fun on(event: StatusReported) = Unit
+                    fun on(event: StatusReported): NoReaction =
+                        NoReaction.getDefaultInstance()
                 }
 
                 sealed class ScheduledInspection : BaseInspection()
@@ -1500,6 +1585,7 @@ internal class ReceptorPlacementProcessorSpec {
                 package io.spine.given.devices
 
                 import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.NoReaction
                 import io.spine.server.event.React
                 import io.spine.server.procman.ProcessManager
 
@@ -1507,7 +1593,8 @@ internal class ReceptorPlacementProcessorSpec {
                     ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
 
                     @React
-                    fun on(event: StatusReported) = Unit
+                    fun on(event: StatusReported): NoReaction =
+                        NoReaction.getDefaultInstance()
                 }
 
                 abstract class ScheduledInspection : BaseInspection()
@@ -1523,13 +1610,14 @@ internal class ReceptorPlacementProcessorSpec {
 
                 import io.spine.base.EventMessage
                 import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.NoReaction
                 import io.spine.server.event.React
                 import io.spine.server.procman.ProcessManager
 
                 interface Reactor<E : EventMessage> {
 
                     @React
-                    fun on(event: E)
+                    fun on(event: E): NoReaction
                 }
 
                 class ScheduledInspection :
@@ -1537,7 +1625,8 @@ internal class ReceptorPlacementProcessorSpec {
                     Reactor<StatusReported> {
 
                     @React
-                    override fun on(event: StatusReported) = Unit
+                    override fun on(event: StatusReported): NoReaction =
+                        NoReaction.getDefaultInstance()
                 }
                 """))
 
@@ -1661,6 +1750,7 @@ internal class ReceptorPlacementProcessorSpec {
                 package io.spine.given.devices
 
                 import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.NoReaction
                 import io.spine.server.event.React
                 import io.spine.server.procman.ProcessManager
 
@@ -1668,7 +1758,8 @@ internal class ReceptorPlacementProcessorSpec {
                     ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
 
                     @React
-                    fun on(event: StatusReported) = Unit
+                    fun on(event: StatusReported): NoReaction =
+                        NoReaction.getDefaultInstance()
                 }
 
                 @Suppress("MisplacedReceptorAnnotation")
@@ -1708,6 +1799,7 @@ internal class ReceptorPlacementProcessorSpec {
                 package io.spine.given.devices
 
                 import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.NoReaction
                 import io.spine.server.event.React
                 import io.spine.server.procman.ProcessManager
 
@@ -1716,7 +1808,8 @@ internal class ReceptorPlacementProcessorSpec {
 
                     @React
                     @Suppress("MisplacedReceptorAnnotation")
-                    fun on(event: StatusReported) = Unit
+                    fun on(event: StatusReported): NoReaction =
+                        NoReaction.getDefaultInstance()
                 }
 
                 class ScheduledInspection : BaseInspection()
@@ -1755,13 +1848,14 @@ internal class ReceptorPlacementProcessorSpec {
                 package io.spine.given.devices
 
                 import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.NoReaction
                 import io.spine.server.event.React
                 import io.spine.server.procman.ProcessManager
 
                 interface StatusReactor {
 
                     @React
-                    fun on(event: StatusReported)
+                    fun on(event: StatusReported): NoReaction
                 }
 
                 abstract class BaseInspection :
@@ -1770,7 +1864,8 @@ internal class ReceptorPlacementProcessorSpec {
 
                     @React
                     @Suppress("MisplacedReceptorAnnotation")
-                    override fun on(event: StatusReported) = Unit
+                    override fun on(event: StatusReported): NoReaction =
+                        NoReaction.getDefaultInstance()
                 }
 
                 class ScheduledInspection : BaseInspection()
@@ -2022,6 +2117,7 @@ private class GeneratingProcessorProvider : SymbolProcessorProvider {
             package io.spine.given.devices
 
             import io.spine.given.devices.events.StatusReported
+            import io.spine.server.event.NoReaction
             import io.spine.server.event.React
             import io.spine.server.procman.ProcessManager
 
@@ -2029,7 +2125,8 @@ private class GeneratingProcessorProvider : SymbolProcessorProvider {
                 ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
 
                 @React
-                fun on(event: StatusReported) = Unit
+                fun on(event: StatusReported): NoReaction =
+                    NoReaction.getDefaultInstance()
             }
             """.trimIndent()
     }

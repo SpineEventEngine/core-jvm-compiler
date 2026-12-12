@@ -98,13 +98,16 @@ public class ReceptorPlacementProcessorProvider internal constructor(
          *
          * Besides [RECEPTORS_CLASS], these are the classes added to the server after it,
          * together with the functions describing static receptors, receptor accessors,
-         * and deprecated results. A server that has `Receptors` but not them is too old
+         * and deprecated results, and with the rules for the signatures of receptors
+         * and the texts about them. A server that has `Receptors` but not them is too old
          * for the check, which would fail on it with [NoClassDefFoundError].
          */
         val SERVER_API_CLASSES: List<String> = listOf(
             RECEPTORS_CLASS,
             "io.spine.server.model.PropertyAccessor",
-            "io.spine.server.model.DeprecatedResults"
+            "io.spine.server.model.DeprecatedResults",
+            "io.spine.server.model.ReceptorRules",
+            "io.spine.server.model.SignatureTexts"
         )
     }
 }

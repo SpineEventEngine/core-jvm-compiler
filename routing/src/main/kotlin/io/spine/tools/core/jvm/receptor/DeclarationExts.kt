@@ -55,13 +55,35 @@ private fun Sequence<KSDeclaration>.classes(): Sequence<KSClassDeclaration> =
         .flatMap { sequenceOf(it) + it.declarations.classes() }
 
 /**
+ * The qualified name of this declaration, or `null` if there is none,
+ * as for a local class.
+ */
+internal val KSDeclaration.fullName: String?
+    get() = qualifiedName?.asString()
+
+/**
+ * Obtains the binary name of this class, which [Class.forName] takes,
+ * or `null` if the class has no qualified name.
+ *
+ * Unlike the qualified name, the binary name separates a nested class
+ * from its enclosing class with `$`.
+ */
+internal val KSClassDeclaration.binaryName: String?
+    get() {
+        val qualified = fullName ?: return null
+        val pkg = packageName.asString()
+        val prefix = if (pkg.isEmpty()) "" else "$pkg."
+        return prefix + qualified.removePrefix(prefix).replace('.', '$')
+    }
+
+/**
  * Tells if an instance of this class may be created, so that the runtime may
  * build the model of the class.
  *
  * A sealed class of Kotlin is abstract, while a sealed class of Java is abstract
  * only if it is declared so.
  */
-private val KSClassDeclaration.isConcrete: Boolean
+internal val KSClassDeclaration.isConcrete: Boolean
     get() = classKind == ClassKind.OBJECT ||
             (classKind == ClassKind.CLASS && !isAbstract() && !isKotlinSealed)
 
@@ -106,7 +128,7 @@ internal fun Iterable<KSClassDeclaration>.interfaces(): List<KSClassDeclaration>
     var level = flatMap { it.directInterfaces() }
     while (level.isNotEmpty()) {
         val unseen = level.filter { type ->
-            val name = type.qualifiedName?.asString()
+            val name = type.fullName
             name == null || names.add(name)
         }
         found += unseen
@@ -134,7 +156,7 @@ private fun KSClassDeclaration.directSupertypes(): Sequence<KSClassDeclaration> 
  * Obtains the class declared by this declaration, resolving a type alias
  * to the class it stands for, or `null` if this is not a class.
  */
-private fun KSDeclaration.actualClass(): KSClassDeclaration? =
+internal fun KSDeclaration.actualClass(): KSClassDeclaration? =
     when (this) {
         is KSTypeAlias -> findActualType()
         else -> this as? KSClassDeclaration
@@ -154,5 +176,5 @@ internal fun KSAnnotated.hasAnnotation(annotation: Class<out Annotation>): Boole
  * An annotation used via a type alias is resolved to the aliased class.
  */
 internal fun KSAnnotation.isOf(annotation: Class<out Annotation>): Boolean =
-    annotationType.resolve().declaration.actualClass()?.qualifiedName?.asString() ==
+    annotationType.resolve().declaration.actualClass()?.fullName ==
             annotation.canonicalName

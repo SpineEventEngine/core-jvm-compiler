@@ -85,7 +85,7 @@ internal class InheritedReceptors(
             return
         }
         val superclasses = cls.superclasses()
-            .takeWhile { it.qualifiedName?.asString() != base.cls.canonicalName }
+            .takeWhile { it.fullName != base.cls.canonicalName }
             .toList()
         val interfaces = (listOf(cls) + superclasses).interfaces()
         checkSeveral(cls = cls, base = base, supertypes = superclasses + interfaces)

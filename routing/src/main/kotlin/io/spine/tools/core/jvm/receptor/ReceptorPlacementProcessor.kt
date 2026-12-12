@@ -26,11 +26,12 @@ import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSPropertyDeclaration
 import io.spine.server.model.DeprecatedResultError
 import io.spine.server.model.MisplacedReceptorAnnotationError
+import io.spine.server.model.ReceptorRules
 import io.spine.server.model.Receptors
 
 /**
  * Reports methods which are marked with receptor annotations, but cannot be receptors
- * of their handler classes.
+ * of their handler classes, and receptors with wrong signatures.
  *
  * The processor reports the cases that the runtime rejects when it builds the model
  * of a handler class, as far as they are visible in the sources of the compiled module.
@@ -73,6 +74,9 @@ import io.spine.server.model.Receptors
  * the same text. It is reported at the function, and only if the function has no problem
  * of the placement. Otherwise, the runtime rejects the placement before it checks the result.
  *
+ * A receptor of a concrete class that passes these checks is checked for its parameters,
+ * result, exceptions, and access modifier. See [SignatureCheck].
+ *
  * An interface has no base class, so a function of an interface annotated with
  * an annotation that the base class of an implementing class does not support, or with
  * several receptor annotations, is reported at the concrete class, together with
@@ -88,7 +92,12 @@ import io.spine.server.model.Receptors
  * `@SuppressWarnings` listing [MisplacedReceptorAnnotationError.SUPPRESSION_ID].
  * The same annotation on a class, or on a declaration or file enclosing it, turns off
  * the check of inherited receptors for the class. See [InheritedReceptors] for the details.
- * A deprecated result cannot be suppressed, as there is no reason to keep one.
+ * A wrong signature or contract of a receptor is not reported if the function, the class
+ * with its method, a declaration enclosing them, or their file is annotated with
+ * [ReceptorRules.SUPPRESSION_ID]. A deprecated result is not reported if the function
+ * itself is annotated with [DeprecatedResultError.SUPPRESSION_ID].
+ * The runtime has no such suppressions and rejects these receptors anyway, so they allow
+ * compiling such receptors for tests only.
  *
  * The check is skipped if [Receptors] is not in the compilation classpath.
  * This is the case for a module that does not depend on the server.
@@ -101,8 +110,9 @@ internal class ReceptorPlacementProcessor(
     /**
      * Enables all the API features of KSP, which KSP recommends for every processor.
      *
-     * The check reads the supertypes of classes and the annotations of their
-     * functions, so neither of these features affects it.
+     * The check of the signatures needs context parameters, which are the first
+     * parameters of a method. The processor does not read backing fields, so enabling
+     * them does not affect it.
      */
     override val apiFeatures: ApiFeatures = buildApiFeatures {
         enableBackingFields = true
@@ -130,7 +140,7 @@ internal class ReceptorPlacementProcessor(
      * Checks the functions and property accessors annotated with receptor annotations.
      *
      * @return the symbols whose declaring classes have unresolved supertypes,
-     *  and the receptors whose result types are not resolved yet.
+     *  and the receptors with types in their signatures not resolved yet.
      *  KSP passes them again in the next round.
      */
     private fun checkReceptors(resolver: Resolver): List<KSAnnotated> {
@@ -142,43 +152,68 @@ internal class ReceptorPlacementProcessor(
         checkable.mapNotNull { it.property }
             .distinctBy { it.identity }
             .forEach { it.checkAccessors(resolver) }
+        val signatures = SignatureCheck(resolver, logger)
         val unchecked = checkable.filterIsInstance<KSFunctionDeclaration>()
-            .filterNot { it.check() }
+            .filter { it.check(signatures) == Progress.DEFERRED }
         return waiting + unchecked
     }
 
     /**
      * Checks the methods of this function marked with receptor annotations in the handler
-     * classes which [have them][methodOwners]: the placement of each method, and
-     * the result type, if there is no problem of the placement.
+     * classes that [have them][methodOwners]: the placement of each method,
+     * then the result for deprecated types, and then the signature.
      *
      * If the function is to be checked again, nothing is reported, so that the next round
      * does not repeat the errors.
      *
-     * @return `false` if the result type of the function is not resolved yet,
-     *   so the function is to be checked again in the next round, `true` otherwise.
+     * Like the runtime, stops at the first of these checks that fails for a method.
+     *
+     * @param signatures The check of the signatures.
      */
-    private fun KSFunctionDeclaration.check(): Boolean {
+    private fun KSFunctionDeclaration.check(signatures: SignatureCheck): Progress {
         val misplacements = mutableListOf<String>()
         methodOwners.forEach { owner ->
             val base = BaseClass.of(owner.cls) ?: return@forEach
             val message = misplacement(base, owner)
             if (message != null) {
                 misplacements += message
-            } else if (!checkResult(base, owner)) {
-                return false
+            } else if (checkDeclaration(base, owner, signatures) == Progress.DEFERRED) {
+                return Progress.DEFERRED
             }
         }
         if (!isSuppressed()) {
             misplacements.forEach { logger.error(it, this) }
         }
-        return true
+        return Progress.DONE
+    }
+
+    /**
+     * Checks the declaration of the method of this receptor in the given [owner] deriving
+     * from the given [base] class: the result for deprecated signal types, and then
+     * the signature. The receptor has no problem of the placement.
+     *
+     * Like the runtime, does not check the signature if the result is deprecated.
+     */
+    private fun KSFunctionDeclaration.checkDeclaration(
+        base: BaseClass,
+        owner: MethodOwner,
+        signatures: SignatureCheck
+    ): Progress = when (checkResult(base, owner)) {
+        ResultCheck.PASSED -> signatures.check(
+            function = this,
+            owner = owner.cls,
+            base = base,
+            // A function with several receptor annotations fails the check of the placement.
+            annotation = receptorAnnotations.single()
+        )
+        ResultCheck.DEPRECATED -> Progress.DONE
+        ResultCheck.UNRESOLVED -> Progress.DEFERRED
     }
 
     /**
      * Tells if all the supertypes of the classes with the methods of this symbol are resolved.
      *
-     * The check of a symbol reads nothing but these supertypes. If one of them
+     * The check of the placement reads nothing but these supertypes. If one of them
      * is not available yet, for example, because another processor generates it
      * in a later round, the check could not tell the base class of the class,
      * so the symbol is deferred.
@@ -222,13 +257,16 @@ internal class ReceptorPlacementProcessor(
      * another processor generates in a later round. If the type has no deprecated type
      * but such a type, the check is not conclusive, and the receptor is to be deferred.
      *
-     * @return `true` if the result type is checked, `false` if the receptor is to be
-     *   checked again in the next round.
+     * A suppressed deprecated result is not reported, but the signature is not checked
+     * either, as the runtime stops at this error.
      */
-    private fun KSFunctionDeclaration.checkResult(base: BaseClass, owner: MethodOwner): Boolean {
+    private fun KSFunctionDeclaration.checkResult(
+        base: BaseClass,
+        owner: MethodOwner
+    ): ResultCheck {
         val search = TypeSearch(DeprecatedResultError.replacements.keys)
         val deprecated = returnType?.resolve()?.let(search::find)
-        if (deprecated != null) {
+        if (deprecated != null && !isDeprecatedResultSuppressed()) {
             val message = base.deprecatedResultError(
                 function = this,
                 type = deprecated,
@@ -236,7 +274,11 @@ internal class ReceptorPlacementProcessor(
             )
             logger.error(message, this)
         }
-        return deprecated != null || !search.metUnresolved
+        return when {
+            deprecated != null -> ResultCheck.DEPRECATED
+            search.metUnresolved -> ResultCheck.UNRESOLVED
+            else -> ResultCheck.PASSED
+        }
     }
 
     /**
@@ -252,7 +294,7 @@ internal class ReceptorPlacementProcessor(
      * the names of the accessors of an `is`-prefixed property and [JvmName], which
      * would otherwise have to be repeated here.
      */
-    @OptIn(KspExperimental::class)
+    @OptIn(KspExperimental::class) // For `Resolver.getJvmName`.
     private fun KSPropertyDeclaration.checkAccessors(resolver: Resolver) {
         accessorMethods
             .filter { it.isGenerated && it.declaration.receptorAnnotations.isNotEmpty() }
@@ -298,10 +340,31 @@ internal class ReceptorPlacementProcessor(
         val pending = pendingClasses.mapNotNull { resolver.classByName(it) }
         val (ready, waiting) = (resolver.newConcreteClasses() + pending)
             .partition { it.hasResolvedSupertypes() }
-        pendingClasses = waiting.mapNotNull { it.qualifiedName?.asString() }
+        pendingClasses = waiting.mapNotNull { it.fullName }
         val inheritedReceptors = InheritedReceptors(resolver, logger)
         ready.forEach { cls ->
             BaseClass.of(cls)?.let { base -> inheritedReceptors.check(cls, base) }
         }
     }
+}
+
+/**
+ * The outcome of checking the result type of a receptor for deprecated signal types.
+ */
+private enum class ResultCheck {
+
+    /**
+     * The type has no deprecated signal types.
+     */
+    PASSED,
+
+    /**
+     * The type has a deprecated signal type, which is reported.
+     */
+    DEPRECATED,
+
+    /**
+     * The type refers to a type that is not resolved yet, so the check is not conclusive.
+     */
+    UNRESOLVED
 }

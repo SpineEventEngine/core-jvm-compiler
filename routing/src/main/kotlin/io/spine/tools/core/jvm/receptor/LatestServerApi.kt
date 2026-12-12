@@ -15,18 +15,32 @@
 package io.spine.tools.core.jvm.receptor
 
 import io.spine.server.model.Receptors
+import io.spine.server.model.contractHandlerMismatch
+import io.spine.server.model.contractNotMarked
+import io.spine.server.model.defaultValues
 import io.spine.server.model.severalReceptorAnnotations
+import io.spine.server.model.typeParameters
 
 /**
- * Calls the function added to the server last among those that the check of receptors uses.
+ * Calls the functions added to the server last among those that the check of receptors uses.
  *
  * The call fails with a [LinkageError] if the server in the classpath of KSP processors
- * is older than the function. When the check starts using a newer function of the server,
- * this function should call it instead.
+ * is older than the functions. When the check starts using newer functions of the server,
+ * this function should call them instead.
+ *
+ * The functions describing type parameters, default values, and broken contracts were
+ * added after [severalReceptorAnnotations], all in the same version of the server.
+ * They belong to a class that an older server has too, so the check of the classes
+ * does not find them missing, and each of them is called.
  *
  * The function is declared in its own file, so that [ReceptorPlacementProcessorProvider]
  * does not refer to the types of the server model.
  */
 internal fun callLatestServerApi() {
-    severalReceptorAnnotations(method = "`probe()`", annotations = Receptors.all)
+    val probeMethod = "`probe()`"
+    severalReceptorAnnotations(method = probeMethod, annotations = Receptors.all)
+    typeParameters(listOf("T"))
+    defaultValues(listOf("probe"))
+    contractNotMarked(method = probeMethod, contract = probeMethod)
+    contractHandlerMismatch(method = probeMethod, contract = probeMethod, annotation = probeMethod)
 }

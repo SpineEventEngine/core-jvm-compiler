@@ -39,6 +39,7 @@ import io.spine.tools.core.jvm.signal.rejection.Method.NEW_BUILDER
 import io.spine.tools.core.jvm.signal.rejection.Method.REJECTION_MESSAGE
 import io.spine.tools.java.javadoc.JavadocText
 import io.spine.validation.Validated
+import java.lang.System.lineSeparator
 
 /**
  * Generates code for a rejection builder.
@@ -191,7 +192,7 @@ private fun Field.setterJavadoc(): String {
         return ""
     }
     // Add line separator to simulate the behavior of native Protobuf API.
-    val leadingComment = doc.leadingComment + System.lineSeparator()
+    val leadingComment = doc.leadingComment + lineSeparator()
     return wrapInPre(leadingComment)
 }
 

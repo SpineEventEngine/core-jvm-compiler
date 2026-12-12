@@ -28,7 +28,7 @@ import org.junit.jupiter.api.BeforeEach
  *
  * @see newCompilation
  */
-@OptIn(ExperimentalCompilerApi::class)
+@OptIn(ExperimentalCompilerApi::class) // For `KotlinCompilation` and its results.
 sealed class RouteCompilationTest {
 
     companion object {
