@@ -400,6 +400,17 @@ internal class ReceptorSignatureSpec {
         }
 
         @Test
+        fun `of '@Subscribe' taking a variable number of primitives after an event`() {
+            val messages = kotlin("""
+                internal class Handler : AbstractSubscriber() {
+                    @Subscribe
+                    fun on(event: StatusReported, vararg codes: Int) = Unit
+                }
+                """).shouldBeRejected(wrongParameters("Subscribe"))
+            messages shouldContain "`$handlerClass.on(StatusReported, int[])`"
+        }
+
+        @Test
         fun `of '@Subscribe' taking a variable number of events`() {
             val kotlinSource = kotlin("""
                 internal class Handler : AbstractSubscriber() {
@@ -1495,6 +1506,31 @@ internal class ReceptorSignatureSpec {
             """).shouldBreakContract("which is not marked with `@ContractFor`.")
 
         @Test
+        fun `taking a variable number of primitives`() = kotlin("""
+            abstract class Base : AbstractSubscriber() {
+                protected open fun accept(event: EventMessage, vararg codes: Int) = Unit
+            }
+
+            class Handler : Base() {
+                @Subscribe
+                protected fun accept(event: StatusReported, vararg codes: Int) = Unit
+            }
+            """).shouldBreakContract("which is not marked with `@ContractFor`.")
+
+        @Test
+        fun `of an overload generated for default values`() = kotlin("""
+            abstract class Base : AbstractSubscriber() {
+                @JvmOverloads
+                protected fun accept(event: EventMessage, flag: Boolean = false) = Unit
+            }
+
+            class Handler : Base() {
+                @Subscribe
+                protected fun accept(event: StatusReported) = Unit
+            }
+            """).shouldBreakContract("which is not marked with `@ContractFor`.")
+
+        @Test
         fun `in Java`() = java("""
             abstract class Base extends AbstractSubscriber {
                 protected void accept(EventMessage event) {
@@ -2012,5 +2048,30 @@ internal class ReceptorSignatureSpec {
 
         result.exitCode shouldBe COMPILATION_ERROR
         result.messages shouldContainOnlyOnce wrongParameters("Subscribe")
+    }
+
+    @Test
+    fun `check a receptor whose contract takes a type generated in a later round`() {
+        val generator = SourceGeneratingProvider("Signal", """
+            package io.spine.given.devices
+
+            typealias Signal = io.spine.base.EventMessage
+            """.trimIndent())
+        val result = newCompilation(generator, ReceptorPlacementProcessorProvider())
+            .apply {
+                sources = listOf(kotlin("""
+                    abstract class Base : AbstractSubscriber() {
+                        protected open fun accept(event: Signal) = Unit
+                    }
+
+                    class Handler : Base() {
+                        @Subscribe
+                        protected fun accept(event: StatusReported) = Unit
+                    }
+                    """))
+            }.compileSilently()
+
+        result.exitCode shouldBe COMPILATION_ERROR
+        result.messages shouldContainOnlyOnce "which is not marked with `@ContractFor`."
     }
 }

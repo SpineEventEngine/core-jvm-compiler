@@ -15,6 +15,7 @@
 package io.spine.tools.core.jvm.receptor
 
 import com.google.devtools.ksp.KspExperimental
+import com.google.devtools.ksp.getClassDeclarationByName
 import com.google.devtools.ksp.getDeclaredFunctions
 import com.google.devtools.ksp.getVisibility
 import com.google.devtools.ksp.processing.Resolver
@@ -40,12 +41,16 @@ import io.spine.server.model.AccessModifier
  *   See [methodOwners].
  * @param resolver The resolver of the current round.
  * @param types Gives the types the runtime sees.
+ * @param omitted The parameters that the method omits. They are the parameters with default
+ *   values that an overload generated for [JvmOverloads] drops. The method of the function
+ *   itself omits none.
  */
 internal class JvmSignature(
     val function: KSFunctionDeclaration,
     val owner: KSClassDeclaration,
     private val resolver: Resolver,
-    private val types: JvmTypes
+    private val types: JvmTypes,
+    omitted: Set<KSValueParameter> = emptySet()
 ) {
 
     /**
@@ -57,7 +62,7 @@ internal class JvmSignature(
      * The types of the parameters as declared in the code, in the order of
      * the parameters of the method.
      */
-    private val declaredParameters: List<KSType> = function.methodParameters()
+    private val declaredParameters: List<KSType> = function.methodParameters(omitted)
 
     /**
      * The result type as declared in the code.
@@ -88,12 +93,17 @@ internal class JvmSignature(
     val isSuspending: Boolean = Modifier.SUSPEND in function.modifiers
 
     /**
-     * Tells if all the types of the signature are resolved.
+     * Tells if all the types of the signature are resolved, together with the types of
+     * the parameters of the methods among which the runtime looks for the [contract].
      *
      * The rest of the properties can be used only if this one is `true`.
      */
     val isResolved: Boolean
-        get() = (declaredParameters + declaredExceptions + declaredResult).all { it.isResolved() }
+        get() {
+            val own = declaredParameters + declaredExceptions + declaredResult
+            val candidates = contractCandidates.flatMap { it.declaredParameters }
+            return (own + candidates).all { it.isResolved() }
+        }
 
     /**
      * The types of the parameters of the method.
@@ -170,19 +180,40 @@ internal class JvmSignature(
      * by [SignatureCheck].
      */
     val contract: JvmSignature? by lazy {
+        contractCandidates.firstOrNull { acceptsParametersOf(it) }
+    }
+
+    /**
+     * The signatures of the methods of the superclasses with the name of this method,
+     * from the closest superclass to the most distant one, among which the runtime looks
+     * for the [contract].
+     *
+     * A function annotated with [JvmOverloads] gives a method for each of its overloads too,
+     * which may fulfill a contract with fewer parameters.
+     *
+     * The runtime looks for the contract only of a `protected` method, so there are none
+     * for any other method.
+     */
+    private val contractCandidates: List<JvmSignature> by lazy {
+        if (function.methodVisibility != Visibility.PROTECTED) {
+            return@lazy emptyList()
+        }
         owner.superclasses()
             .filterNot { it.fullName == anyClass }
             .flatMap { cls -> cls.getDeclaredFunctions().map { it to cls } }
             .filter { (inherited, _) -> inherited.jvmName == name }
-            .firstOrNull { (inherited, _) -> acceptsParametersOf(inherited) }
-            ?.let { (inherited, cls) ->
-                JvmSignature(
-                    function = inherited,
-                    owner = cls,
-                    resolver = resolver,
-                    types = types
-                )
+            .flatMap { (inherited, cls) ->
+                inherited.overloads().map { omitted ->
+                    JvmSignature(
+                        function = inherited,
+                        owner = cls,
+                        resolver = resolver,
+                        types = types,
+                        omitted = omitted
+                    )
+                }
             }
+            .toList()
     }
 
     /**
@@ -195,8 +226,8 @@ internal class JvmSignature(
     private val KSFunctionDeclaration.jvmName: String
         get() = resolver.getJvmName(this) ?: simpleName.asString()
 
-    private fun acceptsParametersOf(inherited: KSFunctionDeclaration): Boolean {
-        val accepted = inherited.methodParameters().map(types::erase)
+    private fun acceptsParametersOf(candidate: JvmSignature): Boolean {
+        val accepted = candidate.parameters
         return accepted.size == parameters.size &&
                 parameters.zip(accepted).all { (own, type) ->
                     type.className == anyClass ||
@@ -209,24 +240,62 @@ internal class JvmSignature(
      *
      * They are the [types declared in the code][methodParameterTypes], except that
      * a `vararg` parameter is compiled to an array.
+     *
+     * @param omitted The parameters that the method omits.
      */
-    private fun KSFunctionDeclaration.methodParameters(): List<KSType> {
+    private fun KSFunctionDeclaration.methodParameters(
+        omitted: Set<KSValueParameter>
+    ): List<KSType> {
         val vararg = parameters.firstOrNull { it.isVararg }
-        return methodParameterTypes.map {
-            if (vararg != null && it === vararg.type) arrayOf(vararg) else it.resolve()
-        }
+        val omittedTypes = omitted.map { it.type }
+        return methodParameterTypes
+            .filterNot { type -> omittedTypes.any { it === type } }
+            .map { if (vararg != null && it === vararg.type) arrayOf(vararg) else it.resolve() }
     }
 
     /**
      * Obtains the type of the array to which the given `vararg` parameter is compiled.
      *
-     * A parameter of a primitive type is compiled to an array of primitives, which is
-     * not handled. Such a receptor breaks the rules anyway.
+     * A parameter of a non-null primitive type is compiled to an array of primitives,
+     * such as [IntArray]. A parameter of any other type is compiled to an [Array].
      */
     private fun arrayOf(parameter: KSValueParameter): KSType {
-        val element = resolver.getTypeArgument(parameter.type, Variance.INVARIANT)
-        return resolver.builtIns.arrayType.replace(listOf(element))
+        val element = parameter.type.resolve()
+        val primitiveArray = element.className
+            ?.takeIf { element.nullability == Nullability.NOT_NULL && it in primitiveTypes }
+            ?.let { resolver.getClassDeclarationByName("${it}Array") }
+            ?.asStarProjectedType()
+        return primitiveArray ?: resolver.builtIns.arrayType.replace(
+            listOf(resolver.getTypeArgument(parameter.type, Variance.INVARIANT))
+        )
     }
+
+    private companion object {
+
+        /**
+         * The qualified names of the primitive Kotlin types.
+         */
+        val primitiveTypes: Set<String?> = setOf(
+            Boolean::class, Byte::class, Char::class, Short::class,
+            Int::class, Long::class, Float::class, Double::class
+        ).mapTo(mutableSetOf()) { it.qualifiedName }
+    }
+}
+
+/**
+ * Obtains the parameters that the methods of this function omit, one set per method,
+ * starting from the method that takes all the parameters, which omits none.
+ *
+ * For a Kotlin function annotated with [JvmOverloads], the compiler generates an overload
+ * for each parameter with a default value. The overload drops the parameter together with
+ * the parameters with default values that follow it.
+ */
+private fun KSFunctionDeclaration.overloads(): List<Set<KSValueParameter>> {
+    val defaults = parameters
+        .filter { it.hasDefault }
+        .takeIf { !isJava && annotations.any { it.isOf(JvmOverloads::class.java) } }
+        .orEmpty()
+    return (0..defaults.size).map { defaults.takeLast(it).toSet() }
 }
 
 /**
