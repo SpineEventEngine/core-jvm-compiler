@@ -213,7 +213,10 @@ internal class SignatureCheck(
      * declares, or returns `null` if there are none.
      *
      * An override is not reported: Kotlin does not let it declare default values, and
-     * the ones it inherits are reported for the function it overrides.
+     * the runtime accepts its method, which takes all the arguments. The default values
+     * that it inherits are reported only for the function that declares them, and only if
+     * that function is a receptor of a concrete class. The runtime does not check
+     * the receptors of an abstract class, so it accepts them with default values too.
      *
      * For a function annotated with [JvmOverloads], the Kotlin compiler generates overloads
      * that drop such parameters and keep the receptor annotation. The runtime reports

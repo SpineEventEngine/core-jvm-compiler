@@ -1702,6 +1702,24 @@ internal class ReceptorSignatureSpec {
         }
 
         @Test
+        fun `not of an abstract class, which the runtime does not check`() {
+            kotlin("""
+                abstract class Base : AbstractSubscriber() {
+                    @Subscribe
+                    open fun on(
+                        event: StatusReported,
+                        context: EventContext = EventContext.getDefaultInstance()
+                    ) = Unit
+                }
+
+                internal class Handler : Base() {
+                    @Subscribe
+                    override fun on(event: StatusReported, context: EventContext) = Unit
+                }
+                """).shouldBeAccepted()
+        }
+
+        @Test
         fun `not of an override, which inherits them`() {
             kotlin("""
                 abstract class Base : AbstractSubscriber() {
