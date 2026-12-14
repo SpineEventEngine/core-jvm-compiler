@@ -62,8 +62,14 @@ import io.spine.server.model.Receptors
  *     [Receptors.all] through the `@get:` or `@set:` use-site target.
  *     The error is reported at the accessor. A default accessor of a private property
  *     is skipped, since the Kotlin compiler generates no method for it.
- *  5. **Inherited receptor.** A concrete handler class inherits a receptor from
- *     a superclass or an interface and does not override it with the same annotation.
+ *  5. **Receptor of an abstract type.** A function of an abstract class or an interface
+ *     is annotated with one of [Receptors.all]. A handler class calls only the receptors
+ *     it declares itself, so such a function is never called, whether a handler class
+ *     overrides it or not. A function of an abstract class in the sources is reported
+ *     at the function. A function of an interface, or of a library superclass, is reported
+ *     at the concrete class. See [InheritedReceptors].
+ *  6. **Inherited receptor.** A concrete handler class inherits a receptor from
+ *     a concrete superclass and does not override it with the same annotation.
  *     The error is reported at the class. See [InheritedReceptors].
  *
  * Like the runtime, the processor checks these cases in this order, and reports only
@@ -77,13 +83,13 @@ import io.spine.server.model.Receptors
  *
  * A receptor of a concrete class that passes these checks is checked for its parameters,
  * result, exceptions, and access modifier. See [SignatureCheck].
- * A receptor of an abstract class and a method marked with [ContractFor] are checked
- * only for parameters with default values. The runtime does not check them at all.
+ * A method marked with [ContractFor] and with no receptor annotation is checked only for
+ * parameters with default values, which the runtime does not check.
  *
  * An interface has no base class, so a function of an interface annotated with
  * an annotation that the base class of an implementing class does not support, or with
- * several receptor annotations, is reported at the concrete class, together with
- * the inherited receptors.
+ * several receptor annotations, or with any receptor annotation at all, is reported at
+ * the concrete class, together with the inherited receptors.
  *
  * A receptor of a library superclass annotated with an annotation that the base class
  * does not support is left to the runtime: unsupported receptors are checked only
@@ -160,10 +166,8 @@ internal class ReceptorPlacementProcessor(
         val unchecked = functions.filter { it.check(signatures) == Progress.DEFERRED }
         val deferred = waiting + unchecked
         // A deferred symbol comes back in the next round, so it is checked then.
-        val contracts = resolver.getSymbolsWithAnnotation(ContractFor::class.java.canonicalName)
+        resolver.getSymbolsWithAnnotation(ContractFor::class.java.canonicalName)
             .filterIsInstance<KSFunctionDeclaration>()
-        (functions + contracts)
-            .distinct()
             .filterNot { it in deferred }
             .forEach(signatures::checkDefaultValues)
         return deferred
@@ -256,6 +260,11 @@ internal class ReceptorPlacementProcessor(
                 owner = owner.cls
             )
             owner.isStatic -> base.staticReceptorError(this, annotation)
+            owner.cls.isAbstractType -> base.abstractTypeReceptorError(
+                function = this,
+                annotation = annotation,
+                supertype = owner.cls
+            )
             else -> null
         }
     }

@@ -37,6 +37,7 @@ import io.spine.server.event.AbstractEventReactor
 import io.spine.server.event.AbstractSubscriber
 import io.spine.server.event.model.EventReactorClass.asReactorClass
 import io.spine.server.event.model.EventSubscriberClass.asEventSubscriberClass
+import io.spine.server.model.MisplacedReceptorAnnotationError
 import io.spine.server.model.ModelError
 import io.spine.server.model.SignatureMismatchException
 import io.spine.tools.core.jvm.receptor.given.SourceGeneratingProvider
@@ -1760,26 +1761,6 @@ internal class ReceptorSignatureSpec {
         }
 
         @Test
-        fun `of a receptor of an abstract class, which the runtime does not check`() {
-            kotlin("""
-                abstract class Base : AbstractSubscriber() {
-                    @Subscribe
-                    open fun on(
-                        event: StatusReported,
-                        context: EventContext = EventContext.getDefaultInstance()
-                    ) = Unit
-                }
-
-                internal class Handler : Base() {
-                    @Subscribe
-                    override fun on(event: StatusReported, context: EventContext) = Unit
-                }
-                """).shouldBeRejectedAtCompileTime(
-                    "Base.on(StatusReported, EventContext)", "context"
-                )
-        }
-
-        @Test
         fun `of a contract method, which the runtime does not check`() {
             kotlin("""
                 abstract class Base : AbstractSubscriber() {
@@ -2041,8 +2022,8 @@ internal class ReceptorSignatureSpec {
     }
 
     @Test
-    fun `not check the signatures in an abstract class`() {
-        kotlin("""
+    fun `report only the placement of a receptor of an abstract class`() {
+        val source = kotlin("""
             abstract class Base<E : EventMessage> : AbstractEventReactor() {
                 @React
                 abstract fun on(event: E): Any
@@ -2053,7 +2034,14 @@ internal class ReceptorSignatureSpec {
                 override fun on(event: StatusReported): NoReaction =
                     NoReaction.getDefaultInstance()
             }
-            """).shouldBeAccepted()
+            """)
+        val result = compile(source)
+
+        result.exitCode shouldBe COMPILATION_ERROR
+        result.messages shouldContainOnlyOnce
+                "but it is declared in the abstract class `io.spine.given.devices.Base`"
+        result.messages shouldNotContain "is declared with"
+        shouldThrow<MisplacedReceptorAnnotationError> { source.buildModel() }
     }
 
     @Test

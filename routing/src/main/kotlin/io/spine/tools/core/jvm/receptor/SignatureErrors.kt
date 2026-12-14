@@ -77,10 +77,9 @@ internal fun signatureWarning(method: String, warnings: List<String>): String =
  * Describes the given function that declares parameters with default values,
  * while it gives its signature to the receptors that override it.
  *
- * Such a function is a contract method, or a receptor of a class whose model the runtime
- * does not build. The runtime calls the overriding receptors with all the arguments,
- * so the default values would never be used. The runtime does not check the function
- * itself, so the text mentions no failure.
+ * Such a function is a contract method. The runtime calls the overriding receptors with
+ * all the arguments, so the default values would never be used. The runtime does not check
+ * the function itself, so the text mentions no failure.
  *
  * @param function The function with default values.
  * @param owner The class with the method of the function.

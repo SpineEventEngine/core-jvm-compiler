@@ -53,9 +53,9 @@ import io.spine.server.model.typeParameters
  *     [ModelError][io.spine.server.model.ModelError] while it tests the access modifier,
  *     so the problem is reported alone, whatever other problems the signature has.
  *
- * The runtime looks only at the methods declared in the class whose model it builds. So
- * the receptors of abstract classes are not checked: a concrete class has to override them,
- * and the overriding functions are checked instead.
+ * Only the receptors of concrete classes are checked. The runtime rejects a receptor of
+ * an abstract class or an interface whatever its signature, and the placement check
+ * reports it instead.
  *
  * The runtime requires the entity state taken by a subscriber to implement
  * [EntityState][io.spine.base.EntityState] and to be declared with the `(entity)` option.
@@ -71,11 +71,10 @@ import io.spine.server.model.typeParameters
  *     and so is compiled to the type of the signal. The value class would hide the contract
  *     of the receptor. See [ValueClasses]. Such a receptor is reported before the rules of
  *     the runtime are checked.
- *  2. A method marked with [ContractFor], or a receptor of an abstract class, may not
- *     declare parameters with default values. The runtime does not check such a method, but
- *     it gives its signature to the receptors that override it. The runtime calls them with
- *     all the arguments, so the default values would never be used.
- *     See [checkDefaultValues].
+ *  2. A method marked with [ContractFor] may not declare parameters with default values.
+ *     The runtime does not check such a method, but it gives its signature to the receptors
+ *     that override it. The runtime calls them with all the arguments, so the default values
+ *     would never be used. See [checkDefaultValues].
  *
  * The check is not run for a receptor whose reporting is
  * [suppressed][isSignatureSuppressed] with
@@ -125,21 +124,22 @@ internal class SignatureCheck(
     }
 
     /**
-     * Reports the parameters with default values that the given function declares,
-     * if it is a contract method, or a receptor of a class that is not concrete.
+     * Reports the parameters with default values that the given contract method declares.
      *
      * The runtime does not check such a function, but it gives its signature to
-     * the receptors that override it. The receptors of a concrete class are checked
-     * together with the rest of their signatures, so they are skipped here.
-     * So is a function whose reporting is suppressed.
+     * the receptors that override it.
      *
-     * @param function The function marked with [ContractFor] or with a receptor annotation.
+     * A contract method that is also a receptor is skipped. In a concrete class, it is
+     * checked together with the rest of its signature. In an abstract class, it is
+     * a misplaced receptor. So is a function whose reporting is suppressed.
+     *
+     * @param function The function marked with [ContractFor].
      */
     fun checkDefaultValues(function: KSFunctionDeclaration) {
         val owner = function.parentDeclaration as? KSClassDeclaration ?: return
         val names = function.defaultValueNames()
-        val checkedWithSignature = owner.isConcrete && function.receptorAnnotations.isNotEmpty()
-        if (names.isNotEmpty() && !checkedWithSignature && !function.isSignatureSuppressed()) {
+        val receptor = function.receptorAnnotations.isNotEmpty()
+        if (names.isNotEmpty() && !receptor && !function.isSignatureSuppressed()) {
             logger.error(contractDefaultValuesError(function, owner, names), function)
         }
     }
@@ -258,7 +258,7 @@ internal class SignatureCheck(
      * An override has none: Kotlin does not let it declare default values, and
      * the runtime accepts its method, which takes all the arguments. The default values
      * that it inherits are reported for the function that declares them, whether it is
-     * a receptor of a concrete class, a receptor of an abstract one, or a contract method.
+     * a receptor of a concrete class or a contract method.
      */
     private fun KSFunctionDeclaration.defaultValueNames(): List<String> =
         parameters

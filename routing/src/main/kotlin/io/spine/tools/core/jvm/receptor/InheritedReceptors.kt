@@ -32,9 +32,14 @@ import io.spine.server.model.MisplacedReceptorAnnotationError
  * or by its ancestors are not checked.
  *
  * The runtime collects the receptors of a handler class only among the methods
- * declared in the class itself. A receptor declared in a supertype is called only
- * if the class overrides it with the same annotation. A private or static method
+ * declared in the class itself. A receptor declared in a concrete superclass is accepted
+ * only if the class overrides it with the same annotation. A private or static method
  * cannot be overridden, so it is always reported.
+ *
+ * A receptor declared in an abstract class or an interface is never accepted, whether
+ * the class overrides it or not. A function of an abstract class in the sources is
+ * reported at the function, so here it is skipped. A function of an interface, or of
+ * an abstract class of a library, is reported at the class.
  *
  * As in Java, a function overrides a method also through another override of it.
  * For example, a class of another package cannot override a package-private method
@@ -75,7 +80,8 @@ internal class InheritedReceptors(
 
     /**
      * Reports the receptors that the given class deriving from the given [base] class
-     * inherits without overriding, and the functions of the interfaces it implements
+     * inherits without overriding, the receptors of the interfaces and library abstract
+     * classes it derives from, and the functions of the interfaces it implements
      * annotated with a receptor annotation that the base class does not support.
      * Also reports the functions of the supertypes with several receptor annotations, unless
      * they are reported at the functions.
@@ -142,7 +148,8 @@ internal class InheritedReceptors(
 
     /**
      * Reports the functions of the given supertypes that carry an annotation
-     * the [base] class supports, unless the class overrides them with the same annotation.
+     * the [base] class supports: those of abstract supertypes, and those of concrete
+     * superclasses that the class does not override with the same annotation.
      *
      * A suppressed function, or one with several receptor annotations, is not reported,
      * but it still hides the functions it overrides.
@@ -161,6 +168,17 @@ internal class InheritedReceptors(
         reportStatic(cls = cls, base = base, statics = statics)
         candidates.filterNot { it.isSuppressed() }.forEach { candidate ->
             val annotation = candidate.receptorAnnotations.singleOrNull() ?: return@forEach
+            val supertype = candidate.parentDeclaration as? KSClassDeclaration
+            if (supertype != null && supertype.isAbstractType) {
+                reportAbstract(
+                    cls = cls,
+                    base = base,
+                    candidate = candidate,
+                    annotation = annotation,
+                    supertype = supertype
+                )
+                return@forEach
+            }
             val overriding = candidates.filter { it !== candidate } + ownFunctions
             val overridden = overriding.anyOverrides(
                 function = candidate,
@@ -208,6 +226,32 @@ internal class InheritedReceptors(
                     logger.error(message, cls)
                 }
             }
+    }
+
+    /**
+     * Reports that the given abstract [supertype] of the class declares the [candidate]
+     * annotated with the given [annotation], whether the class overrides it or not.
+     *
+     * A function of an abstract class in the sources is reported at the function itself,
+     * so it is skipped. A function of an interface, or of an abstract class of a library,
+     * is reported at the class.
+     */
+    private fun reportAbstract(
+        cls: KSClassDeclaration,
+        base: BaseClass,
+        candidate: KSFunctionDeclaration,
+        annotation: Class<out Annotation>,
+        supertype: KSClassDeclaration
+    ) {
+        if (supertype.classKind == INTERFACE || supertype.containingFile == null) {
+            val message = base.abstractTypeReceptorError(
+                function = candidate,
+                annotation = annotation,
+                supertype = supertype,
+                handlerClass = cls
+            )
+            logger.error(message, cls)
+        }
     }
 
     /**
