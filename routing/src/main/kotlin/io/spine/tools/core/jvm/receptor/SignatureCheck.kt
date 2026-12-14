@@ -65,10 +65,17 @@ import io.spine.server.model.typeParameters
  * the interface. The settings of the compiler may name other options for entity states.
  * The code generated for such a state is the same, so it cannot tell the two apart.
  *
- * One rule is stricter than the runtime: a receptor may not take or return a Kotlin value
- * class, even one that wraps a signal and so is compiled to the type of the signal.
- * The value class would hide the contract of the receptor. See [ValueClasses].
- * Such a receptor is reported before the rules of the runtime are checked.
+ * Two rules are stricter than the runtime:
+ *
+ *  1. A receptor may not take or return a Kotlin value class, even one that wraps a signal
+ *     and so is compiled to the type of the signal. The value class would hide the contract
+ *     of the receptor. See [ValueClasses]. Such a receptor is reported before the rules of
+ *     the runtime are checked.
+ *  2. A method marked with [ContractFor], or a receptor of an abstract class, may not
+ *     declare parameters with default values. The runtime does not check such a method, but
+ *     it gives its signature to the receptors that override it. The runtime calls them with
+ *     all the arguments, so the default values would never be used.
+ *     See [checkDefaultValues].
  *
  * The check is not run for a receptor whose reporting is
  * [suppressed][isSignatureSuppressed] with
@@ -114,6 +121,26 @@ internal class SignatureCheck(
             Progress.DONE
         } else {
             Progress.DEFERRED
+        }
+    }
+
+    /**
+     * Reports the parameters with default values that the given function declares,
+     * if it is a contract method, or a receptor of a class that is not concrete.
+     *
+     * The runtime does not check such a function, but it gives its signature to
+     * the receptors that override it. The receptors of a concrete class are checked
+     * together with the rest of their signatures, so they are skipped here.
+     * So is a function whose reporting is suppressed.
+     *
+     * @param function The function marked with [ContractFor] or with a receptor annotation.
+     */
+    fun checkDefaultValues(function: KSFunctionDeclaration) {
+        val owner = function.parentDeclaration as? KSClassDeclaration ?: return
+        val names = function.defaultValueNames()
+        val checkedWithSignature = owner.isConcrete && function.receptorAnnotations.isNotEmpty()
+        if (names.isNotEmpty() && !checkedWithSignature && !function.isSignatureSuppressed()) {
+            logger.error(contractDefaultValuesError(function, owner, names), function)
         }
     }
 
@@ -212,24 +239,33 @@ internal class SignatureCheck(
      * Describes the parameters with default values that the function of this signature
      * declares, or returns `null` if there are none.
      *
-     * An override is not reported: Kotlin does not let it declare default values, and
-     * the runtime accepts its method, which takes all the arguments. The default values
-     * that it inherits are reported only for the function that declares them, and only if
-     * that function is a receptor of a concrete class. The runtime does not check
-     * the receptors of an abstract class, so it accepts them with default values too.
+     * The default values that an override inherits are reported only for the function
+     * that declares them. See [defaultValueNames].
      *
      * For a function annotated with [JvmOverloads], the Kotlin compiler generates overloads
      * that drop such parameters and keep the receptor annotation. The runtime reports
      * the same error for each of them, while the function is reported once here.
      */
     private fun JvmSignature.defaultValuesError(): String? =
-        function.parameters
-            .takeUnless { Modifier.OVERRIDE in function.modifiers }
+        function.defaultValueNames()
+            .takeIf { it.isNotEmpty() }
+            ?.let(::defaultValues)
+
+    /**
+     * Obtains the names of the parameters with default values that this function declares,
+     * in the order of declaration.
+     *
+     * An override has none: Kotlin does not let it declare default values, and
+     * the runtime accepts its method, which takes all the arguments. The default values
+     * that it inherits are reported for the function that declares them, whether it is
+     * a receptor of a concrete class, a receptor of an abstract one, or a contract method.
+     */
+    private fun KSFunctionDeclaration.defaultValueNames(): List<String> =
+        parameters
+            .takeUnless { Modifier.OVERRIDE in modifiers }
             .orEmpty()
             .filter { it.hasDefault }
             .map { it.name?.asString().orEmpty() }
-            .takeIf { it.isNotEmpty() }
-            ?.let(::defaultValues)
 
     /**
      * Describes the exceptions of the given signature that these rules prohibit,

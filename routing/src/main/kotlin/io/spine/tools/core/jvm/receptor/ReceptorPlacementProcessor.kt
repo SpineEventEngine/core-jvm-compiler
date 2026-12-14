@@ -24,6 +24,7 @@ import com.google.devtools.ksp.symbol.KSAnnotated
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSPropertyDeclaration
+import io.spine.core.ContractFor
 import io.spine.server.model.DeprecatedResultError
 import io.spine.server.model.MisplacedReceptorAnnotationError
 import io.spine.server.model.ReceptorRules
@@ -76,6 +77,8 @@ import io.spine.server.model.Receptors
  *
  * A receptor of a concrete class that passes these checks is checked for its parameters,
  * result, exceptions, and access modifier. See [SignatureCheck].
+ * A receptor of an abstract class and a method marked with [ContractFor] are checked
+ * only for parameters with default values. The runtime does not check them at all.
  *
  * An interface has no base class, so a function of an interface annotated with
  * an annotation that the base class of an implementing class does not support, or with
@@ -153,9 +156,17 @@ internal class ReceptorPlacementProcessor(
             .distinctBy { it.identity }
             .forEach { it.checkAccessors(resolver) }
         val signatures = SignatureCheck(resolver, logger)
-        val unchecked = checkable.filterIsInstance<KSFunctionDeclaration>()
-            .filter { it.check(signatures) == Progress.DEFERRED }
-        return waiting + unchecked
+        val functions = checkable.filterIsInstance<KSFunctionDeclaration>()
+        val unchecked = functions.filter { it.check(signatures) == Progress.DEFERRED }
+        val deferred = waiting + unchecked
+        // A deferred symbol comes back in the next round, so it is checked then.
+        val contracts = resolver.getSymbolsWithAnnotation(ContractFor::class.java.canonicalName)
+            .filterIsInstance<KSFunctionDeclaration>()
+        (functions + contracts)
+            .distinct()
+            .filterNot { it in deferred }
+            .forEach(signatures::checkDefaultValues)
+        return deferred
     }
 
     /**

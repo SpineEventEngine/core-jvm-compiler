@@ -14,8 +14,11 @@
 
 package io.spine.tools.core.jvm.receptor
 
+import com.google.devtools.ksp.symbol.KSClassDeclaration
+import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import io.spine.server.model.ModelError
 import io.spine.server.model.SignatureMismatchException
+import io.spine.server.model.defaultValues
 import io.spine.server.model.signatureMismatch
 import io.spine.string.Diags.backtick
 import java.lang.System.lineSeparator
@@ -69,6 +72,28 @@ internal fun signatureWarning(method: String, warnings: List<String>): String =
         errors = emptyList(),
         warnings = warnings
     )
+
+/**
+ * Describes the given function that declares parameters with default values,
+ * while it gives its signature to the receptors that override it.
+ *
+ * Such a function is a contract method, or a receptor of a class whose model the runtime
+ * does not build. The runtime calls the overriding receptors with all the arguments,
+ * so the default values would never be used. The runtime does not check the function
+ * itself, so the text mentions no failure.
+ *
+ * @param function The function with default values.
+ * @param owner The class with the method of the function.
+ * @param names The names of the parameters with default values, in the order of declaration.
+ */
+internal fun contractDefaultValuesError(
+    function: KSFunctionDeclaration,
+    owner: KSClassDeclaration,
+    names: List<String>
+): String =
+    "The function ${function.reference(owner)} gives its signature to the receptors" +
+            " that override it, which the runtime calls with all the arguments. " +
+            defaultValues(names)
 
 /**
  * Describes the given receptor that breaks the contract it fulfills, and the runtime

@@ -1737,11 +1737,108 @@ internal class ReceptorSignatureSpec {
                 """).shouldBeRejected(typeParameters("E"), defaultValues("context"))
         }
 
+        /**
+         * Asserts that the processor rejects the class for the default values that
+         * the given function declares, while the runtime, which does not check
+         * the function, accepts the class.
+         *
+         * @param function The reference to the function, without the package.
+         * @param names The names of the parameters with default values.
+         */
+        private fun SourceFile.shouldBeRejectedAtCompileTime(
+            function: String,
+            vararg names: String
+        ) {
+            val result = compile(this)
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContainOnlyOnce
+                    "The function `io.spine.given.devices.$function` gives its signature" +
+                    " to the receptors that override it, which the runtime calls with" +
+                    " all the arguments." + defaultValues(*names).removePrefix(" - Error:")
+            shouldNotThrowAny { buildModel() }
+        }
+
         @Test
-        fun `not of an abstract class, which the runtime does not check`() {
+        fun `of a receptor of an abstract class, which the runtime does not check`() {
             kotlin("""
                 abstract class Base : AbstractSubscriber() {
                     @Subscribe
+                    open fun on(
+                        event: StatusReported,
+                        context: EventContext = EventContext.getDefaultInstance()
+                    ) = Unit
+                }
+
+                internal class Handler : Base() {
+                    @Subscribe
+                    override fun on(event: StatusReported, context: EventContext) = Unit
+                }
+                """).shouldBeRejectedAtCompileTime(
+                    "Base.on(StatusReported, EventContext)", "context"
+                )
+        }
+
+        @Test
+        fun `of a contract method, which the runtime does not check`() {
+            kotlin("""
+                abstract class Base : AbstractSubscriber() {
+                    @ContractFor(handler = Subscribe::class)
+                    protected abstract fun accept(
+                        event: StatusReported,
+                        context: EventContext = EventContext.getDefaultInstance()
+                    )
+                }
+
+                internal class Handler : Base() {
+                    @Subscribe
+                    override fun accept(event: StatusReported, context: EventContext) = Unit
+                }
+                """).shouldBeRejectedAtCompileTime(
+                    "Base.accept(StatusReported, EventContext)", "context"
+                )
+        }
+
+        @Test
+        fun `of a contract method that no receptor overrides yet`() {
+            val result = compile(kotlin("""
+                abstract class Handler : AbstractSubscriber() {
+                    @ContractFor(handler = Subscribe::class)
+                    protected open fun accept(
+                        event: StatusReported,
+                        context: EventContext = EventContext.getDefaultInstance()
+                    ) = Unit
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContainOnlyOnce
+                    "`$handlerClass.accept(StatusReported, EventContext)` gives its signature"
+        }
+
+        @Test
+        fun `unless suppressed, as other problems with the signature`() {
+            compile(kotlin("""
+                abstract class Base : AbstractSubscriber() {
+                    @Suppress("ReceptorSignature")
+                    @ContractFor(handler = Subscribe::class)
+                    protected abstract fun accept(
+                        event: StatusReported,
+                        context: EventContext = EventContext.getDefaultInstance()
+                    )
+                }
+
+                internal class Handler : Base() {
+                    @Subscribe
+                    override fun accept(event: StatusReported, context: EventContext) = Unit
+                }
+                """)).shouldCompile()
+        }
+
+        @Test
+        fun `not of an override, which inherits them`() {
+            kotlin("""
+                abstract class Base : AbstractSubscriber() {
                     open fun on(
                         event: StatusReported,
                         context: EventContext = EventContext.getDefaultInstance()
@@ -1756,13 +1853,13 @@ internal class ReceptorSignatureSpec {
         }
 
         @Test
-        fun `not of an override, which inherits them`() {
+        fun `not of an abstract function that is neither a receptor nor a contract`() {
             kotlin("""
                 abstract class Base : AbstractSubscriber() {
-                    open fun on(
+                    abstract fun on(
                         event: StatusReported,
                         context: EventContext = EventContext.getDefaultInstance()
-                    ) = Unit
+                    )
                 }
 
                 internal class Handler : Base() {
