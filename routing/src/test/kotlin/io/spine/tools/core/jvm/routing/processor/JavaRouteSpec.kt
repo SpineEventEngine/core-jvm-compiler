@@ -45,7 +45,7 @@ import org.junit.jupiter.api.Test
  *
  * @see JavaRouteErrorSpec
  */
-@OptIn(ExperimentalCompilerApi::class)
+@OptIn(ExperimentalCompilerApi::class) // For `KotlinCompilation` and its results.
 @DisplayName("`RouteProcessor` should handle routes in Java")
 internal class JavaRouteSpec : RouteCompilationTest() {
 

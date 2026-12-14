@@ -25,6 +25,7 @@ import io.spine.string.joinBackticked
 import io.spine.tools.core.jvm.ksp.processor.diagRef
 import io.spine.tools.core.jvm.ksp.processor.msg
 import io.spine.tools.core.jvm.routing.processor.RouteSignature.Companion.routeRef
+import java.lang.System.lineSeparator
 
 /**
  * Runs general usage checks for this function declaration.
@@ -134,7 +135,7 @@ internal fun <F : RouteFun> EntityClass.hasDuplicatedRoutes(
     environment: Environment
 ): Boolean {
     val logger = environment.logger
-    val nl = System.lineSeparator()
+    val nl = lineSeparator()
     var found = false
     // Group functions by the first parameter.
     val grouped = functions.groupBy { fn -> fn.messageClass }

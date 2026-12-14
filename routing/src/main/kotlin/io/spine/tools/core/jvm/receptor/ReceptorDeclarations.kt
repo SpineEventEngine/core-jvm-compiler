@@ -26,15 +26,18 @@ import com.google.devtools.ksp.symbol.KSPropertyGetter
 import com.google.devtools.ksp.symbol.KSType
 import com.google.devtools.ksp.symbol.KSTypeAlias
 import com.google.devtools.ksp.symbol.KSTypeParameter
+import com.google.devtools.ksp.symbol.KSTypeReference
 import com.google.devtools.ksp.symbol.Modifier
 import com.google.devtools.ksp.symbol.Origin
+import com.google.protobuf.Message
 import io.spine.server.model.PropertyAccessor
 import io.spine.server.model.Receptors
+import io.spine.tools.java.reference
 
 /**
  * The qualified name of the interface which all Protobuf messages implement.
  */
-private const val MESSAGE_CLASS = "com.google.protobuf.Message"
+private val messageClass: String = Message::class.java.reference
 
 /**
  * The prefix of the names of properties for which the Kotlin compiler names
@@ -83,6 +86,18 @@ internal val KSFunctionDeclaration.methodOwners: List<MethodOwner>
  */
 internal val KSFunctionDeclaration.modelClass: KSClassDeclaration?
     get() = methodOwners.lastOrNull()?.cls
+
+/**
+ * Obtains the types of the parameters of the method compiled from this function,
+ * as declared in the code.
+ *
+ * They are the types of the context parameters, the receiver, and the parameters
+ * of the function, in this order.
+ */
+internal val KSFunctionDeclaration.methodParameterTypes: List<KSTypeReference>
+    get() = contextParameters.map { it.type } +
+            listOfNotNull(extensionReceiver) +
+            parameters.map { it.type }
 
 /**
  * Obtains the functions compiled to the methods of this class or interface.
@@ -235,7 +250,7 @@ private fun String.capitalizeAscii(): String =
  * A property without a qualified name, such as one of a local class, is its own key.
  */
 internal val KSPropertyDeclaration.identity: Any
-    get() = qualifiedName?.asString()
+    get() = fullName
         ?.let { name -> name to extensionReceiver?.toString() }
         ?: this
 
@@ -247,7 +262,9 @@ internal val KSPropertyDeclaration.identity: Any
  * recursively, the bounds of a type variable, and the supertypes of a class which is not
  * a Protobuf message, such as the element type of a class extending `ArrayList<Nothing>`.
  * An array is a class with a type argument in Kotlin, so its component type is a type
- * argument. A type alias is resolved to the type it stands for.
+ * argument. A type alias is resolved to the type it stands for, in which the parameters
+ * of the alias are replaced with the arguments given to it. So an argument that the alias
+ * does not use is not searched, as it is not a part of the type at runtime.
  *
  * A search goes to each class and each type variable once, so it ends for types that
  * refer to themselves, such as `Comparable<T>`.
@@ -273,17 +290,31 @@ internal class TypeSearch(private val classes: Set<String>) {
     /**
      * Obtains the first of the [classes] found in the given type, or `null` if there is none.
      */
-    fun find(type: KSType): String? {
+    fun find(type: KSType): String? = find(type, arguments = emptyMap())
+
+    /**
+     * Obtains the first of the [classes] found in the given type, or `null` if there is none.
+     *
+     * @param type The type to search.
+     * @param arguments The searches of the arguments of an enclosing alias, by the names of
+     *   the type parameters that the arguments replace. An argument is searched only when
+     *   the alias uses the parameter.
+     */
+    private fun find(type: KSType, arguments: Map<String, () -> String?>): String? {
         if (type.isError) {
             metUnresolved = true
             return null
         }
         return when (val declaration = type.declaration) {
-            is KSTypeAlias -> find(sequenceOf(declaration.type.resolve()) + type.argumentTypes())
-            is KSTypeParameter -> find(boundsToVisit(declaration))
+            is KSTypeAlias ->
+                find(declaration.type.resolve(), declaration.argumentsOf(type, arguments))
+            is KSTypeParameter -> {
+                val argument = arguments[declaration.name.asString()]
+                if (argument != null) argument() else find(boundsToVisit(declaration))
+            }
             is KSClassDeclaration ->
-                declaration.qualifiedName?.asString()?.takeIf { it in classes }
-                    ?: find(type.argumentTypes())
+                declaration.fullName?.takeIf { it in classes }
+                    ?: find(type.argumentTypes(), arguments)
                     ?: find(supertypesToVisit(declaration))
             else -> null
         }
@@ -291,9 +322,36 @@ internal class TypeSearch(private val classes: Set<String>) {
 
     /**
      * Obtains the first of the [classes] found in the given types, or `null` if there is none.
+     *
+     * @param types The types to search.
+     * @param arguments The searches of the arguments of an enclosing alias.
      */
-    private fun find(types: Sequence<KSType>): String? =
-        types.firstNotNullOfOrNull { find(it) }
+    private fun find(
+        types: Sequence<KSType>,
+        arguments: Map<String, () -> String?> = emptyMap()
+    ): String? = types.firstNotNullOfOrNull { find(it, arguments) }
+
+    /**
+     * Obtains the searches of the arguments that the given type passes to this alias,
+     * by the names of the type parameters of the alias.
+     *
+     * A star projection passes no type, so it has no search.
+     *
+     * @param type The type declared via this alias.
+     * @param arguments The searches of the arguments of an enclosing alias, which
+     *   the arguments of the type may use.
+     */
+    private fun KSTypeAlias.argumentsOf(
+        type: KSType,
+        arguments: Map<String, () -> String?>
+    ): Map<String, () -> String?> =
+        typeParameters.zip(type.arguments)
+            .mapNotNull { (parameter, argument) ->
+                argument.type?.resolve()?.let { argumentType ->
+                    parameter.name.asString() to { find(argumentType, arguments) }
+                }
+            }
+            .toMap()
 
     /**
      * Obtains the bounds of the given type variable, unless it was visited before.
@@ -308,7 +366,7 @@ internal class TypeSearch(private val classes: Set<String>) {
      * and for a class visited before.
      */
     private fun supertypesToVisit(cls: KSClassDeclaration): Sequence<KSType> {
-        val name = cls.qualifiedName?.asString()
+        val name = cls.fullName
         val unseen = name != null && visited.add(name)
         return if (unseen && !cls.isMessage) {
             cls.superTypes.map { it.resolve() }
@@ -329,5 +387,5 @@ private fun KSType.argumentTypes(): Sequence<KSType> =
  */
 private val KSClassDeclaration.isMessage: Boolean
     get() = getAllSuperTypes().any {
-        it.declaration.qualifiedName?.asString() == MESSAGE_CLASS
+        it.declaration.fullName == messageClass
     }

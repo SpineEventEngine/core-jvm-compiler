@@ -16,7 +16,6 @@ package io.spine.tools.core.jvm.receptor
 
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
-import com.google.devtools.ksp.symbol.Origin
 import io.spine.server.model.DeprecatedResultError
 import io.spine.server.model.MethodNoun
 import io.spine.server.model.MisplacedReceptorAnnotationError
@@ -284,7 +283,7 @@ internal fun BaseClass.deprecatedResultError(
  * @param handlerClass The handler class that would fail, or `null` to name no class.
  * @param error The name of the error the runtime throws, wrapped in backticks.
  */
-private fun BaseClass.runtimeFailure(
+internal fun BaseClass.runtimeFailure(
     subject: String,
     handlerClass: KSClassDeclaration?,
     error: String = misplacedError
@@ -303,8 +302,5 @@ private fun BaseClass.runtimeFailure(
  * [MethodNoun.JAVA] for a function declared in Java code, in the sources or
  * in a library, and [MethodNoun.KOTLIN] otherwise.
  */
-private val KSFunctionDeclaration.noun: MethodNoun
-    get() = when (origin) {
-        Origin.JAVA, Origin.JAVA_LIB -> MethodNoun.JAVA
-        else -> MethodNoun.KOTLIN
-    }
+internal val KSFunctionDeclaration.noun: MethodNoun
+    get() = if (isJava) MethodNoun.JAVA else MethodNoun.KOTLIN

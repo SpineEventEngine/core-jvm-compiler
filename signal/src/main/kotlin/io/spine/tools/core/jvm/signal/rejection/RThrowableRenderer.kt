@@ -23,6 +23,7 @@ import io.spine.tools.compiler.jvm.javaPackage
 import io.spine.tools.compiler.jvm.render.JavaRenderer
 import io.spine.tools.compiler.render.SourceFileSet
 import io.spine.string.ti
+import java.lang.System.lineSeparator
 import java.nio.file.Path
 
 /**
@@ -55,7 +56,7 @@ internal class RThrowableRenderer: JavaRenderer(), WithLogging {
 
         if (result.isNotEmpty()) {
             logger.atDebug().log {
-                val nl = System.lineSeparator()
+                val nl = lineSeparator()
                 val fileList = result.joinToString(separator = nl) { " * `${it.file.path}`" }
                 "Found ${result.size} rejection files:$nl$fileList"
             }
@@ -96,7 +97,7 @@ internal class RThrowableRenderer: JavaRenderer(), WithLogging {
         sources.createFile(file, rtCode.javaFileCode())
 
         logger.atDebug().log {
-            val nl = System.lineSeparator()
+            val nl = lineSeparator()
             val rejectionName = "`${rejection.qualifiedName}`"
             // The padding is to align the file name with the rejection name.
             "$rejectionName ->$nl$      `$file`"

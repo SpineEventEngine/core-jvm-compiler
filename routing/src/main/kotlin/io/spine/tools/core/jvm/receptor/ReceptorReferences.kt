@@ -24,27 +24,27 @@ import io.spine.string.Diags.join
 import io.spine.tools.core.jvm.ksp.processor.shortName
 
 /**
- * Obtains the reference to the method of this function in diagnostic messages.
+ * Obtains the reference to the method of this function in diagnostic messages,
+ * wrapped in backticks.
  *
- * The reference gives the qualified name of the class of the method, the name of
- * the function, and the simple names of the parameter types, wrapped in backticks.
  * For example: `` `com.acme.TaskProcess.on(TaskAdded)` ``.
  *
- * The method of an extension function takes the receiver as its first parameter,
- * so the reference to it starts the parameter types with the type of the receiver.
+ * The reference gives the qualified name of the class of the method, the name of
+ * the function, and the simple names of the parameter types. The parameters of
+ * the method start with the context parameters and the receiver of the function, if any.
  *
  * The format is close to the one in which the runtime references methods.
  * Unlike the runtime, it names nested classes with dots and gives parameter types
  * as declared in the code, for example, a type variable instead of its bound.
  *
- * @param owner The class of the method. It matters for a function of a companion object
- *   annotated with [JvmStatic], which has [two methods][methodOwners]. By default, it is
- *   the class of the static one.
+ * @param owner The class of the method. By default, it is the [class][modelClass] of
+ *   the static method if the function has two. It matters for a function of a companion
+ *   object annotated with [JvmStatic], which has [two methods][methodOwners].
  */
-internal fun KSFunctionDeclaration.reference(owner: KSClassDeclaration? = modelClass): String {
-    val parameterTypes = listOfNotNull(extensionReceiver) + parameters.map { it.type }
-    return methodReference(owner = owner, name = shortName, parameterTypes = parameterTypes)
-}
+internal fun KSFunctionDeclaration.reference(owner: KSClassDeclaration? = modelClass): String =
+    backtick(
+        methodReference(owner = owner, name = shortName, parameterTypes = methodParameterTypes)
+    )
 
 /**
  * Obtains the reference to this property in diagnostic messages, which gives
@@ -54,7 +54,7 @@ internal fun KSFunctionDeclaration.reference(owner: KSClassDeclaration? = modelC
  * For example: `` `com.acme.TaskProcess.lastStatus` ``.
  */
 internal val KSPropertyDeclaration.reference: String
-    get() = backtick(qualifiedName?.asString() ?: simpleName.asString())
+    get() = backtick(fullName ?: simpleName.asString())
 
 /**
  * Obtains the reference to the method of this accessor with the given name,
@@ -71,20 +71,22 @@ internal fun AccessorMethod.reference(jvmName: String): String {
         PropertyAccessor.SETTER -> property.type
     }
     val parameterTypes = listOfNotNull(property.extensionReceiver, value)
-    return methodReference(owner = owner.cls, name = jvmName, parameterTypes = parameterTypes)
+    return backtick(
+        methodReference(owner = owner.cls, name = jvmName, parameterTypes = parameterTypes)
+    )
 }
 
 /**
  * Obtains the reference to the method of the given class with the given name
- * and parameter types, wrapped in backticks.
+ * and parameter types, without backticks.
  */
 private fun methodReference(
     owner: KSClassDeclaration?,
     name: String,
     parameterTypes: List<KSTypeReference>
 ): String {
-    val qualifiedName = listOfNotNull(owner?.qualifiedName?.asString(), name).joinToString(".")
-    return backtick("$qualifiedName(${join(parameterTypes.map { it.simpleTypeName() })})")
+    val qualifiedName = listOfNotNull(owner?.fullName, name).joinToString(".")
+    return "$qualifiedName(${join(parameterTypes.map { it.simpleTypeName() })})"
 }
 
 /**

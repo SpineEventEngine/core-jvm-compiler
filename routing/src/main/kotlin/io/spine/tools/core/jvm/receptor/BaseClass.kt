@@ -68,21 +68,6 @@ internal class BaseClass private constructor(
         }
 
         /**
-         * Obtains the binary name of this class, which [Class.forName] takes,
-         * or `null` if the class has no qualified name.
-         *
-         * Unlike the qualified name, the binary name separates a nested class
-         * from its enclosing class with `$`.
-         */
-        private val KSClassDeclaration.binaryName: String?
-            get() {
-                val qualified = qualifiedName?.asString() ?: return null
-                val pkg = packageName.asString()
-                val prefix = if (pkg.isEmpty()) "" else "$pkg."
-                return prefix + qualified.removePrefix(prefix).replace('.', '$')
-            }
-
-        /**
          * Loads the base class with the given name from the classpath of the processor,
          * or returns `null` if there is no such base class there.
          */

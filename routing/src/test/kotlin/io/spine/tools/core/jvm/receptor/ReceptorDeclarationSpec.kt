@@ -14,17 +14,12 @@
 
 package io.spine.tools.core.jvm.receptor
 
-import com.google.devtools.ksp.processing.Dependencies
-import com.google.devtools.ksp.processing.Resolver
-import com.google.devtools.ksp.processing.SymbolProcessor
-import com.google.devtools.ksp.processing.SymbolProcessorEnvironment
-import com.google.devtools.ksp.processing.SymbolProcessorProvider
-import com.google.devtools.ksp.symbol.KSAnnotated
 import com.tschuchort.compiletesting.JvmCompilationResult
 import com.tschuchort.compiletesting.KotlinCompilation
 import com.tschuchort.compiletesting.KotlinCompilation.ExitCode.COMPILATION_ERROR
 import com.tschuchort.compiletesting.KotlinCompilation.ExitCode.OK
 import com.tschuchort.compiletesting.SourceFile
+import io.kotest.assertions.throwables.shouldNotThrowAny
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
@@ -33,6 +28,7 @@ import io.kotest.matchers.string.shouldNotContain
 import io.spine.logging.testing.ConsoleTap
 import io.spine.server.model.PropertyAccessor
 import io.spine.tools.core.jvm.receptor.given.AmbiguousReactor
+import io.spine.tools.core.jvm.receptor.given.SourceGeneratingProvider
 import io.spine.tools.core.jvm.routing.processor.classpathFile
 import io.spine.tools.core.jvm.routing.processor.compileSilently
 import io.spine.tools.core.jvm.routing.processor.javaFile
@@ -54,7 +50,7 @@ import org.junit.jupiter.api.Test
  *
  * The tests use types from the Protobuf code generated for the `given.devices` proto package.
  */
-@OptIn(ExperimentalCompilerApi::class)
+@OptIn(ExperimentalCompilerApi::class) // For `KotlinCompilation` and its results.
 @DisplayName("`ReceptorPlacementProcessor` should")
 internal class ReceptorDeclarationSpec {
 
@@ -679,7 +675,7 @@ internal class ReceptorDeclarationSpec {
 
                         @JvmStatic
                         @React
-                        fun on(event: StatusReported): NoReaction =
+                        internal fun on(event: StatusReported): NoReaction =
                             NoReaction.getDefaultInstance()
 
                         @JvmStatic
@@ -912,15 +908,18 @@ internal class ReceptorDeclarationSpec {
             val result = compile(kotlinFile("InspectionProcess", """
                 package io.spine.given.devices
 
+                import io.spine.base.EventMessage
                 import io.spine.given.devices.events.StatusReported
                 import io.spine.server.event.React
                 import io.spine.server.procman.ProcessManager
+
+                class Reactions<E : EventMessage> : ArrayList<E>()
 
                 class InspectionProcess :
                     ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
 
                     @React
-                    fun on(event: StatusReported): List<*> = listOf(event)
+                    fun on(event: StatusReported): Reactions<*> = Reactions<StatusReported>()
                 }
                 """))
 
@@ -958,15 +957,15 @@ internal class ReceptorDeclarationSpec {
                 import io.spine.server.event.React
                 import io.spine.server.procman.ProcessManager
 
-                class Reactions : ArrayList<NoReaction>(), Comparable<Reactions> {
-                    override fun compareTo(other: Reactions): Int = size - other.size
+                class Reactions<T : NoReaction> : ArrayList<T>(), Comparable<Reactions<T>> {
+                    override fun compareTo(other: Reactions<T>): Int = size - other.size
                 }
 
                 class InspectionProcess :
                     ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
 
                     @React
-                    fun on(event: StatusReported): Reactions = Reactions()
+                    fun on(event: StatusReported): Reactions<NoReaction> = Reactions()
                 }
                 """))
 
@@ -1427,6 +1426,32 @@ internal class ReceptorDeclarationSpec {
         }
 
         @Test
+        fun `'Nothing' only if it is a part of the type at runtime`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                typealias Outcome<T> = String
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @Suppress("DEPRECATION")
+                    @React
+                    fun on(event: StatusReported): Outcome<io.spine.server.model.Nothing> = ""
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldNotContain "the deprecated"
+            // The signature is checked instead.
+            result.messages shouldContainOnlyOnce "The return type does not match"
+        }
+
+        @Test
         fun `'Nothing' in a class generated in a later round`() {
             val generator = SourceGeneratingProvider("Skips", """
                 package io.spine.given.devices
@@ -1554,6 +1579,11 @@ internal class ReceptorDeclarationSpec {
         }
 
         @Test
+        fun `calling the latest functions of the server API it needs`() {
+            shouldNotThrowAny { callLatestServerApi() }
+        }
+
+        @Test
         fun `naming the classes of the server API it needs`() {
             val classLoader = ReceptorPlacementProcessorProvider::class.java.classLoader
             ReceptorPlacementProcessorProvider.SERVER_API_CLASSES.forEach {
@@ -1578,36 +1608,4 @@ private class HidingClassLoader(
         }
         return super.loadClass(name, resolve)
     }
-}
-
-/**
- * Generates a Kotlin file with the given [code] in the first round.
- *
- * The types of the file are not resolved in the first round, so the checks which
- * read them run in the next round.
- */
-private class SourceGeneratingProvider(
-    private val fileName: String,
-    private val code: String
-) : SymbolProcessorProvider {
-
-    override fun create(environment: SymbolProcessorEnvironment): SymbolProcessor =
-        object : SymbolProcessor {
-
-            private var generated = false
-
-            override fun process(resolver: Resolver): List<KSAnnotated> {
-                if (!generated) {
-                    generated = true
-                    environment.codeGenerator
-                        .createNewFile(
-                            dependencies = Dependencies(aggregating = false),
-                            packageName = "io.spine.given.devices",
-                            fileName = fileName
-                        )
-                        .use { it.write(code.toByteArray()) }
-                }
-                return emptyList()
-            }
-        }
 }

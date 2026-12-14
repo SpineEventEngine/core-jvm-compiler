@@ -46,7 +46,7 @@ import org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi
  * @param providers The providers of the KSP processors to run.
  * @param withServer Tells if the classpath includes the CoreJvm server.
  */
-@OptIn(ExperimentalCompilerApi::class)
+@OptIn(ExperimentalCompilerApi::class) // For `KotlinCompilation` and its results.
 internal fun newCompilation(
     vararg providers: SymbolProcessorProvider,
     withServer: Boolean = true
@@ -120,7 +120,7 @@ internal fun kotlinFile(
  * @see io.spine.logging.testing.ConsoleTap.install
  * @see tapConsole
  */
-@OptIn(ExperimentalCompilerApi::class)
+@OptIn(ExperimentalCompilerApi::class) // For `KotlinCompilation` and its results.
 internal fun KotlinCompilation.compileSilently(): JvmCompilationResult {
     lateinit var result: JvmCompilationResult
     tapConsole {
