@@ -83,6 +83,9 @@ import io.spine.server.model.Receptors
  *
  * A receptor of a concrete class that passes these checks is checked for its parameters,
  * result, exceptions, and access modifier. See [SignatureCheck].
+ * The receptors that pass this check are also checked, together with the other receptors
+ * of their class, for argument filters, duplicates, and clashing filters.
+ * See [ReceptorScan].
  * A method marked with [ContractFor] and with no receptor annotation is checked only for
  * parameters with default values, which the runtime does not check.
  *
@@ -161,9 +164,11 @@ internal class ReceptorPlacementProcessor(
         checkable.mapNotNull { it.property }
             .distinctBy { it.identity }
             .forEach { it.checkAccessors(resolver) }
-        val signatures = SignatureCheck(resolver, logger)
+        val scan = ReceptorScan(logger)
+        val signatures = SignatureCheck(resolver, logger, scan)
         val functions = checkable.filterIsInstance<KSFunctionDeclaration>()
         val unchecked = functions.filter { it.check(signatures) == Progress.DEFERRED }
+        scan.report()
         val deferred = waiting + unchecked
         // A deferred symbol comes back in the next round, so it is checked then.
         resolver.getSymbolsWithAnnotation(ContractFor::class.java.canonicalName)

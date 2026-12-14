@@ -1,6 +1,6 @@
 ---
 slug: 148-receptor-declarations-and-signatures
-branch: claude/angry-hofstadter-945a6d
+branch: claude/receptor-filter-duplicate-checks
 owner: claude
 status: in-review
 started: 2026-12-09
@@ -77,10 +77,14 @@ receptor that the runtime of CoreJvm rejects, with the same wording as the runti
   - [x] Defer a receptor until the types of its signature are resolved.
   - [x] `ReceptorSignatureSpec`, comparing the errors with the ones of the runtime.
   - [x] Fix the fixtures of the other specs which the new rules reject.
-- [ ] Phase 3 (next PR): argument filters, clashing filters, duplicate receptors.
-      The overloads generated for a receptor annotated with `@JvmOverloads` are duplicates
-      when they all match the rules, and the runtime rejects them with `DuplicateReceptorError`.
-- [ ] Build once; open a new PR from `claude/angry-hofstadter-945a6d` (PR #149 was closed).
+- [x] Phase 3 (next PR): argument filters, clashing filters, duplicate receptors.
+  - [x] CoreJvm `2.0.0-SNAPSHOT.990` (core-jvm#1806): `filteredReceptor` and
+        `duplicateReceptors` take method references; `UnfilteredReceptorKind`;
+        suppression IDs `DuplicateReceptor` and `ReceptorFilterClash`.
+  - [x] `ReceptorScan` collects the receptors that pass the signature check, per class and
+        kind of receptors (`ReceptorRules`), and reports filters, duplicates, and clashes.
+  - [x] `ReceptorScanSpec`, comparing the errors with the ones of the runtime.
+- [x] Build once; open a PR from `claude/receptor-filter-duplicate-checks`.
 
 ## Log
 
@@ -113,3 +117,8 @@ receptor that the runtime of CoreJvm rejects, with the same wording as the runti
   (core-jvm#1801). The error follows the one about type parameters. A function annotated
   with `@JvmOverloads` is reported once, so its generated overloads are no longer checked
   one by one.
+- 2026-12-14 — phase 3 implemented in `ReceptorScan`. The overloads of `@JvmOverloads` need
+  no handling: default values are rejected since core-jvm#1801. Known gaps, left to the
+  runtime: filter values equal only after parsing (`1` and `+1`), a subscriber of
+  `EntityStateChanged` clashing with state subscribers, and receptors of a class checked in
+  different rounds.

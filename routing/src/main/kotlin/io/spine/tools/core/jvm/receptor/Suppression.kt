@@ -19,6 +19,8 @@ import com.google.devtools.ksp.symbol.KSDeclaration
 import com.google.devtools.ksp.symbol.KSPropertyAccessor
 import com.google.devtools.ksp.symbol.KSValueArgument
 import io.spine.server.model.DeprecatedResultError
+import io.spine.server.model.DuplicateReceptorError
+import io.spine.server.model.HandlerFieldFilterClashError
 import io.spine.server.model.MisplacedReceptorAnnotationError
 import io.spine.server.model.ReceptorRules
 
@@ -77,6 +79,27 @@ internal fun KSAnnotated.isSignatureSuppressed(): Boolean =
  */
 internal fun KSAnnotated.isDeprecatedResultSuppressed(): Boolean =
     suppresses(setOf(DeprecatedResultError.SUPPRESSION_ID))
+
+/**
+ * Tells if reporting this receptor as a duplicate of another one is suppressed.
+ *
+ * The reporting is suppressed with `@Suppress` (Kotlin) or `@SuppressWarnings` (Java)
+ * listing [DuplicateReceptorError.SUPPRESSION_ID], placed at this symbol, at a declaration
+ * enclosing it, or, in Kotlin, at its file.
+ */
+internal fun KSAnnotated.isDuplicateSuppressed(): Boolean =
+    isSuppressed(setOf(DuplicateReceptorError.SUPPRESSION_ID))
+
+/**
+ * Tells if reporting the filter of this receptor as clashing with the filter of another
+ * receptor is suppressed.
+ *
+ * The reporting is suppressed with `@Suppress` (Kotlin) or `@SuppressWarnings` (Java)
+ * listing [HandlerFieldFilterClashError.SUPPRESSION_ID], placed at this symbol,
+ * at a declaration enclosing it, or, in Kotlin, at its file.
+ */
+internal fun KSAnnotated.isFilterClashSuppressed(): Boolean =
+    isSuppressed(setOf(HandlerFieldFilterClashError.SUPPRESSION_ID))
 
 /**
  * Tells if reporting at this symbol is suppressed with any of the given IDs, placed at

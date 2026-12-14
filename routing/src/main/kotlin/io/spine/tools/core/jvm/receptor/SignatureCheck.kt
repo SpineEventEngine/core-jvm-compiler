@@ -82,12 +82,17 @@ import io.spine.server.model.typeParameters
  * at the function, at the class with its method, at a declaration enclosing them,
  * or at their file.
  *
+ * A receptor whose signature the runtime accepts, with or without warnings, is added
+ * to the given [scan][ReceptorScan] of the receptors of its class.
+ *
  * @param resolver The resolver of the current round.
  * @param logger The logger to report errors and warnings to.
+ * @param scan The scan to add the accepted receptors to.
  */
 internal class SignatureCheck(
     private val resolver: Resolver,
-    private val logger: KSPLogger
+    private val logger: KSPLogger,
+    private val scan: ReceptorScan
 ) {
     private val types = JvmTypes(resolver)
     private val matcher = RuleMatcher(types)
@@ -149,6 +154,7 @@ internal class SignatureCheck(
      *
      * Value classes are reported first, and alone. Then a broken contract is reported
      * alone, as the runtime does. Otherwise, the problems with the rules are reported.
+     * A receptor with no errors is added to the [scan].
      */
     private fun report(
         base: BaseClass,
@@ -181,8 +187,19 @@ internal class SignatureCheck(
         if (errors.isNotEmpty()) {
             val message = base.signatureError(signature, method, errors, warnings)
             logger.error(message, signature.function)
-        } else if (warnings.isNotEmpty()) {
-            logger.warn(signatureWarning(method, warnings), signature.function)
+        } else {
+            if (warnings.isNotEmpty()) {
+                logger.warn(signatureWarning(method, warnings), signature.function)
+            }
+            val receptor = ScannedReceptor(
+                signature = signature,
+                rules = rules,
+                annotation = annotation,
+                base = base,
+                reference = method,
+                matcher = matcher
+            )
+            scan.add(receptor)
         }
     }
 

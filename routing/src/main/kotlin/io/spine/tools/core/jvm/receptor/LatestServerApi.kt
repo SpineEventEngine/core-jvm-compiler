@@ -16,9 +16,12 @@ package io.spine.tools.core.jvm.receptor
 
 import io.spine.server.model.AbstractTypeKind
 import io.spine.server.model.Receptors
+import io.spine.server.model.UnfilteredReceptorKind
 import io.spine.server.model.contractHandlerMismatch
 import io.spine.server.model.contractNotMarked
 import io.spine.server.model.defaultValues
+import io.spine.server.model.duplicateReceptors
+import io.spine.server.model.filteredReceptor
 import io.spine.server.model.receptorAnnotationInAbstractType
 import io.spine.server.model.severalReceptorAnnotations
 import io.spine.server.model.typeParameters
@@ -34,7 +37,10 @@ import io.spine.server.model.typeParameters
  * added after [severalReceptorAnnotations], all in the same version of the server.
  * They belong to a class that an older server has too, so the check of the classes
  * does not find them missing, and each of them is called. So does the function describing
- * a receptor of an abstract type, which was added after them.
+ * a receptor of an abstract type, which was added after them. So do the functions
+ * describing duplicate receptors and argument filters that receptors cannot have:
+ * a later version of the server changed their parameters, so that the check can give
+ * the arguments, and an older server has the functions with other parameters.
  *
  * The function is declared in its own file, so that [ReceptorPlacementProcessorProvider]
  * does not refer to the types of the server model.
@@ -52,4 +58,11 @@ internal fun callLatestServerApi() {
         supertype = probeMethod,
         kind = AbstractTypeKind.INTERFACE
     )
+    duplicateReceptors(
+        cls = probeMethod,
+        first = probeMethod,
+        second = probeMethod,
+        annotation = probeMethod
+    )
+    filteredReceptor(UnfilteredReceptorKind.COMMAND_ACCEPTING, probeMethod)
 }
