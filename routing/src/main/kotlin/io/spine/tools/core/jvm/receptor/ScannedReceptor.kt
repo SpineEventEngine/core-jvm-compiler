@@ -14,6 +14,7 @@
 
 package io.spine.tools.core.jvm.receptor
 
+import com.google.devtools.ksp.symbol.KSAnnotation
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import io.spine.base.CommandMessage
 import io.spine.base.EntityState
@@ -110,16 +111,10 @@ internal data class ArgumentFilter(val field: String, val value: String)
  * Obtains the argument filter of the receptor of this function, or `null` if
  * it has none.
  *
- * The runtime reads [Where] at the first parameter of the method. If the method
- * starts with a context parameter or the receiver of the function, the filter
- * is not read, and the receptor is taken for one with no filter.
+ * The runtime reads [Where] at the first parameter of the method.
  */
 private fun KSFunctionDeclaration.argumentFilter(): ArgumentFilter? {
-    val firstIsParameter = contextParameters.isEmpty() && extensionReceiver == null
-    val where = parameters.firstOrNull()
-        ?.takeIf { firstIsParameter }
-        ?.annotations
-        ?.firstOrNull { it.isOf(Where::class.java) }
+    val where = firstParameterAnnotations.firstOrNull { it.isOf(Where::class.java) }
         ?: return null
     val arguments = where.arguments.associate { it.name?.asString() to it.value }
     return ArgumentFilter(
@@ -127,3 +122,20 @@ private fun KSFunctionDeclaration.argumentFilter(): ArgumentFilter? {
         value = arguments["equals"]?.toString().orEmpty()
     )
 }
+
+/**
+ * The annotations of the first parameter of the method compiled from this function.
+ *
+ * The method takes the context parameters of the function first, then its receiver,
+ * and then its value parameters. The annotations of the receiver are those
+ * that the function declares with the `receiver` use-site target.
+ */
+private val KSFunctionDeclaration.firstParameterAnnotations: Sequence<KSAnnotation>
+    get() {
+        val receiver = extensionReceiver
+        return when {
+            contextParameters.isNotEmpty() -> contextParameters.first().annotations
+            receiver != null -> receiver.annotations
+            else -> parameters.firstOrNull()?.annotations.orEmpty()
+        }
+    }

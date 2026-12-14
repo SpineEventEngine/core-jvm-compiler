@@ -44,13 +44,15 @@ import io.spine.server.model.ReceptorRules
  *
  * Like the runtime, the scan looks for a duplicate of a receptor before it looks for
  * a clash, and reports only the first of these problems for a receptor. Each problem of
- * a pair of receptors is reported at the one that comes later in the code.
+ * a pair of receptors is reported at the one that comes later in the code, together with
+ * the first receptor before it that makes such a pair.
  *
  * Two receptors receive the same messages if they take the same message type, and
  * filter them by the same value of the same field, or do not filter them. A receptor of
  * a rejection that takes the command that caused the rejection receives only
  * the rejections of this command. The runtime does not tell such receptors apart
- * by their filters.
+ * by their filters. It still finds a clash of their filters, even if they take
+ * the rejections of different commands.
  *
  * The runtime compares the values of the filters after it parses them according to
  * the type of the field, such as `1` and `+1` for an integer field. The scan cannot tell
@@ -64,11 +66,12 @@ import io.spine.server.model.ReceptorRules
  * Receptors of a class that are checked in different rounds of the processing are
  * left to the runtime as well.
  *
- * Duplicate receptors are not reported if one of them, its class, a declaration enclosing
- * them, or their file is annotated with [DuplicateReceptorError.SUPPRESSION_ID].
- * Clashing filters are not reported if one of the receptors, its class, a declaration
- * enclosing them, or their file is annotated with
- * [HandlerFieldFilterClashError.SUPPRESSION_ID]. An argument filter that a receptor cannot
+ * A pair of duplicate receptors is not reported if one of them, its class, a declaration
+ * enclosing them, or their file is annotated with [DuplicateReceptorError.SUPPRESSION_ID].
+ * A pair of receptors with clashing filters is not reported if one of them, its class,
+ * a declaration enclosing them, or their file is annotated with
+ * [HandlerFieldFilterClashError.SUPPRESSION_ID]. Other pairs that these receptors make
+ * are still reported if they are not suppressed. An argument filter that a receptor cannot
  * have is a problem of its signature, which [ReceptorRules.SUPPRESSION_ID] suppresses.
  * The runtime has no such suppressions, so they allow compiling such classes for tests only.
  *
@@ -108,41 +111,20 @@ internal class ReceptorScan(private val logger: KSPLogger) {
      * in the order of the code.
      */
     private fun report(ofKind: List<ScannedReceptor>) {
-        val seen = mutableMapOf<ScannedReceptor.Key, ScannedReceptor>()
-        val filtering = mutableMapOf<String, ScannedReceptor>()
-        ofKind.forEach { receptor ->
-            val first = seen.putIfAbsent(receptor.key, receptor)
-            if (first != null) {
-                reportDuplicate(first, receptor)
-            } else {
-                checkFilter(receptor, filtering)
+        ofKind.forEachIndexed { index, receptor ->
+            val earlier = ofKind.subList(0, index)
+            val duplicated = earlier.firstOrNull {
+                it.key == receptor.key && !suppressed(it, receptor) { isDuplicateSuppressed() }
             }
-        }
-    }
-
-    /**
-     * Reports a clash of the filter of the given receptor with the filter of the first
-     * receptor of the same message type that filters it, if there is one.
-     *
-     * @param receptor The receptor to check.
-     * @param filtering The first receptor filtering each message type, by the name of
-     *   the type. The receptor is added to it if it is the first one.
-     */
-    private fun checkFilter(
-        receptor: ScannedReceptor,
-        filtering: MutableMap<String, ScannedReceptor>
-    ) {
-        val filter = receptor.filter ?: return
-        val first = filtering.putIfAbsent(receptor.message, receptor) ?: return
-        val clashes = first.filter?.field != filter.field
-        if (clashes && !suppressed(first, receptor) { isFilterClashSuppressed() }) {
-            logger.error(clashError(first, receptor), receptor.function)
-        }
-    }
-
-    private fun reportDuplicate(first: ScannedReceptor, second: ScannedReceptor) {
-        if (!suppressed(first, second) { isDuplicateSuppressed() }) {
-            logger.error(duplicateError(first, second), second.function)
+            val clashing = earlier.firstOrNull {
+                it.clashesWith(receptor) && !suppressed(it, receptor) { isFilterClashSuppressed() }
+            }
+            when {
+                duplicated != null ->
+                    logger.error(duplicateError(duplicated, receptor), receptor.function)
+                clashing != null ->
+                    logger.error(clashError(clashing, receptor), receptor.function)
+            }
         }
     }
 
@@ -155,6 +137,18 @@ internal class ReceptorScan(private val logger: KSPLogger) {
         second: ScannedReceptor,
         isSuppressed: KSAnnotated.() -> Boolean
     ) = listOf(first, second).any { it.function.isSuppressed() }
+}
+
+/**
+ * Tells if this receptor and the given one filter the same message type by different fields.
+ *
+ * Like the runtime, compares the filters as they are declared, even those that
+ * the [key][ScannedReceptor.key] of a receptor ignores.
+ */
+private fun ScannedReceptor.clashesWith(other: ScannedReceptor): Boolean {
+    val field = filter?.field
+    val otherField = other.filter?.field
+    return message == other.message && field != null && otherField != null && field != otherField
 }
 
 /**

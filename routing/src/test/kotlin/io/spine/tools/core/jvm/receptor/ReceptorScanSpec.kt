@@ -14,6 +14,7 @@
 
 package io.spine.tools.core.jvm.receptor
 
+import com.google.protobuf.ByteString
 import com.tschuchort.compiletesting.JvmCompilationResult
 import com.tschuchort.compiletesting.KotlinCompilation
 import com.tschuchort.compiletesting.KotlinCompilation.ExitCode.COMPILATION_ERROR
@@ -36,6 +37,8 @@ import io.spine.server.model.UnfilteredReceptorKind.STATE_SUBSCRIBER
 import io.spine.server.model.duplicateReceptors
 import io.spine.server.model.filterClash
 import io.spine.server.model.filteredReceptor
+import io.spine.string.Stringifier
+import io.spine.string.StringifierRegistry
 import io.spine.tools.core.jvm.routing.processor.compileSilently
 import io.spine.tools.core.jvm.routing.processor.javaFile
 import io.spine.tools.core.jvm.routing.processor.kotlinFile
@@ -146,6 +149,17 @@ internal class ReceptorScanSpec {
             listOf(filteredReceptor(kind, method))
     }
 
+    /**
+     * Converts the values of `bytes` fields to and from UTF-8 strings,
+     * for which the runtime has no stringifier of its own.
+     */
+    private object ByteStringStringifier : Stringifier<ByteString>() {
+
+        override fun toString(obj: ByteString): String = obj.toStringUtf8()
+
+        override fun fromString(s: String): ByteString = ByteString.copyFromUtf8(s)
+    }
+
     private fun kotlin(@Language("kotlin") code: String): SourceFile = kotlinFile(
         "Handler",
         "package io.spine.given.devices\n\n" +
@@ -210,6 +224,22 @@ internal class ReceptorScanSpec {
         return result.messages
     }
 
+    /**
+     * Asserts that the processor rejects the class with the given text, while
+     * the runtime rejects it with the error of the given type.
+     *
+     * The runtime stops at the first problem, so it may report another pair of
+     * receptors than the processor, which skips the pairs suppressed in the code.
+     */
+    private inline fun <reified E : ModelError> SourceFile.shouldBeReportedAs(text: String) {
+        val result = compile(this)
+        withClue(result.messages) {
+            result.exitCode shouldBe COMPILATION_ERROR
+        }
+        result.messages shouldContainOnlyOnce text
+        shouldThrow<E> { buildModel() }
+    }
+
     @Nested inner class
     `accept an argument filter of` {
 
@@ -263,6 +293,20 @@ internal class ReceptorScanSpec {
                     filtered(COMMAND_ACCEPTING, method("handle", "RegisterDevice"))
                 ) shouldContain "Any assignee class with this function would fail at runtime" +
                     " with `ModelError`."
+        }
+
+        @Test
+        fun `'@Assign' at the receiver of an extension function`() {
+            kotlin("""
+                internal class Handler : AbstractAssignee() {
+                    @Assign
+                    fun @receiver:Where(field = "device.uuid", equals = "42")
+                        RegisterDevice.handle(): DeviceRegistered =
+                        DeviceRegistered.getDefaultInstance()
+                }
+                """).shouldBeRejected<ModelError>(
+                    filtered(COMMAND_ACCEPTING, method("handle", "RegisterDevice"))
+                )
         }
 
         @Test
@@ -478,6 +522,33 @@ internal class ReceptorScanSpec {
                 }
                 """).shouldBeLeftToRuntime<DuplicateReceptorError>()
         }
+
+        @Test
+        fun `that follow one suppressing it`() {
+            java("""
+                class Handler extends AbstractSubscriber {
+                    @SuppressWarnings("DuplicateReceptor")
+                    @Subscribe
+                    void on(StatusReported event) {
+                    }
+
+                    @Subscribe
+                    void onAgain(StatusReported event) {
+                    }
+
+                    @Subscribe
+                    void onOnceMore(StatusReported event) {
+                    }
+                }
+                """).shouldBeReportedAs<DuplicateReceptorError>(
+                    duplicateReceptors(
+                        cls = handlerClass,
+                        first = method("onAgain", "StatusReported"),
+                        second = method("onOnceMore", "StatusReported"),
+                        annotation = "Subscribe"
+                    )
+                )
+        }
     }
 
     @Nested inner class
@@ -492,6 +563,21 @@ internal class ReceptorScanSpec {
 
                     @Subscribe
                     fun onOff(@Where(field = "status", equals = "OFF") event: StatusReported) =
+                        Unit
+                }
+                """).shouldBeAccepted()
+        }
+
+        @Test
+        fun `filtering it by different values at the receivers of extension functions`() {
+            kotlin("""
+                internal class Handler : AbstractSubscriber() {
+                    @Subscribe
+                    fun @receiver:Where(field = "status", equals = "ON") StatusReported.on() =
+                        Unit
+
+                    @Subscribe
+                    fun @receiver:Where(field = "status", equals = "OFF") StatusReported.onOff() =
                         Unit
                 }
                 """).shouldBeAccepted()
@@ -581,6 +667,60 @@ internal class ReceptorScanSpec {
                 }
                 """).shouldBeRejected<HandlerFieldFilterClashError>(
                     clash(method("on", "StatusReported"), method("onDevice", "StatusReported"))
+                )
+        }
+
+        @Test
+        fun `being rejections of different commands`() {
+            // The runtime parses the value of `entity_id.value` before it finds the clash.
+            StringifierRegistry.instance().register(ByteStringStringifier, ByteString::class.java)
+            kotlin("""
+                internal class Handler : AbstractEventReactor() {
+                    @React
+                    fun on(
+                        @Where(field = "entity_id.type_url", equals = "a")
+                        rejection: StandardRejections.EntityAlreadyArchived,
+                        command: RegisterDevice
+                    ): NoReaction = NoReaction.getDefaultInstance()
+
+                    @React
+                    fun on(
+                        @Where(field = "entity_id.value", equals = "b")
+                        rejection: StandardRejections.EntityAlreadyArchived,
+                        command: ReportStatus
+                    ): NoReaction = NoReaction.getDefaultInstance()
+                }
+                """).shouldBeRejected<HandlerFieldFilterClashError>(
+                    clash(
+                        method("on", "EntityAlreadyArchived", "RegisterDevice"),
+                        method("on", "EntityAlreadyArchived", "ReportStatus")
+                    )
+                )
+        }
+
+        @Test
+        fun `that follow one suppressing the clash`() {
+            kotlin("""
+                internal class Handler : AbstractSubscriber() {
+                    @Suppress("ReceptorFilterClash")
+                    @Subscribe
+                    fun on(@Where(field = "status", equals = "ON") event: StatusReported) = Unit
+
+                    @Subscribe
+                    fun onDevice(
+                        @Where(field = "device.uuid", equals = "42") event: StatusReported
+                    ) = Unit
+
+                    @Subscribe
+                    fun onOff(@Where(field = "status", equals = "OFF") event: StatusReported) =
+                        Unit
+                }
+                """).shouldBeReportedAs<HandlerFieldFilterClashError>(
+                    filterClash(
+                        cls = handlerClass,
+                        first = method("onDevice", "StatusReported"),
+                        second = method("onOff", "StatusReported")
+                    )
                 )
         }
 
