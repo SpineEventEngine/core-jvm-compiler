@@ -31,12 +31,15 @@ import io.spine.logging.testing.ConsoleTap
 import io.spine.server.model.DuplicateReceptorError
 import io.spine.server.model.HandlerFieldFilterClashError
 import io.spine.server.model.ModelError
-import io.spine.server.model.UnfilteredReceptorKind
-import io.spine.server.model.UnfilteredReceptorKind.COMMAND_ACCEPTING
-import io.spine.server.model.UnfilteredReceptorKind.STATE_SUBSCRIBER
-import io.spine.server.model.duplicateReceptors
+import io.spine.server.model.duplicateCommandReceptors
+import io.spine.server.model.duplicateEventReceptors
+import io.spine.server.model.duplicateFilterValues
+import io.spine.server.model.duplicateRejectionCommandReceptors
+import io.spine.server.model.duplicateRejectionReceptors
+import io.spine.server.model.duplicateStateSubscribers
 import io.spine.server.model.filterClash
-import io.spine.server.model.filteredReceptor
+import io.spine.server.model.filteredCommandReceptor
+import io.spine.server.model.filteredStateSubscriber
 import io.spine.string.Stringifier
 import io.spine.string.StringifierRegistry
 import io.spine.tools.core.jvm.routing.processor.compileSilently
@@ -111,26 +114,14 @@ internal class ReceptorScanSpec {
          * parameters, as the runtime gives it.
          */
         private fun method(name: String, vararg parameters: String): String =
-            "$handlerClass.$name(${parameters.joinToString()})"
+            "$handlerClass.${short(name, *parameters)}"
 
         /**
-         * Obtains the texts telling that the given receptors are duplicates,
-         * in both orders, since the runtime finds them in an arbitrary order.
+         * Obtains the reference to the method of `Handler` with the given name and
+         * parameters within the class, as the runtime gives it.
          */
-        private fun duplicates(first: String, second: String, annotation: String) = listOf(
-            duplicateReceptors(
-                cls = handlerClass,
-                first = first,
-                second = second,
-                annotation = annotation
-            ),
-            duplicateReceptors(
-                cls = handlerClass,
-                first = second,
-                second = first,
-                annotation = annotation
-            )
-        )
+        private fun short(name: String, vararg parameters: String): String =
+            "$name(${parameters.joinToString()})"
 
         /**
          * Obtains the texts telling that the filters of the given receptors clash,
@@ -140,13 +131,6 @@ internal class ReceptorScanSpec {
             filterClash(cls = handlerClass, first = first, second = second),
             filterClash(cls = handlerClass, first = second, second = first)
         )
-
-        /**
-         * Obtains the text telling that the given receptor of the given kind
-         * cannot have an argument filter.
-         */
-        private fun filtered(kind: UnfilteredReceptorKind, method: String) =
-            listOf(filteredReceptor(kind, method))
     }
 
     /**
@@ -182,6 +166,15 @@ internal class ReceptorScanSpec {
      * compiled without the processor.
      */
     private fun SourceFile.buildModel() = buildModel(handlerClass)
+
+    /**
+     * Asserts that both the processor and the runtime reject the class with the given text,
+     * the runtime with the error of the given type.
+     *
+     * @return the messages of the compilation.
+     */
+    private inline fun <reified E : ModelError> SourceFile.shouldBeRejected(text: String): String =
+        shouldBeRejected<E>(listOf(text))
 
     /**
      * Asserts that both the processor and the runtime reject the class, the runtime with
@@ -228,8 +221,8 @@ internal class ReceptorScanSpec {
      * Asserts that the processor rejects the class with the given text, while
      * the runtime rejects it with the error of the given type.
      *
-     * The runtime stops at the first problem, so it may report another pair of
-     * receptors than the processor, which skips the pairs suppressed in the code.
+     * The processor leaves out the receptors at which the check is suppressed,
+     * while the runtime reports them too.
      */
     private inline fun <reified E : ModelError> SourceFile.shouldBeReportedAs(text: String) {
         val result = compile(this)
@@ -290,7 +283,14 @@ internal class ReceptorScanSpec {
                     ): DeviceRegistered = DeviceRegistered.getDefaultInstance()
                 }
                 """).shouldBeRejected<ModelError>(
-                    filtered(COMMAND_ACCEPTING, method("handle", "RegisterDevice"))
+                    filteredCommandReceptor(
+                        cls = handlerClass,
+                        annotation = "Assign",
+                        command = "RegisterDevice",
+                        method = short("handle", "RegisterDevice"),
+                        field = "device.uuid",
+                        value = "42"
+                    )
                 ) shouldContain "Any assignee class with this function would fail at runtime" +
                     " with `ModelError`."
         }
@@ -305,7 +305,14 @@ internal class ReceptorScanSpec {
                         DeviceRegistered.getDefaultInstance()
                 }
                 """).shouldBeRejected<ModelError>(
-                    filtered(COMMAND_ACCEPTING, method("handle", "RegisterDevice"))
+                    filteredCommandReceptor(
+                        cls = handlerClass,
+                        annotation = "Assign",
+                        command = "RegisterDevice",
+                        method = short("handle", "RegisterDevice"),
+                        field = "device.uuid",
+                        value = "42"
+                    )
                 )
         }
 
@@ -325,7 +332,14 @@ internal class ReceptorScanSpec {
                     }
                 }
                 """).shouldBeRejected<ModelError>(
-                    filtered(COMMAND_ACCEPTING, method("handleFancy", "RegisterDevice"))
+                    filteredCommandReceptor(
+                        cls = handlerClass,
+                        annotation = "Assign",
+                        command = "RegisterDevice",
+                        method = short("handleFancy", "RegisterDevice"),
+                        field = "device.uuid",
+                        value = "1"
+                    )
                 ) shouldNotContain DuplicateReceptorError::class.java.simpleName
         }
 
@@ -340,7 +354,14 @@ internal class ReceptorScanSpec {
                     }
                 }
                 """).shouldBeRejected<ModelError>(
-                    filtered(COMMAND_ACCEPTING, method("on", "RegisterDevice"))
+                    filteredCommandReceptor(
+                        cls = handlerClass,
+                        annotation = "Command",
+                        command = "RegisterDevice",
+                        method = short("on", "RegisterDevice"),
+                        field = "device.uuid",
+                        value = "007"
+                    )
                 )
         }
 
@@ -352,7 +373,13 @@ internal class ReceptorScanSpec {
                     fun on(@Where(field = "id.uuid", equals = "0") state: DeviceStatus) = Unit
                 }
                 """).shouldBeRejected<ModelError>(
-                    filtered(STATE_SUBSCRIBER, method("on", "DeviceStatus"))
+                    filteredStateSubscriber(
+                        cls = handlerClass,
+                        state = "DeviceStatus",
+                        method = short("on", "DeviceStatus"),
+                        field = "id.uuid",
+                        value = "0"
+                    )
                 )
         }
 
@@ -386,10 +413,14 @@ internal class ReceptorScanSpec {
                         DeviceRegistered.getDefaultInstance()
                 }
                 """).shouldBeRejected<DuplicateReceptorError>(
-                    duplicates(
-                        first = method("on", "RegisterDevice"),
-                        second = method("handle", "RegisterDevice"),
-                        annotation = "Assign"
+                    duplicateCommandReceptors(
+                        cls = handlerClass,
+                        annotation = "Assign",
+                        command = "RegisterDevice",
+                        methods = listOf(
+                            short("handle", "RegisterDevice"),
+                            short("on", "RegisterDevice")
+                        )
                     )
                 ) shouldContain "The assignee class `$handlerClass` would fail at runtime" +
                     " with `DuplicateReceptorError`."
@@ -408,10 +439,14 @@ internal class ReceptorScanSpec {
                     }
                 }
                 """).shouldBeRejected<DuplicateReceptorError>(
-                    duplicates(
-                        first = method("on", "StatusReported"),
-                        second = method("on", "StatusReported", "EventContext"),
-                        annotation = "Subscribe"
+                    duplicateEventReceptors(
+                        cls = handlerClass,
+                        annotation = "Subscribe",
+                        event = "StatusReported",
+                        methods = listOf(
+                            short("on", "StatusReported"),
+                            short("on", "StatusReported", "EventContext")
+                        )
                     )
                 )
         }
@@ -428,10 +463,15 @@ internal class ReceptorScanSpec {
                         Unit
                 }
                 """).shouldBeRejected<DuplicateReceptorError>(
-                    duplicates(
-                        first = method("on", "StatusReported"),
-                        second = method("onAgain", "StatusReported"),
-                        annotation = "Subscribe"
+                    duplicateFilterValues(
+                        cls = handlerClass,
+                        annotation = "Subscribe",
+                        event = "StatusReported",
+                        field = "status",
+                        methods = mapOf(
+                            short("on", "StatusReported") to "ON",
+                            short("onAgain", "StatusReported") to "ON"
+                        )
                     )
                 )
         }
@@ -453,10 +493,15 @@ internal class ReceptorScanSpec {
                     ): NoReaction = NoReaction.getDefaultInstance()
                 }
                 """).shouldBeRejected<DuplicateReceptorError>(
-                    duplicates(
-                        first = method("on", "EntityAlreadyArchived", "RegisterDevice"),
-                        second = method("handle", "EntityAlreadyArchived", "RegisterDevice"),
-                        annotation = "React"
+                    duplicateRejectionCommandReceptors(
+                        cls = handlerClass,
+                        annotation = "React",
+                        rejection = "EntityAlreadyArchived",
+                        command = "RegisterDevice",
+                        methods = listOf(
+                            short("handle", "EntityAlreadyArchived", "RegisterDevice"),
+                            short("on", "EntityAlreadyArchived", "RegisterDevice")
+                        )
                     )
                 )
         }
@@ -480,10 +525,15 @@ internal class ReceptorScanSpec {
                     ): NoReaction = NoReaction.getDefaultInstance()
                 }
                 """).shouldBeRejected<DuplicateReceptorError>(
-                    duplicates(
-                        first = method("on", "EntityAlreadyArchived", "RegisterDevice"),
-                        second = method("handle", "EntityAlreadyArchived", "RegisterDevice"),
-                        annotation = "React"
+                    duplicateRejectionCommandReceptors(
+                        cls = handlerClass,
+                        annotation = "React",
+                        rejection = "EntityAlreadyArchived",
+                        command = "RegisterDevice",
+                        methods = listOf(
+                            short("handle", "EntityAlreadyArchived", "RegisterDevice"),
+                            short("on", "EntityAlreadyArchived", "RegisterDevice")
+                        )
                     )
                 )
         }
@@ -499,10 +549,65 @@ internal class ReceptorScanSpec {
                     fun onAgain(state: DeviceStatus) = Unit
                 }
                 """).shouldBeRejected<DuplicateReceptorError>(
-                    duplicates(
-                        first = method("on", "DeviceStatus"),
-                        second = method("onAgain", "DeviceStatus"),
-                        annotation = "Subscribe"
+                    duplicateStateSubscribers(
+                        cls = handlerClass,
+                        state = "DeviceStatus",
+                        methods = listOf(
+                            short("on", "DeviceStatus"),
+                            short("onAgain", "DeviceStatus")
+                        )
+                    )
+                )
+        }
+
+        @Test
+        fun `of the same rejection, which do not take the command`() {
+            kotlin("""
+                internal class Handler : AbstractEventReactor() {
+                    @React
+                    fun on(rejection: StandardRejections.EntityAlreadyArchived): NoReaction =
+                        NoReaction.getDefaultInstance()
+
+                    @React
+                    fun log(rejection: StandardRejections.EntityAlreadyArchived): NoReaction =
+                        NoReaction.getDefaultInstance()
+                }
+                """).shouldBeRejected<DuplicateReceptorError>(
+                    duplicateRejectionReceptors(
+                        cls = handlerClass,
+                        annotation = "React",
+                        rejection = "EntityAlreadyArchived",
+                        methods = listOf(
+                            short("log", "EntityAlreadyArchived"),
+                            short("on", "EntityAlreadyArchived")
+                        )
+                    )
+                )
+        }
+
+        @Test
+        fun `listing all of them in one error`() {
+            kotlin("""
+                internal class Handler : AbstractSubscriber() {
+                    @Subscribe
+                    fun on(event: StatusReported) = Unit
+
+                    @Subscribe
+                    fun onAgain(event: StatusReported) = Unit
+
+                    @Subscribe
+                    fun log(event: StatusReported) = Unit
+                }
+                """).shouldBeRejected<DuplicateReceptorError>(
+                    duplicateEventReceptors(
+                        cls = handlerClass,
+                        annotation = "Subscribe",
+                        event = "StatusReported",
+                        methods = listOf(
+                            short("log", "StatusReported"),
+                            short("on", "StatusReported"),
+                            short("onAgain", "StatusReported")
+                        )
                     )
                 )
         }
@@ -541,11 +646,14 @@ internal class ReceptorScanSpec {
                     }
                 }
                 """).shouldBeReportedAs<DuplicateReceptorError>(
-                    duplicateReceptors(
+                    duplicateEventReceptors(
                         cls = handlerClass,
-                        first = method("onAgain", "StatusReported"),
-                        second = method("onOnceMore", "StatusReported"),
-                        annotation = "Subscribe"
+                        annotation = "Subscribe",
+                        event = "StatusReported",
+                        methods = listOf(
+                            short("onAgain", "StatusReported"),
+                            short("onOnceMore", "StatusReported")
+                        )
                     )
                 )
         }

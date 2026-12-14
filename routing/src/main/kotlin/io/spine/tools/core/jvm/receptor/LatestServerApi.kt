@@ -16,12 +16,17 @@ package io.spine.tools.core.jvm.receptor
 
 import io.spine.server.model.AbstractTypeKind
 import io.spine.server.model.Receptors
-import io.spine.server.model.UnfilteredReceptorKind
 import io.spine.server.model.contractHandlerMismatch
 import io.spine.server.model.contractNotMarked
 import io.spine.server.model.defaultValues
-import io.spine.server.model.duplicateReceptors
-import io.spine.server.model.filteredReceptor
+import io.spine.server.model.duplicateCommandReceptors
+import io.spine.server.model.duplicateEventReceptors
+import io.spine.server.model.duplicateFilterValues
+import io.spine.server.model.duplicateRejectionCommandReceptors
+import io.spine.server.model.duplicateRejectionReceptors
+import io.spine.server.model.duplicateStateSubscribers
+import io.spine.server.model.filteredCommandReceptor
+import io.spine.server.model.filteredStateSubscriber
 import io.spine.server.model.receptorAnnotationInAbstractType
 import io.spine.server.model.severalReceptorAnnotations
 import io.spine.server.model.typeParameters
@@ -38,9 +43,8 @@ import io.spine.server.model.typeParameters
  * They belong to a class that an older server has too, so the check of the classes
  * does not find them missing, and each of them is called. So does the function describing
  * a receptor of an abstract type, which was added after them. So do the functions
- * describing duplicate receptors and argument filters that receptors cannot have:
- * a later version of the server changed their parameters, so that the check can give
- * the arguments, and an older server has the functions with other parameters.
+ * describing duplicate receptors and argument filters that receptors cannot have,
+ * which were added after it, all in the same version of the server.
  *
  * The function is declared in its own file, so that [ReceptorPlacementProcessorProvider]
  * does not refer to the types of the server model.
@@ -58,11 +62,52 @@ internal fun callLatestServerApi() {
         supertype = probeMethod,
         kind = AbstractTypeKind.INTERFACE
     )
-    duplicateReceptors(
-        cls = probeMethod,
-        first = probeMethod,
-        second = probeMethod,
-        annotation = probeMethod
+    callReceptorScanApi()
+}
+
+/**
+ * Calls the functions describing the problems that the [scan][ReceptorScan] of
+ * the receptors of a class finds.
+ */
+private fun callReceptorScanApi() {
+    val probe = "probe"
+    val methods = listOf(probe, probe)
+    duplicateCommandReceptors(cls = probe, annotation = probe, command = probe, methods = methods)
+    duplicateEventReceptors(cls = probe, annotation = probe, event = probe, methods = methods)
+    duplicateFilterValues(
+        cls = probe,
+        annotation = probe,
+        event = probe,
+        field = probe,
+        methods = mapOf("first" to probe, "second" to probe)
     )
-    filteredReceptor(UnfilteredReceptorKind.COMMAND_ACCEPTING, probeMethod)
+    duplicateStateSubscribers(cls = probe, state = probe, methods = methods)
+    duplicateRejectionReceptors(
+        cls = probe,
+        annotation = probe,
+        rejection = probe,
+        methods = methods
+    )
+    duplicateRejectionCommandReceptors(
+        cls = probe,
+        annotation = probe,
+        rejection = probe,
+        command = probe,
+        methods = methods
+    )
+    filteredCommandReceptor(
+        cls = probe,
+        annotation = probe,
+        command = probe,
+        method = probe,
+        field = probe,
+        value = probe
+    )
+    filteredStateSubscriber(
+        cls = probe,
+        state = probe,
+        method = probe,
+        field = probe,
+        value = probe
+    )
 }

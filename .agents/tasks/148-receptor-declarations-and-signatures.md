@@ -36,7 +36,10 @@ receptor that the runtime of CoreJvm rejects, with the same wording as the runti
     `ResultRule`/`ResultShape`;
   - `SignatureTexts.kt`: `returnTypeMismatch`, `parametersMismatch`,
     `accessModifierMismatch`, `prohibitedException`, `signatureMismatch`,
-    `duplicateReceptors`, `filterClash`, `filteredReceptor`.
+    `filterClash`, a text per case of duplicate receptors (`duplicateCommandReceptors`,
+    `duplicateEventReceptors`, `duplicateFilterValues`, `duplicateStateSubscribers`,
+    `duplicateRejectionReceptors`, `duplicateRejectionCommandReceptors`), and
+    `filteredCommandReceptor`, `filteredStateSubscriber`.
 - CoreJvm `2.0.0-SNAPSHOT.951` (core-jvm#1793, core-jvm#1794) rejects methods with several
   receptor annotations and provides `severalReceptorAnnotations()`.
 - The runtime order of checks per method (`checkReceptorPlacement`): several receptor
@@ -78,9 +81,9 @@ receptor that the runtime of CoreJvm rejects, with the same wording as the runti
   - [x] `ReceptorSignatureSpec`, comparing the errors with the ones of the runtime.
   - [x] Fix the fixtures of the other specs which the new rules reject.
 - [x] Phase 3 (next PR): argument filters, clashing filters, duplicate receptors.
-  - [x] CoreJvm `2.0.0-SNAPSHOT.990` (core-jvm#1806): `filteredReceptor` and
-        `duplicateReceptors` take method references; `UnfilteredReceptorKind`;
-        suppression IDs `DuplicateReceptor` and `ReceptorFilterClash`.
+  - [x] CoreJvm `2.0.0-SNAPSHOT.990` (core-jvm#1807): a text per case of duplicate
+        receptors, listing all of them, and of `@Where` on a command receptor or a state
+        subscriber; suppression IDs `DuplicateReceptor` and `ReceptorFilterClash`.
   - [x] `ReceptorScan` collects the receptors that pass the signature check, per class and
         kind of receptors (`ReceptorRules`), and reports filters, duplicates, and clashes.
   - [x] `ReceptorScanSpec`, comparing the errors with the ones of the runtime.

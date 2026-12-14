@@ -36,16 +36,16 @@ import io.spine.server.model.ReceptorRules
  *     [Where][io.spine.core.Where]. The runtime rejects it with
  *     [ModelError][io.spine.server.model.ModelError] when it creates the receptor,
  *     so the receptor is reported at once, and no other problem is reported for it.
- *  2. **Duplicate receptors.** Two receptors of the same kind in a class receive
- *     the same messages. The runtime rejects the class with [DuplicateReceptorError].
+ *  2. **Duplicate receptors.** Receptors of the same kind in a class receive
+ *     the same messages. The runtime rejects the class with [DuplicateReceptorError],
+ *     which lists all such receptors. The scan reports them in one error, like
+ *     the runtime, at the second of them in the code.
  *  3. **Clashing filters.** Two receptors of the same kind in a class filter the same
  *     message type by different fields. The runtime rejects the class with
- *     [HandlerFieldFilterClashError].
+ *     [HandlerFieldFilterClashError]. The scan reports a receptor whose filter clashes
+ *     with that of a receptor before it in the code, together with the first such receptor.
  *
- * Like the runtime, the scan looks for a duplicate of a receptor before it looks for
- * a clash, and reports only the first of these problems for a receptor. Each problem of
- * a pair of receptors is reported at the one that comes later in the code, together with
- * the first receptor before it that makes such a pair.
+ * The runtime stops at the first of these problems, while the scan reports all of them.
  *
  * Two receptors receive the same messages if they take the same message type, and
  * filter them by the same value of the same field, or do not filter them. A receptor of
@@ -66,8 +66,9 @@ import io.spine.server.model.ReceptorRules
  * Receptors of a class that are checked in different rounds of the processing are
  * left to the runtime as well.
  *
- * A pair of duplicate receptors is not reported if one of them, its class, a declaration
- * enclosing them, or their file is annotated with [DuplicateReceptorError.SUPPRESSION_ID].
+ * A duplicate receptor is left out of the error if it, its class, a declaration
+ * enclosing it, or its file is annotated with [DuplicateReceptorError.SUPPRESSION_ID].
+ * The other receptors are still reported if two or more of them receive the same messages.
  * A pair of receptors with clashing filters is not reported if one of them, its class,
  * a declaration enclosing them, or their file is annotated with
  * [HandlerFieldFilterClashError.SUPPRESSION_ID]. Other pairs that these receptors make
@@ -88,9 +89,9 @@ internal class ReceptorScan(private val logger: KSPLogger) {
      * Such a receptor is not added.
      */
     fun add(receptor: ScannedReceptor) {
-        val kind = receptor.unfilteredKind
-        if (kind != null && receptor.filter != null) {
-            logger.error(receptor.filteredError(kind), receptor.function)
+        val filter = receptor.filter
+        if (receptor.cannotFilter && filter != null) {
+            logger.error(receptor.filteredError(filter), receptor.function)
         } else {
             receptors += receptor
         }
@@ -108,22 +109,38 @@ internal class ReceptorScan(private val logger: KSPLogger) {
 
     /**
      * Reports the problems among the receptors of one kind in one class,
-     * in the order of the code.
+     * given in the order of the code.
      */
     private fun report(ofKind: List<ScannedReceptor>) {
+        reportDuplicates(ofKind)
+        reportClashes(ofKind)
+    }
+
+    /**
+     * Reports each group of the given receptors that receive the same messages.
+     *
+     * The receptors at which the check is suppressed are left out of the groups.
+     * A group is reported at its second receptor in the code, where the duplication starts.
+     */
+    private fun reportDuplicates(ofKind: List<ScannedReceptor>) {
+        ofKind.filterNot { it.function.isDuplicateSuppressed() }
+            .groupBy { it.key }
+            .values
+            .filter { it.size > 1 }
+            .forEach { group -> logger.error(duplicateError(group), group[1].function) }
+    }
+
+    /**
+     * Reports each of the given receptors whose filter clashes with that of a receptor
+     * before it in the code, together with the first such receptor.
+     */
+    private fun reportClashes(ofKind: List<ScannedReceptor>) {
         ofKind.forEachIndexed { index, receptor ->
-            val earlier = ofKind.subList(0, index)
-            val duplicated = earlier.firstOrNull {
-                it.key == receptor.key && !suppressed(it, receptor) { isDuplicateSuppressed() }
-            }
-            val clashing = earlier.firstOrNull {
+            val clashing = ofKind.subList(0, index).firstOrNull {
                 it.clashesWith(receptor) && !suppressed(it, receptor) { isFilterClashSuppressed() }
             }
-            when {
-                duplicated != null ->
-                    logger.error(duplicateError(duplicated, receptor), receptor.function)
-                clashing != null ->
-                    logger.error(clashError(clashing, receptor), receptor.function)
+            if (clashing != null) {
+                logger.error(clashError(clashing, receptor), receptor.function)
             }
         }
     }

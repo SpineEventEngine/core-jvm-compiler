@@ -16,11 +16,12 @@ package io.spine.tools.core.jvm.receptor
 
 import com.google.devtools.ksp.symbol.KSAnnotation
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
+import com.google.devtools.ksp.symbol.KSType
 import io.spine.base.CommandMessage
 import io.spine.base.EntityState
+import io.spine.base.RejectionMessage
 import io.spine.core.Where
 import io.spine.server.model.ReceptorRules
-import io.spine.server.model.UnfilteredReceptorKind
 
 /**
  * A receptor whose signature the runtime accepts, as the [scan][ReceptorScan] of
@@ -49,15 +50,37 @@ internal class ScannedReceptor(
     val message: String = signature.parameters.first().className.orEmpty()
 
     /**
+     * The simple name of the message type which the receptor takes.
+     */
+    val messageName: String = signature.parameters.first().simpleName
+
+    /**
      * The qualified name of the command type which the receptor of a rejection takes,
      * or `null` if it takes none.
      */
-    val origin: String? =
-        if (matcher.parameterIs(signature, index = 1, cls = CommandMessage::class)) {
-            signature.parameters[1].className
-        } else {
-            null
-        }
+    val origin: String? = commandAt(matcher, index = 1)?.className
+
+    /**
+     * The simple name of the command type which the receptor of a rejection takes,
+     * or `null` if it takes none.
+     */
+    val originName: String? = commandAt(matcher, index = 1)?.simpleName
+
+    /**
+     * Tells if the receptor takes a command.
+     */
+    val takesCommand: Boolean = commandAt(matcher, index = 0) != null
+
+    /**
+     * Tells if the receptor takes an entity state.
+     */
+    val takesState: Boolean = matcher.parameterIs(signature, index = 0, cls = EntityState::class)
+
+    /**
+     * Tells if the receptor takes a rejection.
+     */
+    val takesRejection: Boolean =
+        matcher.parameterIs(signature, index = 0, cls = RejectionMessage::class)
 
     /**
      * The argument filter of the receptor, or `null` if it has none.
@@ -65,22 +88,25 @@ internal class ScannedReceptor(
     val filter: ArgumentFilter? = signature.function.argumentFilter()
 
     /**
-     * The kind of the receptor if it cannot have an argument filter, or `null` if it can.
+     * Tells if the receptor cannot have an argument filter.
+     *
+     * The runtime rejects a filter of a receptor taking a command, and of a subscriber
+     * of an entity state.
      */
-    val unfilteredKind: UnfilteredReceptorKind? = when {
-        rules == ReceptorRules.ASSIGN || rules == ReceptorRules.COMMAND_SUBSTITUTE ->
-            UnfilteredReceptorKind.COMMAND_ACCEPTING
-        rules == ReceptorRules.SUBSCRIBE &&
-                matcher.parameterIs(signature, index = 0, cls = EntityState::class) ->
-            UnfilteredReceptorKind.STATE_SUBSCRIBER
-        else -> null
-    }
+    val cannotFilter: Boolean = takesCommand || (rules == ReceptorRules.SUBSCRIBE && takesState)
 
     /**
      * The binary name of the class with the receptor.
      */
     val ownerName: String
         get() = signature.owner.binaryName ?: signature.owner.simpleName.asString()
+
+    /**
+     * The reference to the receptor within its class, such as `on(TaskDone)`,
+     * as the runtime gives it.
+     */
+    val shortReference: String
+        get() = reference.removePrefix("$ownerName.")
 
     /**
      * The key telling the messages which the receptor receives.
@@ -97,7 +123,22 @@ internal class ScannedReceptor(
      * Receptors with equal keys receive the same messages.
      */
     data class Key(val message: String, val filter: ArgumentFilter?, val origin: String?)
+
+    /**
+     * Obtains the type of the parameter with the given index if it is a command,
+     * or `null` otherwise.
+     */
+    private fun commandAt(matcher: RuleMatcher, index: Int): KSType? =
+        signature.parameters.getOrNull(index)?.takeIf {
+            matcher.parameterIs(signature, index = index, cls = CommandMessage::class)
+        }
 }
+
+/**
+ * The simple name of the class of this type, as [Class.getSimpleName] gives it.
+ */
+private val KSType.simpleName: String
+    get() = declaration.simpleName.asString()
 
 /**
  * The argument filter of a receptor, given by [Where].
