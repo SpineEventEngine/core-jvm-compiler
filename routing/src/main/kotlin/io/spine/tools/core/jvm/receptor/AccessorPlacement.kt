@@ -16,13 +16,34 @@ package io.spine.tools.core.jvm.receptor
 
 import com.google.devtools.ksp.KspExperimental
 import com.google.devtools.ksp.processing.Resolver
-import com.google.devtools.ksp.symbol.KSClassDeclaration
+import com.google.devtools.ksp.symbol.KSPropertyAccessor
 
 /**
  * Tells if the runtime sees this accessor as a method with a receptor annotation.
  */
 internal val AccessorMethod.isMarkedAsReceptor: Boolean
     get() = isGenerated && declaration.receptorAnnotations.isNotEmpty()
+
+/**
+ * Describes the problems with this accessor, declared in the sources and marked with
+ * receptor annotations.
+ *
+ * A receptor annotation on an accessor is always a misuse, whatever the visibility of
+ * the property is, whether the accessor has a method, and whether the property belongs to
+ * a handler class. So there is always a problem.
+ *
+ * There is a problem for each [method][methods] of the accessor in a handler class, as
+ * the runtime sees it. If there are no such methods, there is one problem, which is that
+ * accessors cannot be receptors.
+ *
+ * @param resolver The resolver of the current round, which gives the names of the methods.
+ */
+internal fun KSPropertyAccessor.misplacements(resolver: Resolver): List<String> =
+    methods.mapNotNull { method ->
+        BaseClass.of(method.owner.cls)?.let { base -> method.misplacement(base, resolver) }
+    }.ifEmpty {
+        listOf(accessorReceptorError(accessor = this, annotation = receptorAnnotations.first()))
+    }
 
 /**
  * Describes the first problem with this accessor, marked with receptor annotations,
@@ -32,38 +53,23 @@ internal val AccessorMethod.isMarkedAsReceptor: Boolean
  *
  * @param base The base class of the handler class.
  * @param resolver The resolver of the current round, which gives the name of the method.
- * @param handlerClass The handler class that would fail, or `null` to name no class.
  */
-internal fun AccessorMethod.misplacement(
-    base: BaseClass,
-    resolver: Resolver,
-    handlerClass: KSClassDeclaration? = null
-): String {
+internal fun AccessorMethod.misplacement(base: BaseClass, resolver: Resolver): String {
     val annotations = declaration.receptorAnnotations
     val annotation = annotations.first()
     return when {
-        annotations.size > 1 -> base.severalAnnotationsError(
-            accessor = this,
-            jvmName = jvmName(resolver),
-            handlerClass = handlerClass
-        )
+        annotations.size > 1 -> severalAnnotationsError(this, jvmName(resolver))
         !base.supports(annotation) -> base.unsupportedAccessorError(
             accessor = this,
             jvmName = jvmName(resolver),
-            annotation = annotation,
-            handlerClass = handlerClass
+            annotation = annotation
         )
-        owner.isStatic -> base.staticAccessorError(
+        owner.isStatic -> staticAccessorError(
             accessor = this,
             jvmName = jvmName(resolver),
-            annotation = annotation,
-            handlerClass = handlerClass
+            annotation = annotation
         )
-        else -> base.accessorReceptorError(
-            accessor = this,
-            annotation = annotation,
-            handlerClass = handlerClass
-        )
+        else -> accessorReceptorError(declaration, annotation)
     }
 }
 

@@ -40,8 +40,9 @@ import io.spine.server.model.Receptors
  * of the handler classes.
  *
  * Each error describes the problem with the text provided by the server, and says
- * that the handler class would fail at runtime with [MisplacedReceptorAnnotationError],
- * unless stated otherwise. The cases are:
+ * that the handler class would fail at runtime with [MisplacedReceptorAnnotationError].
+ * An error about an accessor of a property refers to the documentation of the annotation
+ * instead. The cases are:
  *
  *  1. **Several receptor annotations.** A function, or an accessor of a property, is
  *     annotated with more than one of [Receptors.all]. The error is reported
@@ -58,11 +59,12 @@ import io.spine.server.model.Receptors
  *     the methods is checked against the base class of its class, if there is one.
  *     The error is reported at the function.
  *  4. **Property accessor.** An accessor of a Kotlin property is annotated with one of
- *     [Receptors.all] through the `@get:` or `@set:` use-site target.
- *     The error is reported at the accessor. The Kotlin compiler generates no method for
- *     a default accessor of a private property, and for an accessor of a property annotated
- *     with [JvmField]. The runtime accepts a class with such a property, but the annotation
- *     has no effect, so it is reported too. The error then mentions no runtime failure.
+ *     [Receptors.all] through the `@get:` or `@set:` use-site target. It is a misuse
+ *     of the annotation for any property, whatever its visibility is, and wherever it is
+ *     declared. So the check is stricter than the runtime, which does not see an accessor
+ *     without a method, such as one of a property annotated with [JvmField], and does not
+ *     look at the classes which are not handlers. The error is reported at the accessor.
+ *     In a handler class, it has the text of the first of the cases above that applies.
  *  5. **Receptor of an abstract type.** A function of an abstract class or an interface
  *     is annotated with one of [Receptors.all]. A handler class calls only the receptors
  *     it declares itself, so such a function is never called, whether a handler class
@@ -91,10 +93,10 @@ import io.spine.server.model.Receptors
  * parameters with default values, which the runtime does not check.
  *
  * The places of the errors given above are for the members of the classes in the sources.
- * An interface has no base class, so a function of an interface, or an accessor of
- * its property, annotated with any receptor annotation is reported at the concrete class,
- * together with the inherited receptors. So is a function or an accessor of a library
- * superclass, since the processor does not visit the members of libraries.
+ * An interface has no base class, so a function of an interface annotated with any receptor
+ * annotation is reported at the concrete class, together with the inherited receptors.
+ * So is a function or an accessor of a library supertype, since the processor does not visit
+ * the members of libraries.
  * See [InheritedReceptors].
  *
  * A function or an accessor of a library superclass, static or not, annotated with
@@ -313,23 +315,16 @@ internal class ReceptorPlacementProcessor(
 
     /**
      * Reports the accessors of this property marked with receptor annotations,
-     * if the property is declared in a handler class.
+     * wherever the property is declared.
      *
-     * An accessor of a property of a companion object annotated with [JvmStatic], by itself
-     * or together with the property, has an instance method in the companion object and
-     * a static one in the enclosing class. Each of them is checked in its class.
-     *
-     * An accessor [without a method][AccessorMethod.isGenerated] is reported too. The runtime
-     * does not see it, but its annotation has no effect, so the receptor that the developer
-     * meant would never be called.
+     * @see misplacements
      */
     private fun KSPropertyDeclaration.checkAccessors(resolver: Resolver) {
-        accessorMethods
-            .filter { it.declaration.receptorAnnotations.isNotEmpty() }
-            .filterNot { it.declaration.isSuppressed() }
+        accessors
+            .filter { it.receptorAnnotations.isNotEmpty() }
+            .filterNot { it.isSuppressed() }
             .forEach { accessor ->
-                val base = BaseClass.of(accessor.owner.cls) ?: return@forEach
-                logger.error(accessor.misplacement(base, resolver), accessor.declaration)
+                accessor.misplacements(resolver).forEach { logger.error(it, accessor) }
             }
     }
 

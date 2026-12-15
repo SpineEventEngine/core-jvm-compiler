@@ -134,7 +134,8 @@ receptor that the runtime of CoreJvm rejects, with the same wording as the runti
   Known gaps, left to the runtime: receptors of library superclasses with an annotation that
   the base class does not support, and private accessors of library properties with a backing
   field, since KSP does not tell if such an accessor has a method.
-- 2026-12-15 — decided: a receptor annotation on an accessor without a method is an error
-  where the property is declared, though the runtime accepts it: the annotation has no effect.
-  These are the accessors of `@JvmField` properties, and the default ones of private
-  properties, which the check accepted since phase 1. The error mentions no runtime failure.
+- 2026-12-15 — decided: a receptor annotation on a property accessor is a misuse for any
+  property, so it is an error where the property is declared, even if the runtime does not see
+  it: for an accessor without a method, and for a class which is not a handler or an interface.
+  The error refers to the documentation of the annotation and mentions no runtime failure.
+  Accessors of library supertypes are still reported at the concrete handler class.

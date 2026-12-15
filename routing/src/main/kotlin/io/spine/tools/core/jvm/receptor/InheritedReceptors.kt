@@ -42,11 +42,12 @@ import io.spine.server.model.MisplacedReceptorAnnotationError
  * an abstract class of a library, is reported at the class.
  *
  * A static function or an accessor of a property is never accepted either, whether the class
- * overrides the property or not. Static functions and accessors declared in a superclass in
- * the sources are reported where they are declared, so here they are skipped. Those declared
- * in an interface or a library superclass are reported at the class. This includes
- * the members of companion objects annotated with [JvmStatic], which are compiled to static
- * methods of the supertype.
+ * overrides the property or not. A static function declared in a superclass in the sources,
+ * and an accessor declared in any supertype in the sources, are reported where they are
+ * declared, so here they are skipped. A static function of an interface or a library
+ * superclass, and an accessor of any library supertype, are reported at the class.
+ * This includes the members of companion objects annotated with [JvmStatic], which are
+ * compiled to static methods of the supertype.
  *
  * As in Java, a function overrides a method also through another override of it.
  * For example, a class of another package cannot override a package-private method
@@ -60,10 +61,10 @@ import io.spine.server.model.MisplacedReceptorAnnotationError
  * If a method overridden in the supertypes carries the same receptor annotation
  * in several of its declarations, only the most derived of them is reported.
  *
- * An interface has no base class, so a function of an interface, or an accessor of
- * its property, annotated with a receptor annotation that the base class of the class does
- * not support, or with several receptor annotations, is reported here too, rather than where
- * it is declared. So is a function or an accessor of a library superclass with several
+ * An interface has no base class, so a function of an interface annotated with a receptor
+ * annotation that the base class of the class does not support, or with several receptor
+ * annotations, is reported here too, rather than where it is declared. So is an accessor of
+ * a library interface, and a function or an accessor of a library superclass with several
  * receptor annotations. A member of a library superclass with a single annotation that
  * the base class does not support is left to the runtime.
  *
@@ -290,8 +291,8 @@ internal class InheritedReceptors(
      * Reports the property accessors of the given supertypes marked with receptor annotations.
      *
      * An accessor cannot be a receptor, so it is reported whether the class overrides
-     * its property or not. An accessor of a superclass in the sources is reported
-     * at the accessor itself, so it is skipped.
+     * its property or not. An accessor in the sources is reported at the accessor itself,
+     * so it is skipped.
      *
      * An accessor of a library superclass with a single annotation that the [base] class
      * does not support is left to the runtime, as a function is.
@@ -302,19 +303,12 @@ internal class InheritedReceptors(
         supertypes: List<KSClassDeclaration>
     ) {
         supertypes
-            .filter { it.isReportedAtHandler }
+            .filterNot { it.isInSources }
             .flatMap { it.methodAccessors() }
             .filter { it.isMarkedAsReceptor }
             .filterNot { it.declaration.isSuppressed() }
             .filterNot { it.isLeftToRuntime(base) }
-            .forEach { accessor ->
-                val message = accessor.misplacement(
-                    base = base,
-                    resolver = resolver,
-                    handlerClass = cls
-                )
-                logger.error(message, cls)
-            }
+            .forEach { logger.error(it.misplacement(base, resolver), cls) }
     }
 
     /**
@@ -357,19 +351,21 @@ internal class InheritedReceptors(
 }
 
 /**
- * Tells if the misplaced receptors that this supertype of a handler class declares
+ * Tells if the misplaced functions that this supertype of a handler class declares
  * are reported at the handler class, rather than where they are declared.
  *
  * It is so for an interface, which has no [base class][BaseClass] to check its members
  * against, and for a class of a library, whose members the processor does not visit.
+ *
+ * It does not apply to accessors of properties. Those of any supertype in the sources
+ * are reported where they are declared.
  */
 private val KSClassDeclaration.isReportedAtHandler: Boolean
     get() = classKind == INTERFACE || !isInSources
 
 /**
- * Tells if this accessor, declared in a supertype [reported][isReportedAtHandler] at
- * the handler class, is a member of a library superclass with a single receptor annotation
- * that the given [base] class does not support.
+ * Tells if this accessor of a library supertype is a member of a superclass, and has
+ * a single receptor annotation that the given [base] class does not support.
  */
 private fun AccessorMethod.isLeftToRuntime(base: BaseClass): Boolean {
     val annotation = declaration.receptorAnnotations.singleOrNull()

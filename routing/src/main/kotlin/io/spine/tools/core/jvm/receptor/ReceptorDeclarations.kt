@@ -29,7 +29,6 @@ import com.google.devtools.ksp.symbol.KSTypeAlias
 import com.google.devtools.ksp.symbol.KSTypeParameter
 import com.google.devtools.ksp.symbol.KSTypeReference
 import com.google.devtools.ksp.symbol.Modifier
-import com.google.devtools.ksp.symbol.Origin
 import com.google.protobuf.Message
 import io.spine.server.model.PropertyAccessor
 import io.spine.server.model.Receptors
@@ -194,30 +193,26 @@ internal class AccessorMethod(
     /**
      * The kind of the accessor.
      */
-    val kind: PropertyAccessor =
-        if (declaration is KSPropertyGetter) PropertyAccessor.GETTER else PropertyAccessor.SETTER
+    val kind: PropertyAccessor = declaration.kind
 
     /**
-     * Tells if the Kotlin compiler generates a method for the accessor.
+     * Tells if the Kotlin compiler generates a method for the accessor of a library property,
+     * as far as KSP tells.
      *
      * It generates none for an accessor of a property annotated with [JvmField], and for
-     * a default accessor of a private property, unless the property is delegated.
-     * The runtime does not see the annotations of such an accessor.
+     * a private default accessor, unless the property is delegated. The runtime does not see
+     * the annotations of such an accessor, while KSP gives them.
      *
-     * KSP does not tell if an accessor present in the code has a body. So an accessor
-     * declared as `private set` is taken for one with a method.
+     * KSP does not tell if an accessor of a library property is a default one. So a private
+     * accessor of a property with a backing field is taken for one without a method,
+     * even if it has a body.
      *
-     * For a property of a library, KSP gives the annotations of an accessor that has
-     * no method too, and does not tell if the accessor is a default one. So a private
-     * accessor of a library property with a backing field is taken for one without
-     * a method, even if it has a body.
+     * An accessor in the sources is reported whether or not it has a method.
      */
     val isGenerated: Boolean
         get() = when {
             property.isJvmField -> false
             property.isDelegated() -> true
-            property.isInSources ->
-                declaration.origin != Origin.SYNTHETIC || Modifier.PRIVATE !in property.modifiers
             else -> Modifier.PRIVATE !in declaration.modifiers || !property.hasBackingField
         }
 }
@@ -241,9 +236,27 @@ private val KSPropertyDeclaration.isJvmField: Boolean
  * @see KSDeclaration.ownersOfMethods
  */
 internal val KSPropertyDeclaration.accessorMethods: List<AccessorMethod>
-    get() = listOfNotNull(getter, setter).flatMap { accessor ->
-        ownersOfMethods(accessor.isStatic).map { AccessorMethod(accessor, owner = it) }
-    }
+    get() = accessors.flatMap { it.methods }
+
+/**
+ * The accessors of this property, including the default ones.
+ */
+internal val KSPropertyDeclaration.accessors: List<KSPropertyAccessor>
+    get() = listOfNotNull(getter, setter)
+
+/**
+ * The methods to which this accessor is compiled.
+ *
+ * There are none if its property is not a member of a class.
+ */
+internal val KSPropertyAccessor.methods: List<AccessorMethod>
+    get() = receiver.ownersOfMethods(isStatic).map { AccessorMethod(this, owner = it) }
+
+/**
+ * The kind of this accessor.
+ */
+internal val KSPropertyAccessor.kind: PropertyAccessor
+    get() = if (this is KSPropertyGetter) PropertyAccessor.GETTER else PropertyAccessor.SETTER
 
 /**
  * Tells if this accessor is annotated with [JvmStatic], by itself or with its property.
