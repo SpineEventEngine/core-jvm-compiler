@@ -39,7 +39,6 @@ open class AccessorReactor : AbstractEventReactor() {
 
     @get:React
     @get:Subscribe
-    @get:JvmName("ambiguous")
     val both: NoReaction = NoReaction.getDefaultInstance()
 
     /**

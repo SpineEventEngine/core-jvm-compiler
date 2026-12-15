@@ -72,7 +72,8 @@ The repo is a multi-module Gradle build
   the contexts. Three rules are stricter than the runtime:
   an accessor of any property in the sources may not have a receptor annotation,
   even where the runtime does not see it, such as an accessor of a `@JvmField`
-  property or of a class that is not a handler;
+  property or of a class that is not a handler, and this is the only problem
+  reported for an accessor;
   a receptor may not take or return a Kotlin value class, even one wrapping a
   signal, so that its contract is visible in its signature; and a method
   marked with `@ContractFor` may not declare parameters with default values,

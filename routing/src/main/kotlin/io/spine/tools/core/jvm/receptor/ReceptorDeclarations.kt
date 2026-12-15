@@ -19,7 +19,6 @@ import com.google.devtools.ksp.getDeclaredFunctions
 import com.google.devtools.ksp.getDeclaredProperties
 import com.google.devtools.ksp.symbol.KSAnnotated
 import com.google.devtools.ksp.symbol.KSClassDeclaration
-import com.google.devtools.ksp.symbol.KSDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSPropertyAccessor
 import com.google.devtools.ksp.symbol.KSPropertyDeclaration
@@ -40,12 +39,6 @@ import io.spine.tools.java.reference
 private val messageClass: String = Message::class.java.reference
 
 /**
- * The prefix of the names of properties for which the Kotlin compiler names
- * the accessors in a special way.
- */
-private const val IS_PREFIX = "is"
-
-/**
  * Obtains the receptor annotations of this symbol, in the order of [Receptors.all].
  */
 internal val KSAnnotated.receptorAnnotations: List<Class<out Annotation>>
@@ -60,7 +53,7 @@ internal val KSFunctionDeclaration.isStatic: Boolean
     get() = Modifier.JAVA_STATIC in modifiers || hasAnnotation(JvmStatic::class.java)
 
 /**
- * A class with a method compiled from a member of this or another class.
+ * A class with a method compiled from a function of this or another class.
  *
  * @property cls The class which has the method.
  * @property isStatic Tells if the method is static.
@@ -70,12 +63,23 @@ internal class MethodOwner(val cls: KSClassDeclaration, val isStatic: Boolean)
 /**
  * Obtains the classes which have the methods compiled from this function.
  *
- * There are none if the function is not a member of a class.
+ * It is the declaring class, except for a function of a companion object annotated
+ * with [JvmStatic]. Such a function is compiled to two methods with the same annotations:
+ * an instance method of the companion object, and a static method of the enclosing class,
+ * which comes last. The runtime sees each of them in the model of its class.
  *
- * @see KSDeclaration.ownersOfMethods
+ * There are none if the function is not a member of a class.
  */
 internal val KSFunctionDeclaration.methodOwners: List<MethodOwner>
-    get() = ownersOfMethods(isStatic)
+    get() {
+        val parent = parentDeclaration as? KSClassDeclaration
+        val enclosing = parent?.takeIf { isStatic && it.isCompanionObject }
+            ?.parentDeclaration as? KSClassDeclaration
+        return listOfNotNull(
+            parent?.let { MethodOwner(it, isStatic = isStatic && enclosing == null) },
+            enclosing?.let { MethodOwner(it, isStatic = true) }
+        )
+    }
 
 /**
  * Obtains the class with the method of this function, or `null` if the function is
@@ -114,20 +118,19 @@ internal fun KSClassDeclaration.methodFunctions(): Sequence<KSFunctionDeclaratio
 }
 
 /**
- * Obtains the methods of this class or interface to which the accessors of properties
- * are compiled.
+ * Obtains the accessors of properties compiled to the methods of this class or interface.
  *
  * These are the accessors of the properties it declares, and the accessors of
  * the properties of its companion object annotated with [JvmStatic], which are also
  * compiled to static methods of this class.
  */
-internal fun KSClassDeclaration.methodAccessors(): Sequence<AccessorMethod> {
+internal fun KSClassDeclaration.methodAccessors(): Sequence<KSPropertyAccessor> {
     val companionAccessors = companionObject()
         ?.getDeclaredProperties()
         .orEmpty()
-        .flatMap { it.accessorMethods }
-        .filter { it.owner.isStatic }
-    return getDeclaredProperties().flatMap { it.accessorMethods } + companionAccessors
+        .flatMap { it.accessors }
+        .filter { it.isStatic }
+    return getDeclaredProperties().flatMap { it.accessors } + companionAccessors
 }
 
 /**
@@ -137,27 +140,6 @@ private fun KSClassDeclaration.companionObject(): KSClassDeclaration? =
     declarations
         .filterIsInstance<KSClassDeclaration>()
         .firstOrNull { it.isCompanionObject }
-
-/**
- * Obtains the classes which have the methods compiled from this member.
- *
- * It is the declaring class, except for a member of a companion object annotated
- * with [JvmStatic]. Such a member is compiled to two methods with the same annotations:
- * an instance method of the companion object, and a static method of the enclosing class,
- * which comes last. The runtime sees each of them in the model of its class.
- *
- * @param isStatic Tells if this member is a `static` method of Java, or is annotated
- *   with [JvmStatic].
- */
-private fun KSDeclaration.ownersOfMethods(isStatic: Boolean): List<MethodOwner> {
-    val parent = parentDeclaration as? KSClassDeclaration
-    val enclosing = parent?.takeIf { isStatic && it.isCompanionObject }
-        ?.parentDeclaration as? KSClassDeclaration
-    return listOfNotNull(
-        parent?.let { MethodOwner(it, isStatic = isStatic && enclosing == null) },
-        enclosing?.let { MethodOwner(it, isStatic = true) }
-    )
-}
 
 /**
  * Obtains the property of this symbol, if it is a property or an accessor of one,
@@ -174,48 +156,25 @@ internal val KSAnnotated.property: KSPropertyDeclaration?
     }
 
 /**
- * A method to which an accessor of a Kotlin property is compiled.
+ * Tells if the Kotlin compiler generates a method for this accessor of a library property,
+ * as far as KSP tells.
  *
- * @property declaration The declaration of the accessor. KSP gives one for a default
- *   accessor too.
- * @property owner The class which has the method.
+ * It generates none for an accessor of a property annotated with [JvmField], and for
+ * a private default accessor, unless the property is delegated. The runtime does not see
+ * the annotations of such an accessor, while KSP gives them.
+ *
+ * KSP does not tell if an accessor of a library property is a default one. So a private
+ * accessor of a property with a backing field is taken for one without a method,
+ * even if it has a body.
+ *
+ * An accessor in the sources is reported whether or not it has a method.
  */
-internal class AccessorMethod(
-    val declaration: KSPropertyAccessor,
-    val owner: MethodOwner
-) {
-
-    /**
-     * The property of the accessor.
-     */
-    val property: KSPropertyDeclaration = declaration.receiver
-
-    /**
-     * The kind of the accessor.
-     */
-    val kind: PropertyAccessor = declaration.kind
-
-    /**
-     * Tells if the Kotlin compiler generates a method for the accessor of a library property,
-     * as far as KSP tells.
-     *
-     * It generates none for an accessor of a property annotated with [JvmField], and for
-     * a private default accessor, unless the property is delegated. The runtime does not see
-     * the annotations of such an accessor, while KSP gives them.
-     *
-     * KSP does not tell if an accessor of a library property is a default one. So a private
-     * accessor of a property with a backing field is taken for one without a method,
-     * even if it has a body.
-     *
-     * An accessor in the sources is reported whether or not it has a method.
-     */
-    val isGenerated: Boolean
-        get() = when {
-            property.isJvmField -> false
-            property.isDelegated() -> true
-            else -> Modifier.PRIVATE !in declaration.modifiers || !property.hasBackingField
-        }
-}
+internal val KSPropertyAccessor.hasMethod: Boolean
+    get() = when {
+        receiver.isJvmField -> false
+        receiver.isDelegated() -> true
+        else -> Modifier.PRIVATE !in modifiers || !receiver.hasBackingField
+    }
 
 /**
  * Tells if this property is annotated with [JvmField], and so is compiled to a field
@@ -229,28 +188,10 @@ private val KSPropertyDeclaration.isJvmField: Boolean
     get() = backingField?.hasAnnotation(JvmField::class.java) == true
 
 /**
- * The methods to which the accessors of this property are compiled.
- *
- * There are none if the property is not a member of a class.
- *
- * @see KSDeclaration.ownersOfMethods
- */
-internal val KSPropertyDeclaration.accessorMethods: List<AccessorMethod>
-    get() = accessors.flatMap { it.methods }
-
-/**
  * The accessors of this property, including the default ones.
  */
 internal val KSPropertyDeclaration.accessors: List<KSPropertyAccessor>
     get() = listOfNotNull(getter, setter)
-
-/**
- * The methods to which this accessor is compiled.
- *
- * There are none if its property is not a member of a class.
- */
-internal val KSPropertyAccessor.methods: List<AccessorMethod>
-    get() = receiver.ownersOfMethods(isStatic).map { AccessorMethod(this, owner = it) }
 
 /**
  * The kind of this accessor.
@@ -268,37 +209,6 @@ internal val KSPropertyAccessor.kind: PropertyAccessor
  */
 private val KSPropertyAccessor.isStatic: Boolean
     get() = hasAnnotation(JvmStatic::class.java) || receiver.hasAnnotation(JvmStatic::class.java)
-
-/**
- * Obtains the name the Kotlin compiler gives by default to the method of this accessor
- * of the property with the given name.
- *
- * The getter of a property whose name starts with `is` has the name of the property,
- * and its setter has `set` in place of `is`, as for `isReady()` and `setReady()`.
- * The prefix does not count if a lowercase Latin letter follows it, as in `issue`.
- */
-internal fun PropertyAccessor.defaultJvmName(property: String): String {
-    val hasIsPrefix = property.length > IS_PREFIX.length &&
-            property.startsWith(IS_PREFIX) &&
-            property[IS_PREFIX.length] !in 'a'..'z'
-    return when (this) {
-        PropertyAccessor.GETTER ->
-            if (hasIsPrefix) property else "get${property.capitalizeAscii()}"
-        PropertyAccessor.SETTER ->
-            if (hasIsPrefix) {
-                "set${property.removePrefix(IS_PREFIX)}"
-            } else {
-                "set${property.capitalizeAscii()}"
-            }
-    }
-}
-
-/**
- * Makes the first character of this string uppercase if it is a Latin letter,
- * as the Kotlin compiler does for the names of accessors.
- */
-private fun String.capitalizeAscii(): String =
-    if (first() in 'a'..'z') first().uppercaseChar() + drop(1) else this
 
 /**
  * The key which tells this property apart from the other properties.

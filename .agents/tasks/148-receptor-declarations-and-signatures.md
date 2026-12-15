@@ -131,7 +131,7 @@ receptor that the runtime of CoreJvm rejects, with the same wording as the runti
   static receptors of library superclasses and accessors of interface properties. The check
   recognizes a library class by its origin, since KSP gives a containing file for a class of
   a Java library.
-  Known gaps, left to the runtime: receptors of library superclasses with an annotation that
+  Known gaps, left to the runtime: functions of library superclasses with an annotation that
   the base class does not support, and private accessors of library properties with a backing
   field, since KSP does not tell if such an accessor has a method.
 - 2026-12-15 — decided: a receptor annotation on a property accessor is a misuse for any
@@ -139,3 +139,6 @@ receptor that the runtime of CoreJvm rejects, with the same wording as the runti
   it: for an accessor without a method, and for a class which is not a handler or an interface.
   The error refers to the documentation of the annotation and mentions no runtime failure.
   Accessors of library supertypes are still reported at the concrete handler class.
+  It is the only problem reported for an accessor, once per annotation. The texts about several
+  annotations, unsupported ones, and static methods suggest that the accessor could be
+  a receptor without that problem.

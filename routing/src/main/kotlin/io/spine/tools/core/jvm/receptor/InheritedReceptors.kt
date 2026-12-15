@@ -63,10 +63,9 @@ import io.spine.server.model.MisplacedReceptorAnnotationError
  *
  * An interface has no base class, so a function of an interface annotated with a receptor
  * annotation that the base class of the class does not support, or with several receptor
- * annotations, is reported here too, rather than where it is declared. So is an accessor of
- * a library interface, and a function or an accessor of a library superclass with several
- * receptor annotations. A member of a library superclass with a single annotation that
- * the base class does not support is left to the runtime.
+ * annotations, is reported here too, rather than where it is declared. So is a function of
+ * a library superclass with several receptor annotations. A function of a library superclass
+ * with a single annotation that the base class does not support is left to the runtime.
  *
  * A function with several receptor annotations is reported only as such, even if the class
  * overrides it.
@@ -83,7 +82,7 @@ import io.spine.server.model.MisplacedReceptorAnnotationError
  * have no effect.
  *
  * @param resolver The resolver of the current round, which tells if a function
- *  overrides another one, and gives the names of the methods of accessors.
+ *  overrides another one.
  * @param logger The logger to report errors to.
  */
 internal class InheritedReceptors(
@@ -111,7 +110,7 @@ internal class InheritedReceptors(
         checkSeveral(cls = cls, base = base, supertypes = superclasses + interfaces)
         checkUnsupported(cls = cls, base = base, interfaces = interfaces)
         checkInherited(cls = cls, base = base, supertypes = superclasses + interfaces)
-        checkAccessors(cls = cls, base = base, supertypes = superclasses + interfaces)
+        checkAccessors(cls, supertypes = superclasses + interfaces)
     }
 
     /**
@@ -291,24 +290,17 @@ internal class InheritedReceptors(
      * Reports the property accessors of the given supertypes marked with receptor annotations.
      *
      * An accessor cannot be a receptor, so it is reported whether the class overrides
-     * its property or not. An accessor in the sources is reported at the accessor itself,
-     * so it is skipped.
-     *
-     * An accessor of a library superclass with a single annotation that the [base] class
-     * does not support is left to the runtime, as a function is.
+     * its property or not, and whether its base class supports the annotation or not.
+     * An accessor in the sources is reported where it is declared, so it is skipped.
      */
-    private fun checkAccessors(
-        cls: KSClassDeclaration,
-        base: BaseClass,
-        supertypes: List<KSClassDeclaration>
-    ) {
+    private fun checkAccessors(cls: KSClassDeclaration, supertypes: List<KSClassDeclaration>) {
         supertypes
             .filterNot { it.isInSources }
             .flatMap { it.methodAccessors() }
-            .filter { it.isMarkedAsReceptor }
-            .filterNot { it.declaration.isSuppressed() }
-            .filterNot { it.isLeftToRuntime(base) }
-            .forEach { logger.error(it.misplacement(base, resolver), cls) }
+            .filter { it.hasMethod }
+            .filterNot { it.isSuppressed() }
+            .flatMap { it.receptorErrors }
+            .forEach { logger.error(it, cls) }
     }
 
     /**
@@ -362,12 +354,3 @@ internal class InheritedReceptors(
  */
 private val KSClassDeclaration.isReportedAtHandler: Boolean
     get() = classKind == INTERFACE || !isInSources
-
-/**
- * Tells if this accessor of a library supertype is a member of a superclass, and has
- * a single receptor annotation that the given [base] class does not support.
- */
-private fun AccessorMethod.isLeftToRuntime(base: BaseClass): Boolean {
-    val annotation = declaration.receptorAnnotations.singleOrNull()
-    return owner.cls.classKind != INTERFACE && annotation != null && !base.supports(annotation)
-}
