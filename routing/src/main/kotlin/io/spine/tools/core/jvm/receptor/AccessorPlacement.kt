@@ -25,19 +25,6 @@ internal val AccessorMethod.isMarkedAsReceptor: Boolean
     get() = isGenerated && declaration.receptorAnnotations.isNotEmpty()
 
 /**
- * Tells if this accessor is to be reported for its receptor annotations, given that
- * it is declared in the sources.
- *
- * It is so for an accessor [seen by the runtime][isMarkedAsReceptor], and for an annotated
- * accessor of a property compiled to a field with [JvmField]. The latter has no method,
- * so the runtime accepts its class, but the annotation has no effect, and the receptor that
- * the developer meant is never called.
- */
-internal val AccessorMethod.isReportedInSources: Boolean
-    get() = isMarkedAsReceptor ||
-            (property.isJvmField && declaration.receptorAnnotations.isNotEmpty())
-
-/**
  * Describes the first problem with this accessor, marked with receptor annotations,
  * in a class deriving from the given [base] class.
  *

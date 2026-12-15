@@ -230,7 +230,7 @@ internal class AccessorMethod(
  * if the processor enables [backing fields][KSPropertyDeclaration.backingField],
  * as [ReceptorPlacementProcessor] does.
  */
-internal val KSPropertyDeclaration.isJvmField: Boolean
+private val KSPropertyDeclaration.isJvmField: Boolean
     get() = backingField?.hasAnnotation(JvmField::class.java) == true
 
 /**

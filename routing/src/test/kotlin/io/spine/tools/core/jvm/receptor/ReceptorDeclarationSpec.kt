@@ -900,26 +900,6 @@ internal class ReceptorDeclarationSpec {
             result.shouldCompile()
         }
 
-        @Test
-        fun `a private property which has no accessor method`() {
-            val result = compile(kotlinFile("InspectionProcess", """
-                package io.spine.given.devices
-
-                import io.spine.given.devices.events.StatusReported
-                import io.spine.server.event.React
-                import io.spine.server.procman.ProcessManager
-
-                class InspectionProcess :
-                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
-
-                    @get:React
-                    private val lastStatus: StatusReported = StatusReported.getDefaultInstance()
-                }
-                """))
-
-            result.shouldCompile()
-        }
-
         /**
          * The annotation is not applicable to a property, so the Kotlin compiler rejects it.
          */
@@ -1151,14 +1131,45 @@ internal class ReceptorDeclarationSpec {
     }
 
     /**
-     * The Kotlin compiler generates no accessor methods for such a property, so the runtime
-     * accepts its class. The annotation has no effect, so it is an error anyway.
+     * The runtime does not see such an accessor, so it accepts the class. The annotation
+     * has no effect, so it is an error anyway.
      */
     @Nested inner class
-    `report an accessor of a property compiled to a field` {
+    `report an accessor without a method` {
 
         @Test
-        fun `without mentioning a runtime failure`() {
+        fun `of a private property`() {
+            val source = kotlinFile("StatusWatcher", """
+                package io.spine.given.devices
+
+                import io.spine.server.event.AbstractEventReactor
+                import io.spine.server.event.NoReaction
+                import io.spine.server.event.React
+
+                class StatusWatcher : AbstractEventReactor() {
+
+                    @get:React
+                    @set:React
+                    private var last: NoReaction = NoReaction.getDefaultInstance()
+                }
+                """)
+            val result = compile(source)
+
+            shouldNotThrowAny { source.buildModel("$PKG.StatusWatcher") }
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages.let {
+                it shouldContainOnlyOnce
+                        "The getter of the property `$PKG.StatusWatcher.last` is annotated" +
+                        " with $REACT_REF, but property accessors cannot be receptors." +
+                        " Please annotate a function with $REACT_REF instead."
+                it shouldContainOnlyOnce "The setter of the property" +
+                        " `$PKG.StatusWatcher.last` is annotated with $REACT_REF"
+                it shouldNotContain "would fail at runtime"
+            }
+        }
+
+        @Test
+        fun `of a property compiled to a field`() {
             val source = kotlinFile("StatusWatcher", """
                 package io.spine.given.devices
 

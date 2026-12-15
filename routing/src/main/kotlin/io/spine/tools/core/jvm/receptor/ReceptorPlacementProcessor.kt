@@ -59,11 +59,10 @@ import io.spine.server.model.Receptors
  *     The error is reported at the function.
  *  4. **Property accessor.** An accessor of a Kotlin property is annotated with one of
  *     [Receptors.all] through the `@get:` or `@set:` use-site target.
- *     The error is reported at the accessor. A default accessor of a private property
- *     is skipped, since the Kotlin compiler generates no method for it.
- *     It generates none for a property annotated with [JvmField] either. The runtime
- *     accepts a class with such a property, but the annotation has no effect there,
- *     so it is reported too. The error then mentions no runtime failure.
+ *     The error is reported at the accessor. The Kotlin compiler generates no method for
+ *     a default accessor of a private property, and for an accessor of a property annotated
+ *     with [JvmField]. The runtime accepts a class with such a property, but the annotation
+ *     has no effect, so it is reported too. The error then mentions no runtime failure.
  *  5. **Receptor of an abstract type.** A function of an abstract class or an interface
  *     is annotated with one of [Receptors.all]. A handler class calls only the receptors
  *     it declares itself, so such a function is never called, whether a handler class
@@ -319,10 +318,14 @@ internal class ReceptorPlacementProcessor(
      * An accessor of a property of a companion object annotated with [JvmStatic], by itself
      * or together with the property, has an instance method in the companion object and
      * a static one in the enclosing class. Each of them is checked in its class.
+     *
+     * An accessor [without a method][AccessorMethod.isGenerated] is reported too. The runtime
+     * does not see it, but its annotation has no effect, so the receptor that the developer
+     * meant would never be called.
      */
     private fun KSPropertyDeclaration.checkAccessors(resolver: Resolver) {
         accessorMethods
-            .filter { it.isReportedInSources }
+            .filter { it.declaration.receptorAnnotations.isNotEmpty() }
             .filterNot { it.declaration.isSuppressed() }
             .forEach { accessor ->
                 val base = BaseClass.of(accessor.owner.cls) ?: return@forEach
