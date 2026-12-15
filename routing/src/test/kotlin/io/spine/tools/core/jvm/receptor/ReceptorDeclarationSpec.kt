@@ -1301,6 +1301,7 @@ internal class ReceptorDeclarationSpec {
                         " but it is static"
                 it shouldContain "The setter of the property `$library.next`"
                 it shouldContain "`$library.computed`"
+                it shouldContain "`$library.delegated`"
             }
         }
 

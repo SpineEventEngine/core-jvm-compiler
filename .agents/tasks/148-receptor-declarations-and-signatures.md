@@ -128,8 +128,9 @@ receptor that the runtime of CoreJvm rejects, with the same wording as the runti
   `EntityStateChanged` clashing with state subscribers, and receptors of a class checked in
   different rounds.
 - 2026-12-15 — #153 implemented in `InheritedReceptors`, which closes the gaps of phase 1 with
-  static receptors of library superclasses and accessors of interface properties. A class is
-  told to come from a library by its origin: a Java library class has a containing file in KSP.
+  static receptors of library superclasses and accessors of interface properties. The check
+  recognizes a library class by its origin, since KSP gives a containing file for a class of
+  a Java library.
   Known gaps, left to the runtime: receptors of library superclasses with an annotation that
   the base class does not support, and private accessors of library properties with a backing
   field, since KSP does not tell if such an accessor has a method.

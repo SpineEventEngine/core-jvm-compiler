@@ -59,8 +59,9 @@ import io.spine.server.model.Receptors
  *     The error is reported at the function.
  *  4. **Property accessor.** An accessor of a Kotlin property is annotated with one of
  *     [Receptors.all] through the `@get:` or `@set:` use-site target.
- *     The error is reported at the accessor. A default accessor of a private property
- *     is skipped, since the Kotlin compiler generates no method for it.
+ *     The error is reported at the accessor. A default accessor of a private property,
+ *     and an accessor of a property annotated with [JvmField], are skipped, since
+ *     the Kotlin compiler generates no methods for them.
  *  5. **Receptor of an abstract type.** A function of an abstract class or an interface
  *     is annotated with one of [Receptors.all]. A handler class calls only the receptors
  *     it declares itself, so such a function is never called, whether a handler class

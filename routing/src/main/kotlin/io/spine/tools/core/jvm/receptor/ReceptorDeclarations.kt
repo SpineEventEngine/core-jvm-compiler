@@ -107,8 +107,9 @@ internal val KSFunctionDeclaration.methodParameterTypes: List<KSTypeReference>
  * with [JvmStatic], which are also compiled to static methods of this class.
  */
 internal fun KSClassDeclaration.methodFunctions(): Sequence<KSFunctionDeclaration> {
-    val companionFunctions = companionObjects()
-        .flatMap { it.getDeclaredFunctions() }
+    val companionFunctions = companionObject()
+        ?.getDeclaredFunctions()
+        .orEmpty()
         .filter { it.isStatic }
     return getDeclaredFunctions() + companionFunctions
 }
@@ -122,20 +123,21 @@ internal fun KSClassDeclaration.methodFunctions(): Sequence<KSFunctionDeclaratio
  * compiled to static methods of this class.
  */
 internal fun KSClassDeclaration.methodAccessors(): Sequence<AccessorMethod> {
-    val companionAccessors = companionObjects()
-        .flatMap { it.getDeclaredProperties() }
+    val companionAccessors = companionObject()
+        ?.getDeclaredProperties()
+        .orEmpty()
         .flatMap { it.accessorMethods }
         .filter { it.owner.isStatic }
     return getDeclaredProperties().flatMap { it.accessorMethods } + companionAccessors
 }
 
 /**
- * Obtains the companion object of this class or interface, if there is one.
+ * Obtains the companion object of this class or interface, or `null` if there is none.
  */
-private fun KSClassDeclaration.companionObjects(): Sequence<KSClassDeclaration> =
+private fun KSClassDeclaration.companionObject(): KSClassDeclaration? =
     declarations
         .filterIsInstance<KSClassDeclaration>()
-        .filter { it.isCompanionObject }
+        .firstOrNull { it.isCompanionObject }
 
 /**
  * Obtains the classes which have the methods compiled from this member.

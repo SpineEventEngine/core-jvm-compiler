@@ -41,12 +41,12 @@ import io.spine.server.model.MisplacedReceptorAnnotationError
  * reported at the function, so here it is skipped. A function of an interface, or of
  * an abstract class of a library, is reported at the class.
  *
- * A static function and an accessor of a property are never accepted either, and it does
- * not matter if the class overrides the property. Those of a superclass in the sources are
- * reported where they are declared, so here they are skipped. Those of an interface, or of
- * a superclass from a library, are reported at the class. The members of companion objects
- * annotated with [JvmStatic] are among them, since they are compiled to static methods
- * of the supertype.
+ * A static function or an accessor of a property is never accepted either, whether the class
+ * overrides the property or not. Static functions and accessors declared in a superclass in
+ * the sources are reported where they are declared, so here they are skipped. Those declared
+ * in an interface or a library superclass are reported at the class. This includes
+ * the members of companion objects annotated with [JvmStatic], which are compiled to static
+ * methods of the supertype.
  *
  * As in Java, a function overrides a method also through another override of it.
  * For example, a class of another package cannot override a package-private method
@@ -64,8 +64,9 @@ import io.spine.server.model.MisplacedReceptorAnnotationError
  * its property, annotated with a receptor annotation that the base class of the class does
  * not support, or with several receptor annotations, is reported here too, rather than where
  * it is declared. So is a function or an accessor of a library superclass with several
- * receptor annotations. One with a single annotation that the base class does not support
- * is left to the runtime.
+ * receptor annotations. A member of a library superclass with a single annotation that
+ * the base class does not support is left to the runtime.
+ *
  * A function with several receptor annotations is reported only as such, even if the class
  * overrides it.
  *
@@ -305,12 +306,14 @@ internal class InheritedReceptors(
             .flatMap { it.methodAccessors() }
             .filter { it.isMarkedAsReceptor }
             .filterNot { it.declaration.isSuppressed() }
+            .filterNot { it.isLeftToRuntime(base) }
             .forEach { accessor ->
-                val annotation = accessor.declaration.receptorAnnotations.singleOrNull()
-                val isUnsupported = annotation != null && !base.supports(annotation)
-                if (!isUnsupported || accessor.owner.cls.classKind == INTERFACE) {
-                    logger.error(accessor.misplacement(base, resolver, handlerClass = cls), cls)
-                }
+                val message = accessor.misplacement(
+                    base = base,
+                    resolver = resolver,
+                    handlerClass = cls
+                )
+                logger.error(message, cls)
             }
     }
 
@@ -362,3 +365,13 @@ internal class InheritedReceptors(
  */
 private val KSClassDeclaration.isReportedAtHandler: Boolean
     get() = classKind == INTERFACE || !isInSources
+
+/**
+ * Tells if this accessor, declared in a supertype [reported][isReportedAtHandler] at
+ * the handler class, is a member of a library superclass with a single receptor annotation
+ * that the given [base] class does not support.
+ */
+private fun AccessorMethod.isLeftToRuntime(base: BaseClass): Boolean {
+    val annotation = declaration.receptorAnnotations.singleOrNull()
+    return owner.cls.classKind != INTERFACE && annotation != null && !base.supports(annotation)
+}

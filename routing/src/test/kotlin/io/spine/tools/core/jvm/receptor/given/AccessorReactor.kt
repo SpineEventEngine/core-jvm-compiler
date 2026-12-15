@@ -50,6 +50,12 @@ open class AccessorReactor : AbstractEventReactor() {
         get() = NoReaction.getDefaultInstance()
 
     /**
+     * A private delegated property, which also has a method for its accessor.
+     */
+    @get:React
+    private val delegated: NoReaction by lazy { NoReaction.getDefaultInstance() }
+
+    /**
      * A private property without a method for its accessor, which the runtime does not see.
      */
     @get:React

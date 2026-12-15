@@ -57,8 +57,10 @@ The repo is a multi-module Gradle build
   `protected` ones that break the contract of a superclass. Among the
   receptors of a class, it rejects `@Where` filters on receptors of commands
   and entity states, duplicate receptors of the same messages, and filters of
-  the same message type by different fields. An access modifier that the
-  runtime does not recommend is a warning. The check shares the rules and the
+  the same message type by different fields. The check also covers the
+  members a handler class gets from its supertypes: those of interfaces and
+  library superclasses are reported at the handler class. An access modifier
+  that the runtime does not recommend is a warning. The check shares the rules and the
   messages with the runtime through `@Receptors`,
   `MisplacedReceptorAnnotations`, `DeprecatedResults`, `ReceptorRules`, and
   `SignatureTexts` of the CoreJvm server. Each error names the error the class
