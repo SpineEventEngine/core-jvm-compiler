@@ -1550,7 +1550,7 @@ internal class ReceptorDeclarationSpec {
         fun `if the server has the classes, but not a function it needs`() {
             val tooOld = ReceptorPlacementProcessorProvider(
                 classLoader = ReceptorPlacementProcessorProvider::class.java.classLoader,
-                callLatestApi = { throw NoSuchMethodError("severalReceptorAnnotations") }
+                probeApi = { throw NoSuchMethodError("severalReceptorAnnotations") }
             )
             val result = newCompilation(tooOld).apply {
                 sources = listOf(kotlinFile("InspectionProcess", """
@@ -1579,8 +1579,8 @@ internal class ReceptorDeclarationSpec {
         }
 
         @Test
-        fun `calling the latest functions of the server API it needs`() {
-            shouldNotThrowAny { callLatestServerApi() }
+        fun `probing the functions of the server API it needs`() {
+            shouldNotThrowAny { probeServerApi() }
         }
 
         @Test

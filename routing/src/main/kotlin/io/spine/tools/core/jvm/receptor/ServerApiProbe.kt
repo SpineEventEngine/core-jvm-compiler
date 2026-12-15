@@ -32,24 +32,21 @@ import io.spine.server.model.severalReceptorAnnotations
 import io.spine.server.model.typeParameters
 
 /**
- * Calls the functions added to the server last among those that the check of receptors uses.
+ * Probes the server in the classpath of KSP processors for the functions that
+ * the check of receptors needs.
  *
- * The call fails with a [LinkageError] if the server in the classpath of KSP processors
- * is older than the functions. When the check starts using newer functions of the server,
- * this function should call them instead.
+ * The probe calls the functions with dummy arguments and ignores their results.
+ * It fails with a [LinkageError] if the server is too old to have one of them.
  *
- * The functions describing type parameters, default values, and broken contracts were
- * added after [severalReceptorAnnotations], all in the same version of the server.
- * They belong to a class that an older server has too, so the check of the classes
- * does not find them missing, and each of them is called. So does the function describing
- * a receptor of an abstract type, which was added after them. So do the functions
- * describing duplicate receptors and argument filters that receptors cannot have,
- * which were added after it, all in the same version of the server.
+ * An older server may have all the classes that [ReceptorPlacementProcessorProvider]
+ * looks up, but not a function added to one of them later. The lookup does not reveal
+ * that, so the probe calls the functions that the lookup can miss. When the check starts
+ * using another such function, add its call here.
  *
  * The function is declared in its own file, so that [ReceptorPlacementProcessorProvider]
  * does not refer to the types of the server model.
  */
-internal fun callLatestServerApi() {
+internal fun probeServerApi() {
     val probeMethod = "`probe()`"
     severalReceptorAnnotations(method = probeMethod, annotations = Receptors.all)
     typeParameters(listOf("T"))
@@ -62,14 +59,14 @@ internal fun callLatestServerApi() {
         supertype = probeMethod,
         kind = AbstractTypeKind.INTERFACE
     )
-    callReceptorScanApi()
+    probeReceptorScanApi()
 }
 
 /**
- * Calls the functions describing the problems that the [scan][ReceptorScan] of
+ * Probes the functions describing the problems that the [scan][ReceptorScan] of
  * the receptors of a class finds.
  */
-private fun callReceptorScanApi() {
+private fun probeReceptorScanApi() {
     val probe = "probe"
     val methods = listOf(probe, probe)
     duplicateCommandReceptors(cls = probe, annotation = probe, command = probe, methods = methods)

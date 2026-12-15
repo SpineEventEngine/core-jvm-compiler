@@ -29,12 +29,13 @@ import com.google.devtools.ksp.processing.SymbolProcessorProvider
  * could not run, and the provider creates a [DisabledReceptorCheck] instead.
  *
  * @param classLoader The class loader to look for the API of the check in.
- * @param callLatestApi Calls the latest function of the API that the check needs.
+ * @param probeApi Calls the functions of the API that the check needs, failing with
+ *   a [LinkageError] if the server does not have one of them.
  */
 @AutoService(SymbolProcessorProvider::class)
 public class ReceptorPlacementProcessorProvider internal constructor(
     private val classLoader: ClassLoader?,
-    private val callLatestApi: () -> Unit = { callLatestServerApi() }
+    private val probeApi: () -> Unit = { probeServerApi() }
 ) : SymbolProcessorProvider {
 
     /**
@@ -74,7 +75,7 @@ public class ReceptorPlacementProcessorProvider internal constructor(
      */
     private fun canCallServerApi(): Boolean =
         try {
-            callLatestApi()
+            probeApi()
             true
         } catch (ignored: LinkageError) {
             false
