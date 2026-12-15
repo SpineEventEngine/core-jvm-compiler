@@ -88,6 +88,8 @@ receptor that the runtime of CoreJvm rejects, with the same wording as the runti
         kind of receptors (`ReceptorRules`), and reports filters, duplicates, and clashes.
   - [x] `ReceptorScanSpec`, comparing the errors with the ones of the runtime.
 - [x] Build once; open a PR from `claude/receptor-filter-duplicate-checks`.
+- [x] Follow-up (#153, branch `claude/receptors-of-supertypes-b1ce48`): accessors and static
+      functions that a handler class gets from interfaces and library superclasses.
 
 ## Log
 
@@ -125,3 +127,9 @@ receptor that the runtime of CoreJvm rejects, with the same wording as the runti
   runtime: filter values equal only after parsing (`1` and `+1`), a subscriber of
   `EntityStateChanged` clashing with state subscribers, and receptors of a class checked in
   different rounds.
+- 2026-12-15 — #153 implemented in `InheritedReceptors`, which closes the gaps of phase 1 with
+  static receptors of library superclasses and accessors of interface properties. A class is
+  told to come from a library by its origin: a Java library class has a containing file in KSP.
+  Known gaps, left to the runtime: receptors of library superclasses with an annotation that
+  the base class does not support, and private accessors of library properties with a backing
+  field, since KSP does not tell if such an accessor has a method.

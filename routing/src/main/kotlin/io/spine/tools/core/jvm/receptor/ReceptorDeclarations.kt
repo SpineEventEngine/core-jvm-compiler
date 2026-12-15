@@ -16,6 +16,7 @@ package io.spine.tools.core.jvm.receptor
 
 import com.google.devtools.ksp.getAllSuperTypes
 import com.google.devtools.ksp.getDeclaredFunctions
+import com.google.devtools.ksp.getDeclaredProperties
 import com.google.devtools.ksp.symbol.KSAnnotated
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSDeclaration
@@ -106,13 +107,35 @@ internal val KSFunctionDeclaration.methodParameterTypes: List<KSTypeReference>
  * with [JvmStatic], which are also compiled to static methods of this class.
  */
 internal fun KSClassDeclaration.methodFunctions(): Sequence<KSFunctionDeclaration> {
-    val companionFunctions = declarations
-        .filterIsInstance<KSClassDeclaration>()
-        .filter { it.isCompanionObject }
+    val companionFunctions = companionObjects()
         .flatMap { it.getDeclaredFunctions() }
         .filter { it.isStatic }
     return getDeclaredFunctions() + companionFunctions
 }
+
+/**
+ * Obtains the methods of this class or interface to which the accessors of properties
+ * are compiled.
+ *
+ * These are the accessors of the properties it declares, and the accessors of
+ * the properties of its companion object annotated with [JvmStatic], which are also
+ * compiled to static methods of this class.
+ */
+internal fun KSClassDeclaration.methodAccessors(): Sequence<AccessorMethod> {
+    val companionAccessors = companionObjects()
+        .flatMap { it.getDeclaredProperties() }
+        .flatMap { it.accessorMethods }
+        .filter { it.owner.isStatic }
+    return getDeclaredProperties().flatMap { it.accessorMethods } + companionAccessors
+}
+
+/**
+ * Obtains the companion object of this class or interface, if there is one.
+ */
+private fun KSClassDeclaration.companionObjects(): Sequence<KSClassDeclaration> =
+    declarations
+        .filterIsInstance<KSClassDeclaration>()
+        .filter { it.isCompanionObject }
 
 /**
  * Obtains the classes which have the methods compiled from this member.
@@ -175,18 +198,38 @@ internal class AccessorMethod(
     /**
      * Tells if the Kotlin compiler generates a method for the accessor.
      *
-     * It generates none for a default accessor of a private property, unless the property
-     * is delegated, and drops the annotations of such an accessor. So the runtime does not
-     * see them.
+     * It generates none for an accessor of a property annotated with [JvmField], and for
+     * a default accessor of a private property, unless the property is delegated.
+     * The runtime does not see the annotations of such an accessor.
      *
      * KSP does not tell if an accessor present in the code has a body. So an accessor
      * declared as `private set` is taken for one with a method.
+     *
+     * For a property of a library, KSP gives the annotations of an accessor that has
+     * no method too, and does not tell if the accessor is a default one. So a private
+     * accessor of a library property with a backing field is taken for one without
+     * a method, even if it has a body.
      */
     val isGenerated: Boolean
-        get() = declaration.origin != Origin.SYNTHETIC ||
-                property.isDelegated() ||
-                Modifier.PRIVATE !in property.modifiers
+        get() = when {
+            property.isJvmField -> false
+            property.isDelegated() -> true
+            property.isInSources ->
+                declaration.origin != Origin.SYNTHETIC || Modifier.PRIVATE !in property.modifiers
+            else -> Modifier.PRIVATE !in declaration.modifiers || !property.hasBackingField
+        }
 }
+
+/**
+ * Tells if this property is annotated with [JvmField], and so is compiled to a field
+ * with no accessor methods.
+ *
+ * The annotation applies to the backing field. KSP gives it as an annotation of the field
+ * if the processor enables [backing fields][KSPropertyDeclaration.backingField],
+ * as [ReceptorPlacementProcessor] does.
+ */
+private val KSPropertyDeclaration.isJvmField: Boolean
+    get() = backingField?.hasAnnotation(JvmField::class.java) == true
 
 /**
  * The methods to which the accessors of this property are compiled.

@@ -82,17 +82,19 @@ internal fun BaseClass.severalAnnotationsError(
  *
  * @param accessor The accessor marked with the annotations.
  * @param jvmName The name of the method of the accessor.
+ * @param handlerClass The handler class that would fail, or `null` to name no class.
  */
 internal fun BaseClass.severalAnnotationsError(
     accessor: AccessorMethod,
-    jvmName: String
+    jvmName: String,
+    handlerClass: KSClassDeclaration? = null
 ): String {
     val problem = severalReceptorAnnotations(
         method = accessor.reference(jvmName),
         annotations = accessor.declaration.receptorAnnotations,
         noun = MethodNoun.KOTLIN
     )
-    return "$problem ${runtimeFailure(subject = PROPERTY, handlerClass = null)}"
+    return "$problem ${runtimeFailure(subject = PROPERTY, handlerClass = handlerClass)}"
 }
 
 /**
@@ -135,11 +137,13 @@ internal fun BaseClass.unsupportedReceptorError(
  * @param accessor The accessor marked with the annotation.
  * @param jvmName The name of the method of the accessor.
  * @param annotation The receptor annotation of the accessor.
+ * @param handlerClass The handler class that would fail, or `null` to name no class.
  */
 internal fun BaseClass.unsupportedAccessorError(
     accessor: AccessorMethod,
     jvmName: String,
-    annotation: Class<out Annotation>
+    annotation: Class<out Annotation>,
+    handlerClass: KSClassDeclaration? = null
 ): String {
     val problem = unsupportedReceptorAnnotation(
         baseClass = cls,
@@ -147,7 +151,7 @@ internal fun BaseClass.unsupportedAccessorError(
         annotation = annotation,
         noun = MethodNoun.KOTLIN
     )
-    return "$problem ${runtimeFailure(subject = PROPERTY, handlerClass = null)}"
+    return "$problem ${runtimeFailure(subject = PROPERTY, handlerClass = handlerClass)}"
 }
 
 /**
@@ -214,18 +218,20 @@ internal fun BaseClass.staticReceptorError(
  * @param accessor The accessor marked with the annotation.
  * @param jvmName The name of the method of the accessor.
  * @param annotation The receptor annotation of the accessor.
+ * @param handlerClass The handler class that would fail, or `null` to name no class.
  */
 internal fun BaseClass.staticAccessorError(
     accessor: AccessorMethod,
     jvmName: String,
-    annotation: Class<out Annotation>
+    annotation: Class<out Annotation>,
+    handlerClass: KSClassDeclaration? = null
 ): String {
     val problem = receptorAnnotationOnStatic(
         method = accessor.reference(jvmName),
         annotation = annotation,
         noun = MethodNoun.KOTLIN
     )
-    return "$problem ${runtimeFailure(subject = PROPERTY, handlerClass = null)}"
+    return "$problem ${runtimeFailure(subject = PROPERTY, handlerClass = handlerClass)}"
 }
 
 /**
@@ -234,17 +240,19 @@ internal fun BaseClass.staticAccessorError(
  *
  * @param accessor The accessor marked with the annotation.
  * @param annotation The receptor annotation of the accessor.
+ * @param handlerClass The handler class that would fail, or `null` to name no class.
  */
 internal fun BaseClass.accessorReceptorError(
     accessor: AccessorMethod,
-    annotation: Class<out Annotation>
+    annotation: Class<out Annotation>,
+    handlerClass: KSClassDeclaration? = null
 ): String {
     val problem = receptorAnnotationOnAccessor(
         property = accessor.property.reference,
         annotation = annotation,
         accessor = accessor.kind
     )
-    return "$problem ${runtimeFailure(subject = PROPERTY, handlerClass = null)}"
+    return "$problem ${runtimeFailure(subject = PROPERTY, handlerClass = handlerClass)}"
 }
 
 /**

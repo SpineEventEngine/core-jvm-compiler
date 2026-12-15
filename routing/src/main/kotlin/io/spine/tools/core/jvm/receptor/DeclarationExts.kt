@@ -94,6 +94,17 @@ private val KSClassDeclaration.isKotlinSealed: Boolean
     get() = Modifier.SEALED in modifiers && origin != Origin.JAVA && origin != Origin.JAVA_LIB
 
 /**
+ * Tells if this declaration comes from the sources of the compiled module, rather than
+ * from a library.
+ *
+ * The origin tells this for all the declarations, while
+ * [containingFile][KSDeclaration.containingFile] does not: it is `null` for a declaration
+ * of a Kotlin library, but for a declaration of a Java library it is the class file.
+ */
+internal val KSDeclaration.isInSources: Boolean
+    get() = origin == Origin.KOTLIN || origin == Origin.JAVA
+
+/**
  * Tells if all the supertypes of this class are resolved.
  *
  * A supertype is not resolved, for example, when another processor generates it

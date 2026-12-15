@@ -15,7 +15,6 @@
 package io.spine.tools.core.jvm.receptor
 
 import com.google.devtools.ksp.ApiFeatures
-import com.google.devtools.ksp.KspExperimental
 import com.google.devtools.ksp.buildApiFeatures
 import com.google.devtools.ksp.processing.KSPLogger
 import com.google.devtools.ksp.processing.Resolver
@@ -89,15 +88,19 @@ import io.spine.server.model.Receptors
  * A method marked with [ContractFor] and with no receptor annotation is checked only for
  * parameters with default values, which the runtime does not check.
  *
- * An interface has no base class, so a function of an interface annotated with
- * an annotation that the base class of an implementing class does not support, or with
- * several receptor annotations, or with any receptor annotation at all, is reported at
- * the concrete class, together with the inherited receptors.
+ * The places of the errors given above are for the members of the classes in the sources.
+ * An interface has no base class, so a function of an interface, or an accessor of
+ * its property, annotated with any receptor annotation is reported at the concrete class,
+ * together with the inherited receptors. So is a function or an accessor of a library
+ * superclass, since the processor does not visit the members of libraries.
+ * See [InheritedReceptors].
  *
- * A receptor of a library superclass annotated with an annotation that the base class
- * does not support is left to the runtime: unsupported receptors are checked only
- * among the functions in the sources, and inherited ones only for the annotations
- * that the base class supports.
+ * A function or an accessor of a library superclass, static or not, annotated with
+ * a single annotation that the base class does not support is left to the runtime:
+ * unsupported receptors are checked only among the members in the sources and those
+ * of interfaces. A private accessor of a library property with a backing field is left
+ * to the runtime too, since KSP does not tell if it has a method.
+ * See [AccessorMethod.isGenerated].
  *
  * A misplaced receptor annotation is not reported if its function, accessor, or property,
  * a declaration enclosing it, or its file is annotated with `@Suppress` or
@@ -123,8 +126,8 @@ internal class ReceptorPlacementProcessor(
      * Enables all the API features of KSP, which KSP recommends for every processor.
      *
      * The check of the signatures needs context parameters, which are the first
-     * parameters of a method. The processor does not read backing fields, so enabling
-     * them does not affect it.
+     * parameters of a method. The check of the accessors needs backing fields, which
+     * carry [JvmField].
      */
     override val apiFeatures: ApiFeatures = buildApiFeatures {
         enableBackingFields = true
@@ -313,46 +316,15 @@ internal class ReceptorPlacementProcessor(
      * An accessor of a property of a companion object annotated with [JvmStatic], by itself
      * or together with the property, has an instance method in the companion object and
      * a static one in the enclosing class. Each of them is checked in its class.
-     *
-     * The name of the method of an accessor comes from [Resolver.getJvmName], which
-     * KSP marks as experimental. It applies the rules of the Kotlin compiler, such as
-     * the names of the accessors of an `is`-prefixed property and [JvmName], which
-     * would otherwise have to be repeated here.
      */
-    @OptIn(KspExperimental::class) // For `Resolver.getJvmName`.
     private fun KSPropertyDeclaration.checkAccessors(resolver: Resolver) {
         accessorMethods
-            .filter { it.isGenerated && it.declaration.receptorAnnotations.isNotEmpty() }
+            .filter { it.isMarkedAsReceptor }
             .filterNot { it.declaration.isSuppressed() }
             .forEach { accessor ->
                 val base = BaseClass.of(accessor.owner.cls) ?: return@forEach
-                val jvmName = resolver.getJvmName(accessor.declaration)
-                    ?: accessor.kind.defaultJvmName(simpleName.asString())
-                logger.error(accessor.misplacement(base, jvmName), accessor.declaration)
+                logger.error(accessor.misplacement(base, resolver), accessor.declaration)
             }
-    }
-
-    /**
-     * Describes the first problem with this accessor, marked with receptor annotations,
-     * in a class deriving from the given [base] class.
-     */
-    private fun AccessorMethod.misplacement(base: BaseClass, jvmName: String): String {
-        val annotations = declaration.receptorAnnotations
-        val annotation = annotations.first()
-        return when {
-            annotations.size > 1 -> base.severalAnnotationsError(this, jvmName)
-            !base.supports(annotation) -> base.unsupportedAccessorError(
-                accessor = this,
-                jvmName = jvmName,
-                annotation = annotation
-            )
-            owner.isStatic -> base.staticAccessorError(
-                accessor = this,
-                jvmName = jvmName,
-                annotation = annotation
-            )
-            else -> base.accessorReceptorError(accessor = this, annotation = annotation)
-        }
     }
 
     /**
