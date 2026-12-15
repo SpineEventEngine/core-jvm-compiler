@@ -1,0 +1,70 @@
+/*
+ * Copyright 2026 CodeMatters, Lda.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file
+ * except in compliance with the License. You may obtain a copy of the License at
+ *
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under
+ * the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
+ * either express or implied. See the License for the specific language governing permissions
+ * and limitations under the License.
+ */
+
+package io.spine.tools.core.jvm.receptor
+
+import com.tschuchort.compiletesting.JvmCompilationResult
+import com.tschuchort.compiletesting.KotlinCompilation.ExitCode.OK
+import com.tschuchort.compiletesting.SourceFile
+import io.kotest.assertions.withClue
+import io.kotest.matchers.shouldBe
+import io.spine.server.command.AbstractAssignee
+import io.spine.server.command.AbstractCommander
+import io.spine.server.command.model.AssigneeClass.asCommandAssigneeClass
+import io.spine.server.command.model.CommanderClass.asCommanderClass
+import io.spine.server.event.AbstractEventReactor
+import io.spine.server.event.AbstractSubscriber
+import io.spine.server.event.model.EventReactorClass.asReactorClass
+import io.spine.server.event.model.EventSubscriberClass.asEventSubscriberClass
+import io.spine.tools.core.jvm.routing.processor.compileSilently
+import io.spine.tools.core.jvm.routing.processor.newCompilation
+import org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi
+
+/**
+ * Builds the runtime model of the given handler class of this source file,
+ * compiled without the processor.
+ *
+ * The class must derive from [AbstractAssignee], [AbstractCommander],
+ * [AbstractEventReactor], or [AbstractSubscriber].
+ *
+ * @param handlerClass The binary name of the handler class.
+ */
+@OptIn(ExperimentalCompilerApi::class) // For `KotlinCompilation` and its results.
+internal fun SourceFile.buildModel(handlerClass: String) {
+    val result = newCompilation()
+        .apply { sources = listOf(this@buildModel) }
+        .compileSilently()
+    result.shouldCompile()
+    val cls = result.classLoader.loadClass(handlerClass)
+    when {
+        AbstractAssignee::class.java.isAssignableFrom(cls) ->
+            asCommandAssigneeClass(cls.asSubclass(AbstractAssignee::class.java))
+        AbstractCommander::class.java.isAssignableFrom(cls) ->
+            asCommanderClass(cls.asSubclass(AbstractCommander::class.java))
+        AbstractEventReactor::class.java.isAssignableFrom(cls) ->
+            asReactorClass(cls.asSubclass(AbstractEventReactor::class.java))
+        else ->
+            asEventSubscriberClass(cls.asSubclass(AbstractSubscriber::class.java))
+    }
+}
+
+/**
+ * Asserts that the compilation succeeded, showing its messages otherwise.
+ */
+@OptIn(ExperimentalCompilerApi::class) // For `KotlinCompilation` and its results.
+internal fun JvmCompilationResult.shouldCompile() {
+    withClue(messages) {
+        exitCode shouldBe OK
+    }
+}

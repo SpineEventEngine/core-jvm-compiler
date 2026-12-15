@@ -36,7 +36,16 @@ internal class RuleMatcher(private val types: JvmTypes) {
      * Tells if the first parameter in the given signature is a command.
      */
     fun firstIsCommand(signature: JvmSignature): Boolean =
-        signature.parameters.firstOrNull()?.let { it isA CommandMessage::class } == true
+        parameterIs(signature, index = 0, cls = CommandMessage::class)
+
+    /**
+     * Tells if the parameter at the given index in the given signature is
+     * the given class or derives from it.
+     *
+     * Returns `false` if there is no such parameter.
+     */
+    fun parameterIs(signature: JvmSignature, index: Int, cls: KClass<*>): Boolean =
+        signature.parameters.getOrNull(index)?.let { it isA cls } == true
 
     /**
      * Tells if the given rules allow the parameters in the given signature.

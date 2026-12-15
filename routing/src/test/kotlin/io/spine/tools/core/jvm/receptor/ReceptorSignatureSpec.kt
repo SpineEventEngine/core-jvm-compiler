@@ -17,7 +17,6 @@ package io.spine.tools.core.jvm.receptor
 import com.tschuchort.compiletesting.JvmCompilationResult
 import com.tschuchort.compiletesting.KotlinCompilation
 import com.tschuchort.compiletesting.KotlinCompilation.ExitCode.COMPILATION_ERROR
-import com.tschuchort.compiletesting.KotlinCompilation.ExitCode.OK
 import com.tschuchort.compiletesting.SourceFile
 import io.kotest.assertions.throwables.shouldNotThrowAny
 import io.kotest.assertions.throwables.shouldThrow
@@ -29,14 +28,6 @@ import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldContainOnlyOnce
 import io.kotest.matchers.string.shouldNotContain
 import io.spine.logging.testing.ConsoleTap
-import io.spine.server.command.AbstractAssignee
-import io.spine.server.command.AbstractCommander
-import io.spine.server.command.model.AssigneeClass.asCommandAssigneeClass
-import io.spine.server.command.model.CommanderClass.asCommanderClass
-import io.spine.server.event.AbstractEventReactor
-import io.spine.server.event.AbstractSubscriber
-import io.spine.server.event.model.EventReactorClass.asReactorClass
-import io.spine.server.event.model.EventSubscriberClass.asEventSubscriberClass
 import io.spine.server.model.MisplacedReceptorAnnotationError
 import io.spine.server.model.ModelError
 import io.spine.server.model.SignatureMismatchException
@@ -175,23 +166,7 @@ internal class ReceptorSignatureSpec {
      * Builds the runtime model of the `Handler` class of this source file,
      * compiled without the processor.
      */
-    private fun SourceFile.buildModel() {
-        val result = newCompilation()
-            .apply { sources = listOf(this@buildModel) }
-            .compileSilently()
-        result.shouldCompile()
-        val cls = result.classLoader.loadClass(handlerClass)
-        when {
-            AbstractAssignee::class.java.isAssignableFrom(cls) ->
-                asCommandAssigneeClass(cls.asSubclass(AbstractAssignee::class.java))
-            AbstractCommander::class.java.isAssignableFrom(cls) ->
-                asCommanderClass(cls.asSubclass(AbstractCommander::class.java))
-            AbstractEventReactor::class.java.isAssignableFrom(cls) ->
-                asReactorClass(cls.asSubclass(AbstractEventReactor::class.java))
-            else ->
-                asEventSubscriberClass(cls.asSubclass(AbstractSubscriber::class.java))
-        }
-    }
+    private fun SourceFile.buildModel() = buildModel(handlerClass)
 
     /**
      * Asserts that both the processor and the runtime reject the class with the given problems,
@@ -221,12 +196,6 @@ internal class ReceptorSignatureSpec {
         result.shouldCompile()
         shouldNotThrowAny { buildModel() }
         return result.messages
-    }
-
-    private fun JvmCompilationResult.shouldCompile() {
-        withClue(messages) {
-            exitCode shouldBe OK
-        }
     }
 
     @Nested inner class
