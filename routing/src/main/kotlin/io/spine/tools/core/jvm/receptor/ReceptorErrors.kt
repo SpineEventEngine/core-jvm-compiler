@@ -87,7 +87,7 @@ internal fun BaseClass.severalAnnotationsError(
 internal fun BaseClass.severalAnnotationsError(
     accessor: AccessorMethod,
     jvmName: String,
-    handlerClass: KSClassDeclaration? = null
+    handlerClass: KSClassDeclaration?
 ): String {
     val problem = severalReceptorAnnotations(
         method = accessor.reference(jvmName),
@@ -143,7 +143,7 @@ internal fun BaseClass.unsupportedAccessorError(
     accessor: AccessorMethod,
     jvmName: String,
     annotation: Class<out Annotation>,
-    handlerClass: KSClassDeclaration? = null
+    handlerClass: KSClassDeclaration?
 ): String {
     val problem = unsupportedReceptorAnnotation(
         baseClass = cls,
@@ -224,7 +224,7 @@ internal fun BaseClass.staticAccessorError(
     accessor: AccessorMethod,
     jvmName: String,
     annotation: Class<out Annotation>,
-    handlerClass: KSClassDeclaration? = null
+    handlerClass: KSClassDeclaration?
 ): String {
     val problem = receptorAnnotationOnStatic(
         method = accessor.reference(jvmName),
@@ -245,7 +245,7 @@ internal fun BaseClass.staticAccessorError(
 internal fun BaseClass.accessorReceptorError(
     accessor: AccessorMethod,
     annotation: Class<out Annotation>,
-    handlerClass: KSClassDeclaration? = null
+    handlerClass: KSClassDeclaration?
 ): String {
     val problem = receptorAnnotationOnAccessor(
         property = accessor.property.reference,
