@@ -285,13 +285,20 @@ internal class CoreJvmPluginIgTest {
             |rootProject.name = "core-jvm-plugin-ig-test"
         """.trimMargin()
 
+        /**
+         * The settings file of a project that applies the CoreJvm Gradle Plugin by its ID.
+         *
+         * Maven Local goes first because the version under test is published only there.
+         * If another repository went first and failed to respond, Gradle would report
+         * the plugin as not found without looking into Maven Local.
+         */
         @Language("kotlin")
         val settingsWithRepositories = """
             |rootProject.name = "core-jvm-plugin-ig-test"
             |pluginManagement {
             |    repositories {
-            |        gradlePluginPortal()
             |        mavenLocal()
+            |        gradlePluginPortal()
             |        maven { url = uri("${ArtifactRegistry.releases}") }
             |        maven { url = uri("${ArtifactRegistry.snapshots}") }
             |        mavenCentral()

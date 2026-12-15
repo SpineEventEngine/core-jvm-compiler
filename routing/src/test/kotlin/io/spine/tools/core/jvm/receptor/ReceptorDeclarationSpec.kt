@@ -20,32 +20,40 @@ import com.tschuchort.compiletesting.KotlinCompilation.ExitCode.COMPILATION_ERRO
 import com.tschuchort.compiletesting.KotlinCompilation.ExitCode.OK
 import com.tschuchort.compiletesting.SourceFile
 import io.kotest.assertions.throwables.shouldNotThrowAny
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldContainOnlyOnce
 import io.kotest.matchers.string.shouldNotContain
 import io.spine.logging.testing.ConsoleTap
+import io.spine.server.model.MisplacedReceptorAnnotationError
 import io.spine.server.model.PropertyAccessor
+import io.spine.tools.core.jvm.receptor.given.AccessorReactor
 import io.spine.tools.core.jvm.receptor.given.AmbiguousReactor
 import io.spine.tools.core.jvm.receptor.given.SourceGeneratingProvider
+import io.spine.tools.core.jvm.receptor.given.StaticReactor
 import io.spine.tools.core.jvm.routing.processor.classpathFile
 import io.spine.tools.core.jvm.routing.processor.compileSilently
 import io.spine.tools.core.jvm.routing.processor.javaFile
 import io.spine.tools.core.jvm.routing.processor.kotlinFile
 import io.spine.tools.core.jvm.routing.processor.newCompilation
+import java.io.File
 import org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 
 /**
  * Checks that [ReceptorPlacementProcessor] rejects receptor annotations put on static
  * methods and property accessors, and receptors returning deprecated signal types.
  *
  * The texts of the diagnostics come from the CoreJvm server, followed by the sentence
- * saying that the handler class would fail at runtime. They are spelled out here, so that
+ * saying that the handler class would fail at runtime or, for property accessors, by
+ * the reference to the documentation of the annotation. They are spelled out here, so that
  * the tests pin the text the developers see.
  *
  * The tests use types from the Protobuf code generated for the `given.devices` proto package.
@@ -74,6 +82,7 @@ internal class ReceptorDeclarationSpec {
 
         private const val REACT_REF = "`@React`"
         private const val SUBSCRIBE_REF = "`@Subscribe`"
+        private const val SEE_REACT = "See the documentation of $REACT_REF for details."
 
         /**
          * The package of the classes declared in the tests.
@@ -91,12 +100,49 @@ internal class ReceptorDeclarationSpec {
          * a deprecated signal type.
          */
         private const val DEPRECATED_ERROR = "`DeprecatedResultError`"
+
+        /**
+         * The start of a line describing a misplaced receptor in the message of
+         * the runtime error.
+         */
+        private const val PROBLEM_BULLET = " - "
     }
 
     private fun compile(vararg sources: SourceFile): JvmCompilationResult =
         newCompilation(ReceptorPlacementProcessorProvider(), withServer = true)
             .apply { this.sources = sources.toList() }
             .compileSilently()
+
+    /**
+     * Compiles the given source file with the given library in the classpath.
+     */
+    private fun compileWith(library: File, source: SourceFile): JvmCompilationResult =
+        newCompilation(ReceptorPlacementProcessorProvider())
+            .apply {
+                classpaths = classpaths + library
+                sources = listOf(source)
+            }
+            .compileSilently()
+
+    /**
+     * Asserts that the compilation reports once each of the problems for which the runtime
+     * rejects the given handler class of the [source], and no other misplaced receptor.
+     */
+    private fun JvmCompilationResult.shouldReportAsRuntime(
+        source: SourceFile,
+        handlerClass: String,
+        vararg libraries: File
+    ) {
+        val error = shouldThrow<MisplacedReceptorAnnotationError> {
+            source.buildModel("$PKG.$handlerClass", *libraries)
+        }
+        val problems = error.message.orEmpty().lines()
+            .filter { it.startsWith(PROBLEM_BULLET) }
+            .map { it.removePrefix(PROBLEM_BULLET) }
+        exitCode shouldBe COMPILATION_ERROR
+        problems.forEach { messages shouldContainOnlyOnce it }
+        messages.split("is annotated with").size - 1 shouldBe problems.size
+    }
 
     private fun JvmCompilationResult.shouldCompile() {
         withClue(messages) {
@@ -384,36 +430,6 @@ internal class ReceptorDeclarationSpec {
                 it shouldContainOnlyOnce "is annotated with `@Command` and $REACT_REF," +
                         " but a function can have only one receptor annotation"
                 it shouldNotContain DEPRECATED_ERROR
-            }
-        }
-
-        @Test
-        fun `of a property accessor`() {
-            val result = compile(kotlinFile("InspectionProcess", """
-                package io.spine.given.devices
-
-                import io.spine.core.Subscribe
-                import io.spine.given.devices.events.StatusReported
-                import io.spine.server.event.React
-                import io.spine.server.procman.ProcessManager
-
-                class InspectionProcess :
-                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
-
-                    @get:React
-                    @get:Subscribe
-                    val lastStatus: StatusReported = StatusReported.getDefaultInstance()
-                }
-                """))
-
-            result.exitCode shouldBe COMPILATION_ERROR
-            result.messages.let {
-                it shouldContainOnlyOnce
-                        "The function `$PKG.InspectionProcess.getLastStatus()` is annotated" +
-                        " with $REACT_REF and $SUBSCRIBE_REF, but a function can have only one" +
-                        " receptor annotation."
-                it shouldContainOnlyOnce "Any process manager class with this property"
-                it shouldNotContain ON_ACCESSOR
             }
         }
 
@@ -840,44 +856,6 @@ internal class ReceptorDeclarationSpec {
             result.shouldCompile()
         }
 
-        @Test
-        fun `an accessor of a class that is not a handler`() {
-            val result = compile(kotlinFile("StatusHolder", """
-                package io.spine.given.devices
-
-                import io.spine.given.devices.events.StatusReported
-                import io.spine.server.event.React
-
-                class StatusHolder {
-
-                    @set:React
-                    var lastStatus: StatusReported = StatusReported.getDefaultInstance()
-                }
-                """))
-
-            result.shouldCompile()
-        }
-
-        @Test
-        fun `a private property which has no accessor method`() {
-            val result = compile(kotlinFile("InspectionProcess", """
-                package io.spine.given.devices
-
-                import io.spine.given.devices.events.StatusReported
-                import io.spine.server.event.React
-                import io.spine.server.procman.ProcessManager
-
-                class InspectionProcess :
-                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
-
-                    @get:React
-                    private val lastStatus: StatusReported = StatusReported.getDefaultInstance()
-                }
-                """))
-
-            result.shouldCompile()
-        }
-
         /**
          * The annotation is not applicable to a property, so the Kotlin compiler rejects it.
          */
@@ -997,9 +975,8 @@ internal class ReceptorDeclarationSpec {
             result.messages shouldContainOnlyOnce
                     "The setter of the property `$PKG.InspectionProcess.lastStatus` is" +
                     " annotated with $REACT_REF, but property accessors cannot be receptors." +
-                    " Please annotate a function with $REACT_REF instead." +
-                    " Any process manager class with this property would fail at runtime" +
-                    " with $MISPLACED_ERROR."
+                    " Please annotate a function with $REACT_REF instead. $SEE_REACT"
+            result.messages shouldNotContain "would fail at runtime"
         }
 
         @Test
@@ -1055,36 +1032,75 @@ internal class ReceptorDeclarationSpec {
                     " annotated with $REACT_REF, but property accessors cannot be receptors."
         }
 
+        /**
+         * The errors must not suggest that the accessor could be a receptor if it had
+         * only one of the annotations, or an annotation that the base class supports.
+         */
         @Test
-        fun `an accessor as unsupported, if the base class does not support the annotation`() {
+        fun `an accessor for each annotation, whatever the annotations are`() {
             val result = compile(kotlinFile("InspectionProcess", """
                 package io.spine.given.devices
 
                 import io.spine.core.Subscribe
                 import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
                 import io.spine.server.procman.ProcessManager
 
                 class InspectionProcess :
                     ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
 
+                    @get:React
+                    @get:Subscribe
+                    val both: StatusReported = StatusReported.getDefaultInstance()
+
                     @set:Subscribe
-                    var lastStatus: StatusReported = StatusReported.getDefaultInstance()
+                    var unsupported: StatusReported = StatusReported.getDefaultInstance()
                 }
                 """))
 
+            val process = "$PKG.InspectionProcess"
             result.exitCode shouldBe COMPILATION_ERROR
             result.messages.let {
-                it shouldContain "The function" +
-                        " `$PKG.InspectionProcess.setLastStatus(StatusReported)` is annotated" +
-                        " with $SUBSCRIBE_REF, but process managers do not subscribe to events"
-                it shouldContain "Any process manager class with this property would fail" +
-                        " at runtime with $MISPLACED_ERROR."
-                it shouldNotContain "property accessors cannot be receptors"
+                it shouldContainOnlyOnce "The getter of the property `$process.both`" +
+                        " is annotated with $REACT_REF, but $ON_ACCESSOR"
+                it shouldContainOnlyOnce "The getter of the property `$process.both`" +
+                        " is annotated with $SUBSCRIBE_REF, but $ON_ACCESSOR"
+                it shouldContainOnlyOnce "The setter of the property `$process.unsupported`" +
+                        " is annotated with $SUBSCRIBE_REF, but $ON_ACCESSOR"
+                it shouldNotContain "only one receptor annotation"
+                it shouldNotContain "do not subscribe to events"
             }
         }
 
         @Test
-        fun `an accessor of an extension property with the receiver as a parameter`() {
+        fun `an accessor with the file and the line`() {
+            val result = compile(kotlinFile("StatusHolder", """
+                package io.spine.given.devices
+
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+
+                class StatusHolder {
+
+                    @get:React
+                    val default: StatusReported = StatusReported.getDefaultInstance()
+
+                    val custom: StatusReported
+                        @React
+                        get() = StatusReported.getDefaultInstance()
+                }
+                """))
+
+            // The line of the property for a default accessor, and of the accessor otherwise.
+
+            val text = "The getter of the property `$PKG.StatusHolder"
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContain Regex("StatusHolder\\.kt:9: $text\\.default`")
+            result.messages shouldContain Regex("StatusHolder\\.kt:13: $text\\.custom`")
+        }
+
+        @Test
+        fun `an accessor of an extension property`() {
             val result = compile(kotlinFile("InspectionProcess", """
                 package io.spine.given.devices
 
@@ -1102,17 +1118,572 @@ internal class ReceptorDeclarationSpec {
                 """))
 
             result.exitCode shouldBe COMPILATION_ERROR
-            result.messages shouldContain "The function" +
-                    " `$PKG.InspectionProcess.getLabel(StatusReported)` is annotated" +
-                    " with $SUBSCRIBE_REF"
+            result.messages shouldContainOnlyOnce "The getter of the property" +
+                    " `$PKG.InspectionProcess.label` is annotated with $SUBSCRIBE_REF," +
+                    " but $ON_ACCESSOR"
         }
     }
 
     @Nested inner class
-    `report an accessor of a static property of a companion object` {
+    `report an accessor wherever its property is declared` {
+
+        @ParameterizedTest
+        @ValueSource(strings = ["public", "internal", "protected", "private"])
+        fun `with any visibility`(visibility: String) {
+            val result = compile(kotlinFile("StatusWatcher", """
+                package io.spine.given.devices
+
+                import io.spine.server.event.AbstractEventReactor
+                import io.spine.server.event.NoReaction
+                import io.spine.server.event.React
+
+                open class StatusWatcher : AbstractEventReactor() {
+
+                    @get:React
+                    @set:React
+                    $visibility var last: NoReaction = NoReaction.getDefaultInstance()
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages.let {
+                it shouldContainOnlyOnce "The getter of the property `$PKG.StatusWatcher.last`"
+                it shouldContainOnlyOnce "The setter of the property `$PKG.StatusWatcher.last`"
+            }
+        }
 
         @Test
-        fun `as a static method of the enclosing class`() {
+        fun `in a class that is not a handler, an object, or a file`() {
+            val result = compile(kotlinFile("StatusHolder", """
+                package io.spine.given.devices
+
+                import io.spine.core.Subscribe
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.event.React
+
+                class StatusHolder {
+
+                    @set:React
+                    var lastStatus: StatusReported = StatusReported.getDefaultInstance()
+
+                    @get:React
+                    @get:Subscribe
+                    val both: StatusReported = StatusReported.getDefaultInstance()
+                }
+
+                object Statuses {
+
+                    @get:React
+                    val initial: StatusReported = StatusReported.getDefaultInstance()
+                }
+
+                @get:React
+                val topLevel: StatusReported = StatusReported.getDefaultInstance()
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages.let {
+                it shouldContainOnlyOnce "The setter of the property" +
+                        " `$PKG.StatusHolder.lastStatus` is annotated with $REACT_REF," +
+                        " but $ON_ACCESSOR"
+                it shouldContainOnlyOnce "The getter of the property" +
+                        " `$PKG.StatusHolder.both` is annotated with $REACT_REF"
+                it shouldContainOnlyOnce "The getter of the property" +
+                        " `$PKG.StatusHolder.both` is annotated with $SUBSCRIBE_REF"
+                it shouldContainOnlyOnce "The getter of the property `$PKG.Statuses.initial`"
+                it shouldContainOnlyOnce "The getter of the property `$PKG.topLevel`"
+            }
+        }
+
+        @Test
+        fun `in an interface, once, and not at the implementing classes`() {
+            val source = kotlinFile("StatusWatcher", """
+                package io.spine.given.devices
+
+                import io.spine.server.event.AbstractEventReactor
+                import io.spine.server.event.NoReaction
+                import io.spine.server.event.React
+
+                interface StatusHolder {
+
+                    @get:React
+                    val last: NoReaction
+
+                    companion object {
+
+                        @JvmStatic
+                        @get:React
+                        val shared: NoReaction = NoReaction.getDefaultInstance()
+                    }
+                }
+
+                class StatusWatcher : AbstractEventReactor(), StatusHolder {
+
+                    override val last: NoReaction = NoReaction.getDefaultInstance()
+                }
+
+                class AnotherWatcher : AbstractEventReactor(), StatusHolder {
+
+                    override val last: NoReaction = NoReaction.getDefaultInstance()
+                }
+                """)
+            val result = compile(source)
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages.let {
+                it shouldContainOnlyOnce
+                        "The getter of the property `$PKG.StatusHolder.last` is annotated" +
+                        " with $REACT_REF, but property accessors cannot be receptors." +
+                        " Please annotate a function with $REACT_REF instead. $SEE_REACT"
+                it shouldContainOnlyOnce
+                        "The getter of the property `$PKG.StatusHolder.Companion.shared`"
+                it shouldNotContain "would fail at runtime"
+            }
+        }
+    }
+
+    /**
+     * The runtime does not see such an accessor, so it accepts the class. The annotation
+     * has no effect, so it is an error anyway.
+     */
+    @Nested inner class
+    `report an accessor without a method` {
+
+        @Test
+        fun `of a private property`() {
+            val source = kotlinFile("StatusWatcher", """
+                package io.spine.given.devices
+
+                import io.spine.server.event.AbstractEventReactor
+                import io.spine.server.event.NoReaction
+                import io.spine.server.event.React
+
+                class StatusWatcher : AbstractEventReactor() {
+
+                    @get:React
+                    @set:React
+                    private var last: NoReaction = NoReaction.getDefaultInstance()
+                }
+                """)
+            val result = compile(source)
+
+            shouldNotThrowAny { source.buildModel("$PKG.StatusWatcher") }
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages.let {
+                it shouldContainOnlyOnce
+                        "The getter of the property `$PKG.StatusWatcher.last` is annotated" +
+                        " with $REACT_REF, but property accessors cannot be receptors." +
+                        " Please annotate a function with $REACT_REF instead."
+                it shouldContainOnlyOnce "The setter of the property" +
+                        " `$PKG.StatusWatcher.last` is annotated with $REACT_REF"
+                it shouldNotContain "would fail at runtime"
+            }
+        }
+
+        @Test
+        fun `of a property compiled to a field`() {
+            val source = kotlinFile("StatusWatcher", """
+                package io.spine.given.devices
+
+                import io.spine.server.event.AbstractEventReactor
+                import io.spine.server.event.NoReaction
+                import io.spine.server.event.React
+
+                class StatusWatcher : AbstractEventReactor() {
+
+                    @JvmField
+                    @get:React
+                    val last: NoReaction = NoReaction.getDefaultInstance()
+                }
+                """)
+            val result = compile(source)
+
+            shouldNotThrowAny { source.buildModel("$PKG.StatusWatcher") }
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages.let {
+                it shouldContainOnlyOnce
+                        "The getter of the property `$PKG.StatusWatcher.last` is annotated" +
+                        " with $REACT_REF, but property accessors cannot be receptors." +
+                        " Please annotate a function with $REACT_REF instead."
+                it shouldNotContain "would fail at runtime"
+            }
+        }
+
+        @Test
+        fun `for every receptor annotation`() {
+            val result = compile(kotlinFile("InspectionProcess", """
+                package io.spine.given.devices
+
+                import io.spine.core.Subscribe
+                import io.spine.given.devices.events.StatusReported
+                import io.spine.server.command.Assign
+                import io.spine.server.command.Command
+                import io.spine.server.event.React
+                import io.spine.server.procman.ProcessManager
+
+                class InspectionProcess :
+                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
+
+                    @JvmField
+                    @get:Assign
+                    val assigned: StatusReported = StatusReported.getDefaultInstance()
+
+                    @JvmField
+                    @get:Command
+                    val commanded: StatusReported = StatusReported.getDefaultInstance()
+
+                    @JvmField
+                    @set:React
+                    var reacted: StatusReported = StatusReported.getDefaultInstance()
+
+                    @JvmField
+                    @get:Subscribe
+                    val subscribed: StatusReported = StatusReported.getDefaultInstance()
+                }
+                """))
+
+            val process = "$PKG.InspectionProcess"
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages.let {
+                it shouldContainOnlyOnce "The getter of the property `$process.assigned`" +
+                        " is annotated with `@Assign`, but $ON_ACCESSOR"
+                it shouldContainOnlyOnce "The getter of the property `$process.commanded`" +
+                        " is annotated with `@Command`, but $ON_ACCESSOR"
+                it shouldContainOnlyOnce "The setter of the property `$process.reacted`" +
+                        " is annotated with $REACT_REF, but $ON_ACCESSOR"
+                it shouldContainOnlyOnce "The getter of the property `$process.subscribed`" +
+                        " is annotated with $SUBSCRIBE_REF, but $ON_ACCESSOR"
+                it shouldNotContain "would fail at runtime"
+            }
+        }
+
+        @Test
+        fun `unless it is suppressed`() {
+            val result = compile(kotlinFile("StatusWatcher", """
+                package io.spine.given.devices
+
+                import io.spine.server.event.AbstractEventReactor
+                import io.spine.server.event.NoReaction
+                import io.spine.server.event.React
+
+                class StatusWatcher : AbstractEventReactor() {
+
+                    @Suppress("MisplacedReceptorAnnotation")
+                    @JvmField
+                    @get:React
+                    val last: NoReaction = NoReaction.getDefaultInstance()
+                }
+                """))
+
+            result.shouldCompile()
+        }
+    }
+
+    /**
+     * A handler class has these members through its supertypes. No class in the sources that
+     * derives from a base class declares them, so they are reported at the handler class.
+     */
+    @Nested inner class
+    `report at the handler class` {
+
+        private val accessorLibrary = AccessorReactor::class.java.classpathFile()
+
+        private val accessorWatcher = kotlinFile("StatusWatcher", """
+            package io.spine.given.devices
+
+            import io.spine.tools.core.jvm.receptor.given.AccessorReactor
+
+            class StatusWatcher : AccessorReactor()
+            """)
+
+        @Test
+        fun `an accessor of a library superclass`() {
+            val result = compileWith(accessorLibrary, accessorWatcher)
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContainOnlyOnce
+                    "The getter of the property `${AccessorReactor::class.java.name}.last`" +
+                    " is annotated with $REACT_REF, but property accessors cannot be" +
+                    " receptors. Please annotate a function with $REACT_REF instead. $SEE_REACT"
+        }
+
+        @Test
+        fun `the accessors of a library superclass that the runtime rejects`() {
+            val result = compileWith(accessorLibrary, accessorWatcher)
+
+            val error = shouldThrow<MisplacedReceptorAnnotationError> {
+                accessorWatcher.buildModel("$PKG.StatusWatcher", accessorLibrary)
+            }
+            val methods = error.message.orEmpty().lines().filter { it.startsWith(PROBLEM_BULLET) }
+            val library = AccessorReactor::class.java.name
+            val accessors = listOf(
+                "The getter of the property `$library.last`",
+                "The setter of the property `$library.next`",
+                "The getter of the property `$library.both`",
+                "The getter of the property `$library.computed`",
+                "The getter of the property `$library.delegated`",
+                "The getter of the property `$library.Companion.shared`"
+            )
+            methods.size shouldBe accessors.size
+            result.exitCode shouldBe COMPILATION_ERROR
+            accessors.forEach {
+                result.messages shouldContainOnlyOnce "$it is annotated with $REACT_REF"
+            }
+            result.messages shouldContainOnlyOnce "The getter of the property `$library.both`" +
+                    " is annotated with $SUBSCRIBE_REF"
+            result.messages.split(ON_ACCESSOR).size - 1 shouldBe accessors.size + 1
+        }
+
+        @Test
+        fun `the accessors of a library interface for each annotation`() {
+            val library = kotlinFile("StatusHolder", """
+                package io.spine.given.devices
+
+                import io.spine.core.Subscribe
+                import io.spine.server.event.NoReaction
+                import io.spine.server.event.React
+
+                interface StatusHolder {
+
+                    @get:React
+                    val last: NoReaction
+
+                    @get:React
+                    @get:Subscribe
+                    val both: NoReaction
+
+                    @set:Subscribe
+                    var unsupported: NoReaction
+                }
+                """).compileLibrary()
+            val source = kotlinFile("StatusWatcher", """
+                package io.spine.given.devices
+
+                import io.spine.server.event.AbstractEventReactor
+                import io.spine.server.event.NoReaction
+
+                class StatusWatcher : AbstractEventReactor(), StatusHolder {
+                    override val last: NoReaction = NoReaction.getDefaultInstance()
+                    override val both: NoReaction = NoReaction.getDefaultInstance()
+                    override var unsupported: NoReaction = NoReaction.getDefaultInstance()
+                }
+                """)
+            val result = compileWith(library, source)
+
+            val holder = "$PKG.StatusHolder"
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages.let {
+                it shouldContainOnlyOnce "The getter of the property `$holder.last`"
+                it shouldContainOnlyOnce "The getter of the property `$holder.both`" +
+                        " is annotated with $REACT_REF, but $ON_ACCESSOR"
+                it shouldContainOnlyOnce "The getter of the property `$holder.both`" +
+                        " is annotated with $SUBSCRIBE_REF, but $ON_ACCESSOR"
+                it shouldContainOnlyOnce "The setter of the property `$holder.unsupported`" +
+                        " is annotated with $SUBSCRIBE_REF, but $ON_ACCESSOR"
+            }
+        }
+
+        @Test
+        fun `a static function of a library superclass`() {
+            val library = StaticReactor::class.java.classpathFile()
+            val source = kotlinFile("StatusWatcher", """
+                package io.spine.given.devices
+
+                import io.spine.tools.core.jvm.receptor.given.StaticReactor
+
+                class StatusWatcher : StaticReactor()
+                """)
+            val result = compileWith(library, source)
+
+            result.shouldReportAsRuntime(source, "StatusWatcher", library)
+            result.messages shouldContainOnlyOnce
+                    "The function `${StaticReactor::class.java.name}.on(NoReaction)`" +
+                    " is annotated with $REACT_REF, but it is static, and only instance" +
+                    " functions can be receptors. Please declare it in the class" +
+                    " without `@JvmStatic`." +
+                    " The event reactor class `$PKG.StatusWatcher` would fail at runtime" +
+                    " with $MISPLACED_ERROR."
+        }
+
+        @Test
+        fun `the methods of a Java library superclass`() {
+            val library = javaFile("LibraryReactor", """
+                package io.spine.given.devices;
+
+                import io.spine.core.Subscribe;
+                import io.spine.server.event.AbstractEventReactor;
+                import io.spine.server.event.NoReaction;
+                import io.spine.server.event.React;
+
+                public abstract class LibraryReactor extends AbstractEventReactor {
+
+                    @React
+                    static NoReaction onStatic(NoReaction event) {
+                        return event;
+                    }
+
+                    @React
+                    @Subscribe
+                    void both(NoReaction event) {
+                    }
+
+                    @React
+                    NoReaction on(NoReaction event) {
+                        return event;
+                    }
+                }
+                """).compileLibrary()
+            val source = kotlinFile("StatusWatcher", """
+                package io.spine.given.devices
+
+                class StatusWatcher : LibraryReactor()
+                """)
+            val result = compileWith(library, source)
+
+            result.shouldReportAsRuntime(source, "StatusWatcher", library)
+            result.messages shouldContainOnlyOnce
+                    "The method `$PKG.LibraryReactor.onStatic(NoReaction)` is annotated" +
+                    " with $REACT_REF, but it is static, and only instance methods can be" +
+                    " receptors. Please remove the `static` modifier." +
+                    " The event reactor class `$PKG.StatusWatcher` would fail at runtime" +
+                    " with $MISPLACED_ERROR."
+        }
+
+        @Test
+        fun `only an accessor with an unsupported annotation in a library superclass`() {
+            val library = kotlinFile("LibraryReactor", """
+                package io.spine.given.devices
+
+                import io.spine.core.Subscribe
+                import io.spine.server.event.AbstractEventReactor
+                import io.spine.server.event.NoReaction
+
+                open class LibraryReactor : AbstractEventReactor() {
+
+                    @get:Subscribe
+                    val last: NoReaction = NoReaction.getDefaultInstance()
+
+                    companion object {
+
+                        @JvmStatic
+                        @Subscribe
+                        fun on(event: NoReaction) = Unit
+                    }
+                }
+                """).compileLibrary()
+            val source = kotlinFile("StatusWatcher", """
+                package io.spine.given.devices
+
+                class StatusWatcher : LibraryReactor()
+                """)
+
+            val result = compileWith(library, source)
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContainOnlyOnce "The getter of the property" +
+                    " `$PKG.LibraryReactor.last` is annotated with $SUBSCRIBE_REF," +
+                    " but $ON_ACCESSOR"
+            result.messages shouldNotContain "LibraryReactor.on("
+            shouldThrow<MisplacedReceptorAnnotationError> {
+                source.buildModel("$PKG.StatusWatcher", library)
+            }
+        }
+
+        @Test
+        fun `nothing for a member of a superclass in the sources`() {
+            val result = compile(kotlinFile("StatusWatcher", """
+                package io.spine.given.devices
+
+                import io.spine.server.event.AbstractEventReactor
+                import io.spine.server.event.NoReaction
+                import io.spine.server.event.React
+
+                open class BaseWatcher : AbstractEventReactor() {
+
+                    @get:React
+                    val last: NoReaction = NoReaction.getDefaultInstance()
+
+                    companion object {
+
+                        @JvmStatic
+                        @get:React
+                        val shared: NoReaction = NoReaction.getDefaultInstance()
+
+                        @JvmStatic
+                        @React
+                        fun on(event: NoReaction): NoReaction = event
+                    }
+                }
+
+                class StatusWatcher : BaseWatcher()
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages.let {
+                it shouldContainOnlyOnce "`$PKG.BaseWatcher.last`"
+                it shouldContainOnlyOnce "`$PKG.BaseWatcher.Companion.shared`"
+                it shouldContainOnlyOnce "`$PKG.BaseWatcher.on(NoReaction)`"
+                it shouldNotContain "The event reactor class `$PKG.StatusWatcher`"
+            }
+        }
+
+        @Test
+        fun `nothing if the check is suppressed at the members of an interface`() {
+            val result = compile(kotlinFile("StatusWatcher", """
+                package io.spine.given.devices
+
+                import io.spine.server.event.AbstractEventReactor
+                import io.spine.server.event.NoReaction
+                import io.spine.server.event.React
+
+                interface StatusHolder {
+
+                    @Suppress("MisplacedReceptorAnnotation")
+                    @get:React
+                    val last: NoReaction
+
+                    companion object {
+
+                        @Suppress("MisplacedReceptorAnnotation")
+                        @JvmStatic
+                        @get:React
+                        val shared: NoReaction = NoReaction.getDefaultInstance()
+                    }
+                }
+
+                class StatusWatcher : AbstractEventReactor(), StatusHolder {
+
+                    override val last: NoReaction = NoReaction.getDefaultInstance()
+                }
+                """))
+
+            result.shouldCompile()
+        }
+
+        @Test
+        fun `nothing if the check is suppressed at the class`() {
+            val source = kotlinFile("StatusWatcher", """
+                package io.spine.given.devices
+
+                import io.spine.tools.core.jvm.receptor.given.AccessorReactor
+                import io.spine.tools.core.jvm.receptor.given.StaticReactor
+
+                @Suppress("MisplacedReceptorAnnotation")
+                class StatusWatcher : AccessorReactor()
+
+                @Suppress("MisplacedReceptorAnnotation")
+                class StaticWatcher : StaticReactor()
+                """)
+
+            compileWith(accessorLibrary, source).shouldCompile()
+        }
+    }
+
+    @Nested inner class
+    `report an accessor of a property of a companion object` {
+
+        @Test
+        fun `once, as an accessor`() {
             val result = compile(kotlinFile("InspectionProcess", """
                 package io.spine.given.devices
 
@@ -1134,44 +1705,14 @@ internal class ReceptorDeclarationSpec {
 
             result.exitCode shouldBe COMPILATION_ERROR
             result.messages shouldContainOnlyOnce
-                    "The function `$PKG.InspectionProcess.getLastStatus()` is annotated" +
-                    " with $REACT_REF, but it is static, and only instance functions can be" +
-                    " receptors. Please declare it in the class without `@JvmStatic`." +
-                    " Any process manager class with this property would fail at runtime" +
-                    " with $MISPLACED_ERROR."
-            result.messages shouldNotContain ON_ACCESSOR
+                    "The getter of the property `$PKG.InspectionProcess.Companion.lastStatus`" +
+                    " is annotated with $REACT_REF, but property accessors cannot be" +
+                    " receptors. Please annotate a function with $REACT_REF instead. $SEE_REACT"
+            result.messages shouldNotContain "static"
         }
 
         @Test
-        fun `for a setter`() {
-            val result = compile(kotlinFile("InspectionProcess", """
-                package io.spine.given.devices
-
-                import io.spine.given.devices.events.StatusReported
-                import io.spine.server.event.React
-                import io.spine.server.procman.ProcessManager
-
-                class InspectionProcess :
-                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
-
-                    companion object {
-
-                        @JvmStatic
-                        @set:React
-                        var lastStatus: StatusReported = StatusReported.getDefaultInstance()
-                    }
-                }
-                """))
-
-            result.exitCode shouldBe COMPILATION_ERROR
-            result.messages shouldContainOnlyOnce
-                    "The function `$PKG.InspectionProcess.setLastStatus(StatusReported)`" +
-                    " is annotated with $REACT_REF, but it is static"
-            result.messages shouldNotContain ON_ACCESSOR
-        }
-
-        @Test
-        fun `for the only accessor that is static`() {
+        fun `whichever of the accessors is static`() {
             val result = compile(kotlinFile("InspectionProcess", """
                 package io.spine.given.devices
 
@@ -1202,49 +1743,17 @@ internal class ReceptorDeclarationSpec {
 
             result.exitCode shouldBe COMPILATION_ERROR
             result.messages.let {
-                it shouldContainOnlyOnce "`$PKG.InspectionProcess.getFirst()` is annotated" +
-                        " with $REACT_REF, but it is static"
-                it shouldContainOnlyOnce "`$PKG.InspectionProcess.setSecond(StatusReported)`" +
-                        " is annotated with $REACT_REF, but it is static"
-                it shouldNotContain "setFirst"
-                it shouldNotContain "getSecond"
-                it shouldNotContain ON_ACCESSOR
-            }
-        }
-
-        @Test
-        fun `as unsupported, if the base class does not support the annotation`() {
-            val result = compile(kotlinFile("InspectionProcess", """
-                package io.spine.given.devices
-
-                import io.spine.core.Subscribe
-                import io.spine.given.devices.events.StatusReported
-                import io.spine.server.procman.ProcessManager
-
-                class InspectionProcess :
-                    ProcessManager<DeviceId, Inspection, Inspection.Builder>() {
-
-                    companion object {
-
-                        @JvmStatic
-                        @get:Subscribe
-                        val lastStatus: StatusReported = StatusReported.getDefaultInstance()
-                    }
-                }
-                """))
-
-            result.exitCode shouldBe COMPILATION_ERROR
-            result.messages.let {
-                it shouldContain "The function `$PKG.InspectionProcess.getLastStatus()`" +
-                        " is annotated with $SUBSCRIBE_REF, but process managers do not" +
-                        " subscribe to events"
+                val companion = "$PKG.InspectionProcess.Companion"
+                it shouldContainOnlyOnce "The getter of the property `$companion.first`"
+                it shouldContainOnlyOnce "The setter of the property `$companion.first`"
+                it shouldContainOnlyOnce "The getter of the property `$companion.second`"
+                it shouldContainOnlyOnce "The setter of the property `$companion.second`"
                 it shouldNotContain "but it is static"
-                it shouldNotContain ON_ACCESSOR
             }
         }
 
         @Test
-        fun `unless it is not static`() {
+        fun `even if it is not static`() {
             val result = compile(kotlinFile("InspectionProcess", """
                 package io.spine.given.devices
 
@@ -1263,7 +1772,11 @@ internal class ReceptorDeclarationSpec {
                 }
                 """))
 
-            result.shouldCompile()
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContainOnlyOnce "The getter of the property" +
+                    " `$PKG.InspectionProcess.Companion.lastStatus` is annotated" +
+                    " with $REACT_REF, but $ON_ACCESSOR"
+            result.messages shouldNotContain "but it is static"
         }
     }
 

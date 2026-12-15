@@ -29,6 +29,7 @@ import io.spine.server.event.model.EventReactorClass.asReactorClass
 import io.spine.server.event.model.EventSubscriberClass.asEventSubscriberClass
 import io.spine.tools.core.jvm.routing.processor.compileSilently
 import io.spine.tools.core.jvm.routing.processor.newCompilation
+import java.io.File
 import org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi
 
 /**
@@ -39,11 +40,15 @@ import org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi
  * [AbstractEventReactor], or [AbstractSubscriber].
  *
  * @param handlerClass The binary name of the handler class.
+ * @param libraries The classpath elements that the source file needs besides the default ones.
  */
 @OptIn(ExperimentalCompilerApi::class) // For `KotlinCompilation` and its results.
-internal fun SourceFile.buildModel(handlerClass: String) {
+internal fun SourceFile.buildModel(handlerClass: String, vararg libraries: File) {
     val result = newCompilation()
-        .apply { sources = listOf(this@buildModel) }
+        .apply {
+            classpaths = classpaths + libraries
+            sources = listOf(this@buildModel)
+        }
         .compileSilently()
     result.shouldCompile()
     val cls = result.classLoader.loadClass(handlerClass)
@@ -57,6 +62,21 @@ internal fun SourceFile.buildModel(handlerClass: String) {
         else ->
             asEventSubscriberClass(cls.asSubclass(AbstractSubscriber::class.java))
     }
+}
+
+/**
+ * Compiles this source file without the processor, so that other code can use it
+ * as a library.
+ *
+ * @return the directory with the compiled classes.
+ */
+@OptIn(ExperimentalCompilerApi::class) // For `KotlinCompilation` and its results.
+internal fun SourceFile.compileLibrary(): File {
+    val result = newCompilation()
+        .apply { sources = listOf(this@compileLibrary) }
+        .compileSilently()
+    result.shouldCompile()
+    return result.outputDirectory
 }
 
 /**

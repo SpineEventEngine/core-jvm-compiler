@@ -88,6 +88,8 @@ receptor that the runtime of CoreJvm rejects, with the same wording as the runti
         kind of receptors (`ReceptorRules`), and reports filters, duplicates, and clashes.
   - [x] `ReceptorScanSpec`, comparing the errors with the ones of the runtime.
 - [x] Build once; open a PR from `claude/receptor-filter-duplicate-checks`.
+- [x] Follow-up (#153, branch `claude/receptors-of-supertypes-b1ce48`): accessors and static
+      functions that a handler class gets from interfaces and library superclasses.
 
 ## Log
 
@@ -125,3 +127,18 @@ receptor that the runtime of CoreJvm rejects, with the same wording as the runti
   runtime: filter values equal only after parsing (`1` and `+1`), a subscriber of
   `EntityStateChanged` clashing with state subscribers, and receptors of a class checked in
   different rounds.
+- 2026-12-15 — #153 implemented in `InheritedReceptors`, which closes the gaps of phase 1 with
+  static receptors of library superclasses and accessors of interface properties. The check
+  recognizes a library class by its origin, since KSP gives a containing file for a class of
+  a Java library.
+  Known gaps, left to the runtime: functions of library superclasses with an annotation that
+  the base class does not support, and private accessors of library properties with a backing
+  field, since KSP does not tell if such an accessor has a method.
+- 2026-12-15 — decided: a receptor annotation on a property accessor is a misuse for any
+  property, so it is an error where the property is declared, even if the runtime does not see
+  it: for an accessor without a method, and for a class which is not a handler or an interface.
+  The error refers to the documentation of the annotation and mentions no runtime failure.
+  Accessors of library supertypes are still reported at the concrete handler class.
+  It is the only problem reported for an accessor, once per annotation. The texts about several
+  annotations, unsupported ones, and static methods suggest that the accessor could be
+  a receptor without that problem.

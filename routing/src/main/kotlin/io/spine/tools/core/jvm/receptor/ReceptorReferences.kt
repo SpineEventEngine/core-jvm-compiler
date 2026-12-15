@@ -18,7 +18,6 @@ import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSPropertyDeclaration
 import com.google.devtools.ksp.symbol.KSTypeReference
-import io.spine.server.model.PropertyAccessor
 import io.spine.string.Diags.backtick
 import io.spine.string.Diags.join
 import io.spine.tools.core.jvm.ksp.processor.shortName
@@ -41,10 +40,10 @@ import io.spine.tools.core.jvm.ksp.processor.shortName
  *   the static method if the function has two. It matters for a function of a companion
  *   object annotated with [JvmStatic], which has [two methods][methodOwners].
  */
-internal fun KSFunctionDeclaration.reference(owner: KSClassDeclaration? = modelClass): String =
-    backtick(
-        methodReference(owner = owner, name = shortName, parameterTypes = methodParameterTypes)
-    )
+internal fun KSFunctionDeclaration.reference(owner: KSClassDeclaration? = modelClass): String {
+    val qualifiedName = listOfNotNull(owner?.fullName, shortName).joinToString(".")
+    return backtick("$qualifiedName(${join(methodParameterTypes.map { it.simpleTypeName() })})")
+}
 
 /**
  * Obtains the reference to this property in diagnostic messages, which gives
@@ -55,39 +54,6 @@ internal fun KSFunctionDeclaration.reference(owner: KSClassDeclaration? = modelC
  */
 internal val KSPropertyDeclaration.reference: String
     get() = backtick(fullName ?: simpleName.asString())
-
-/**
- * Obtains the reference to the method of this accessor with the given name,
- * wrapped in backticks.
- *
- * For example: `` `com.acme.TaskProcess.setLastStatus(StatusReported)` ``.
- *
- * The method of an accessor of an extension property takes the receiver
- * as its first parameter, for example: `` `com.acme.TaskProcess.getLabel(Task)` ``.
- */
-internal fun AccessorMethod.reference(jvmName: String): String {
-    val value = when (kind) {
-        PropertyAccessor.GETTER -> null
-        PropertyAccessor.SETTER -> property.type
-    }
-    val parameterTypes = listOfNotNull(property.extensionReceiver, value)
-    return backtick(
-        methodReference(owner = owner.cls, name = jvmName, parameterTypes = parameterTypes)
-    )
-}
-
-/**
- * Obtains the reference to the method of the given class with the given name
- * and parameter types, without backticks.
- */
-private fun methodReference(
-    owner: KSClassDeclaration?,
-    name: String,
-    parameterTypes: List<KSTypeReference>
-): String {
-    val qualifiedName = listOfNotNull(owner?.fullName, name).joinToString(".")
-    return "$qualifiedName(${join(parameterTypes.map { it.simpleTypeName() })})"
-}
 
 /**
  * Obtains the simple name of the type this reference points to.

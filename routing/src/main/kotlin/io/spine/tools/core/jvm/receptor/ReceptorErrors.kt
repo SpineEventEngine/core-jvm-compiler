@@ -22,7 +22,6 @@ import io.spine.server.model.MisplacedReceptorAnnotationError
 import io.spine.server.model.deprecatedResult
 import io.spine.server.model.handlerClassNoun
 import io.spine.server.model.inheritedReceptorAnnotation
-import io.spine.server.model.receptorAnnotationOnAccessor
 import io.spine.server.model.receptorAnnotationOnStatic
 import io.spine.server.model.severalReceptorAnnotations
 import io.spine.server.model.unsupportedReceptorAnnotation
@@ -42,11 +41,6 @@ private val misplacedError: String =
  */
 private val deprecatedResultError: String =
     backtick(DeprecatedResultError::class.java.simpleName)
-
-/**
- * The word for a property in the sentence about the runtime failure.
- */
-private const val PROPERTY = "property"
 
 /**
  * Describes the given function marked with several receptor annotations, and the runtime
@@ -71,28 +65,6 @@ internal fun BaseClass.severalAnnotationsError(
     )
     val failure = runtimeFailure(subject = function.noun.word, handlerClass = handlerClass)
     return "$problem $failure"
-}
-
-/**
- * Describes the given accessor of a property marked with several receptor annotations,
- * and the runtime failure it leads to.
- *
- * The runtime sees the accessor as a method, so the [description][severalReceptorAnnotations]
- * refers to the method of the accessor.
- *
- * @param accessor The accessor marked with the annotations.
- * @param jvmName The name of the method of the accessor.
- */
-internal fun BaseClass.severalAnnotationsError(
-    accessor: AccessorMethod,
-    jvmName: String
-): String {
-    val problem = severalReceptorAnnotations(
-        method = accessor.reference(jvmName),
-        annotations = accessor.declaration.receptorAnnotations,
-        noun = MethodNoun.KOTLIN
-    )
-    return "$problem ${runtimeFailure(subject = PROPERTY, handlerClass = null)}"
 }
 
 /**
@@ -123,31 +95,6 @@ internal fun BaseClass.unsupportedReceptorError(
     )
     val failure = runtimeFailure(subject = function.noun.word, handlerClass = handlerClass)
     return "$problem $failure"
-}
-
-/**
- * Describes the given accessor of a property, marked with a receptor annotation
- * that this base class does not support, and the runtime failure it leads to.
- *
- * The runtime sees the accessor as a method, so the [description][unsupportedReceptorAnnotation]
- * refers to the method of the accessor, such as `` `com.acme.TaskProcess.setStatus(Status)` ``.
- *
- * @param accessor The accessor marked with the annotation.
- * @param jvmName The name of the method of the accessor.
- * @param annotation The receptor annotation of the accessor.
- */
-internal fun BaseClass.unsupportedAccessorError(
-    accessor: AccessorMethod,
-    jvmName: String,
-    annotation: Class<out Annotation>
-): String {
-    val problem = unsupportedReceptorAnnotation(
-        baseClass = cls,
-        method = accessor.reference(jvmName),
-        annotation = annotation,
-        noun = MethodNoun.KOTLIN
-    )
-    return "$problem ${runtimeFailure(subject = PROPERTY, handlerClass = null)}"
 }
 
 /**
@@ -201,50 +148,6 @@ internal fun BaseClass.staticReceptorError(
     )
     val failure = runtimeFailure(subject = function.noun.word, handlerClass = handlerClass)
     return "$problem $failure"
-}
-
-/**
- * Describes the given accessor of a property compiled to a static method, marked
- * with a receptor annotation, and the runtime failure it leads to.
- *
- * The runtime sees the accessor as a static method, so
- * the [description][receptorAnnotationOnStatic] refers to that method. For a property
- * of a companion object, it is a method of the enclosing class.
- *
- * @param accessor The accessor marked with the annotation.
- * @param jvmName The name of the method of the accessor.
- * @param annotation The receptor annotation of the accessor.
- */
-internal fun BaseClass.staticAccessorError(
-    accessor: AccessorMethod,
-    jvmName: String,
-    annotation: Class<out Annotation>
-): String {
-    val problem = receptorAnnotationOnStatic(
-        method = accessor.reference(jvmName),
-        annotation = annotation,
-        noun = MethodNoun.KOTLIN
-    )
-    return "$problem ${runtimeFailure(subject = PROPERTY, handlerClass = null)}"
-}
-
-/**
- * Describes the given accessor of a property marked with a receptor annotation,
- * and the runtime failure it leads to.
- *
- * @param accessor The accessor marked with the annotation.
- * @param annotation The receptor annotation of the accessor.
- */
-internal fun BaseClass.accessorReceptorError(
-    accessor: AccessorMethod,
-    annotation: Class<out Annotation>
-): String {
-    val problem = receptorAnnotationOnAccessor(
-        property = accessor.property.reference,
-        annotation = annotation,
-        accessor = accessor.kind
-    )
-    return "$problem ${runtimeFailure(subject = PROPERTY, handlerClass = null)}"
 }
 
 /**
