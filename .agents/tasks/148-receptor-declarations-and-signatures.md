@@ -134,3 +134,6 @@ receptor that the runtime of CoreJvm rejects, with the same wording as the runti
   Known gaps, left to the runtime: receptors of library superclasses with an annotation that
   the base class does not support, and private accessors of library properties with a backing
   field, since KSP does not tell if such an accessor has a method.
+- 2026-12-15 — decided: a receptor annotation on an accessor of a `@JvmField` property is
+  an error where the property is declared, though the runtime accepts it: the annotation has
+  no effect. The error mentions no runtime failure.

@@ -67,7 +67,9 @@ The repo is a multi-module Gradle build
   would fail with at runtime, such as `MisplacedReceptorAnnotationError` or
   `DuplicateReceptorError`. A subscriber of an internal entity state of
   another Bounded Context (`InsufficientVisibilityError`) is left to the
-  runtime, which knows the contexts. Two rules are stricter than the runtime:
+  runtime, which knows the contexts. Three rules are stricter than the runtime:
+  an accessor of a `@JvmField` property, which has no method, may not have
+  a receptor annotation, since the annotation would have no effect;
   a receptor may not take or return a Kotlin value class, even one wrapping a
   signal, so that its contract is visible in its signature; and a method
   marked with `@ContractFor` may not declare parameters with default values,
