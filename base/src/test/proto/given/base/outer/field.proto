@@ -16,9 +16,6 @@ syntax = "proto3";
 
 package given.base.reserved.derived;
 
-import "spine/options.proto";
-
-option (type_url_prefix) = "type.spine.io";
 // The outer class has the reserved name because of the name of this file.
 option java_package = "io.spine.tools.core.jvm.given.base.reserved.derived";
 
