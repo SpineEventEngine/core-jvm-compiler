@@ -128,9 +128,6 @@ internal class ReceptorDeclarationSpec {
      * Asserts that the runtime rejects the given handler class of the [source] with
      * [MisplacedReceptorAnnotationError]. The compilation must fail too, reporting once
      * each of the problems listed in this error, and no other misplaced receptor.
-     *
-     * The runtime refers to nested classes by their binary names, and the compilation by
-     * the names used in the sources. So, `$` in the texts of the runtime is replaced with a dot.
      */
     private fun JvmCompilationResult.shouldMatchRuntimeError(
         source: SourceFile,
@@ -140,9 +137,9 @@ internal class ReceptorDeclarationSpec {
         val error = shouldThrow<MisplacedReceptorAnnotationError> {
             source.buildModel("$PKG.$handlerClass", *libraries)
         }
-        val problems = error.message.orEmpty().lines()
+        val problems = error.messageWithSourceNames.lines()
             .filter { it.startsWith(PROBLEM_BULLET) }
-            .map { it.removePrefix(PROBLEM_BULLET).replace('$', '.') }
+            .map { it.removePrefix(PROBLEM_BULLET) }
         exitCode shouldBe COMPILATION_ERROR
         problems.forEach { messages shouldContainOnlyOnce it }
         messages.split("is annotated with").size - 1 shouldBe problems.size

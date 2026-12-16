@@ -33,8 +33,8 @@ import io.spine.tools.core.jvm.ksp.processor.shortName
  * the method start with the context parameters and the receiver of the function, if any.
  *
  * The format is close to the one in which the runtime references methods.
- * Unlike the runtime, it names nested classes with dots and gives parameter types
- * as declared in the code, for example, a type variable instead of its bound.
+ * Unlike the runtime, it gives parameter types as declared in the code, for example,
+ * a type variable instead of its bound.
  *
  * @param owner The class of the method. By default, it is the [class][modelClass] of
  *   the static method if the function has two. It matters for a function of a companion

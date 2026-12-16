@@ -848,4 +848,95 @@ internal class ReceptorScanSpec {
                 """).shouldBeLeftToRuntime<HandlerFieldFilterClashError>()
         }
     }
+
+    @Nested inner class
+    `name a nested class as in the sources when reporting` {
+
+        private val nestedClass = "$handlerClass.Nested"
+
+        /**
+         * Asserts that both the processor and the runtime reject the `Nested` class
+         * with the given text, the runtime with the error of the given type.
+         */
+        private inline fun <reified E : ModelError> SourceFile.shouldBeRejectedWith(text: String) {
+            val result = compile(this)
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContainOnlyOnce text
+            val error = shouldThrow<E> { buildModel("$handlerClass\$Nested") }
+            error.messageWithSourceNames shouldBe text
+        }
+
+        @Test
+        fun `an argument filter`() {
+            kotlin("""
+                internal class Handler {
+                    class Nested : AbstractSubscriber() {
+                        @Subscribe
+                        fun on(
+                            @Where(field = "id.uuid", equals = "0") state: DeviceStatus
+                        ) = Unit
+                    }
+                }
+                """).shouldBeRejectedWith<ModelError>(
+                    filteredStateSubscriber(
+                        cls = nestedClass,
+                        state = "DeviceStatus",
+                        method = short("on", "DeviceStatus"),
+                        field = "id.uuid",
+                        value = "0"
+                    )
+                )
+        }
+
+        @Test
+        fun `duplicate receptors`() {
+            kotlin("""
+                internal class Handler {
+                    class Nested : AbstractSubscriber() {
+                        @Subscribe
+                        fun on(event: StatusReported) = Unit
+
+                        @Subscribe
+                        fun onReported(event: StatusReported) = Unit
+                    }
+                }
+                """).shouldBeRejectedWith<DuplicateReceptorError>(
+                    duplicateEventReceptors(
+                        cls = nestedClass,
+                        annotation = "Subscribe",
+                        event = "StatusReported",
+                        methods = listOf(
+                            short("on", "StatusReported"),
+                            short("onReported", "StatusReported")
+                        )
+                    )
+                )
+        }
+
+        @Test
+        fun `clashing filters`() {
+            val result = compile(kotlin("""
+                internal class Handler {
+                    class Nested : AbstractSubscriber() {
+                        @Subscribe
+                        fun on(
+                            @Where(field = "status", equals = "ON") event: StatusReported
+                        ) = Unit
+
+                        @Subscribe
+                        fun onDevice(
+                            @Where(field = "device.uuid", equals = "42") event: StatusReported
+                        ) = Unit
+                    }
+                }
+                """))
+
+            result.exitCode shouldBe COMPILATION_ERROR
+            result.messages shouldContainOnlyOnce filterClash(
+                cls = nestedClass,
+                first = "$nestedClass.on(StatusReported)",
+                second = "$nestedClass.onDevice(StatusReported)"
+            )
+        }
+    }
 }

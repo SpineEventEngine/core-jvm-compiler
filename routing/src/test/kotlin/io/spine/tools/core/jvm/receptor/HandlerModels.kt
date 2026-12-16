@@ -65,6 +65,15 @@ internal fun SourceFile.buildModel(handlerClass: String, vararg libraries: File)
 }
 
 /**
+ * The message of this error of the runtime, with nested classes named as in the sources.
+ *
+ * The runtime may refer to nested classes by their binary names, while the compilation
+ * gives the names used in the sources. So, `$` is replaced with a dot.
+ */
+internal val Throwable.messageWithSourceNames: String
+    get() = message.orEmpty().replace('$', '.')
+
+/**
  * Compiles this source file without the processor, so that other code can use it
  * as a library.
  *

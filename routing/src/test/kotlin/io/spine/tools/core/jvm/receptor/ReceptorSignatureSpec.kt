@@ -180,7 +180,7 @@ internal class ReceptorSignatureSpec {
             result.exitCode shouldBe COMPILATION_ERROR
         }
         val runtimeText = shouldThrow<SignatureMismatchException> { buildModel() }
-            .message.shouldNotBeNull()
+            .messageWithSourceNames
         runtimeText.lines().drop(1) shouldBe problems.toList()
         result.messages shouldContainOnlyOnce runtimeText
         return result.messages
@@ -973,7 +973,7 @@ internal class ReceptorSignatureSpec {
                     }
                 }
                 """).shouldBeRejected(
-                " - Error: The method throws `$handlerClass${'$'}Failure`, `java.lang.Throwable`." +
+                " - Error: The method throws `$handlerClass.Failure`, `java.lang.Throwable`." +
                         " Only `io.spine.base.RejectionThrowable` is allowed for this kind" +
                         " of methods."
             )
@@ -1010,7 +1010,7 @@ internal class ReceptorSignatureSpec {
                 """.trimIndent()))
 
             result.exitCode shouldBe COMPILATION_ERROR
-            result.messages shouldContain "Handler\$Failure"
+            result.messages shouldContain "`Handler.Failure`"
         }
 
         @Test
@@ -2056,7 +2056,7 @@ internal class ReceptorSignatureSpec {
             """))
 
         result.exitCode shouldBe COMPILATION_ERROR
-        result.messages shouldContainOnlyOnce "`$handlerClass\$Companion.on(ReportStatus)`"
+        result.messages shouldContainOnlyOnce "`$handlerClass.Companion.on(ReportStatus)`"
         result.messages shouldContainOnlyOnce wrongParameters("Subscribe")
     }
 
