@@ -108,12 +108,10 @@ object TypesTestEnv {
     val messageTypeName: TypeName = typeName {
         packageName = multipleFilesHeader.packageName
         simpleName = "Foo"
-        typeUrlPrefix = "type.spine.io"
     }
     val rejectionTypeName: TypeName = typeName {
         packageName = rejectionsProtoHeader.packageName
         simpleName = "CannotDrawCartoon"
-        typeUrlPrefix = "type.spine.io"
     }
     private val stringField: Field = newField {
         type = fieldType { primitive = TYPE_STRING }
@@ -137,7 +135,6 @@ object TypesTestEnv {
     }
     private val enumTypeName: TypeName = typeName {
         packageName = multipleFilesHeader.packageName
-        typeUrlPrefix = messageTypeName.typeUrlPrefix
         simpleName = "Kind"
     }
     private val undefinedConstant: EnumConstant = enumConstant {
@@ -159,12 +156,10 @@ object TypesTestEnv {
     private val serviceNameMultiple: ServiceName = serviceName {
         simpleName = "ServiceFromSourceWithMultipleFilesTrue"
         packageName = "multiple.file.sample"
-        typeUrlPrefix = "service.spine.io"
     }
     private val serviceNameSingle: ServiceName = serviceName {
         simpleName = "ServiceFromSourceWithMultipleFilesFalse"
         packageName = "single.file.sample"
-        typeUrlPrefix = "service.spine.io"
     }
     private val serviceFromMultiple: Service = service {
         file = protoSourceMultiple
@@ -178,19 +173,19 @@ object TypesTestEnv {
         val multipleFilesProto = protobufSourceFile {
             file = protoSourceMultiple
             header = multipleFilesHeader
-            type.put(messageTypeName.typeUrl, messageType)
-            enumType.put(enumTypeName.typeUrl, TypesTestEnv.enumType)
-            service.put(serviceNameMultiple.typeUrl, serviceFromMultiple)
+            type.put(messageTypeName.qualifiedName, messageType)
+            enumType.put(enumTypeName.qualifiedName, TypesTestEnv.enumType)
+            service.put(serviceNameMultiple.qualifiedName, serviceFromMultiple)
         }
         val singleFileProto = protobufSourceFile {
             file = protoSourceSingle
             header = singleFileHeader
-            service.put(serviceNameSingle.typeUrl, serviceFromSingle)
+            service.put(serviceNameSingle.qualifiedName, serviceFromSingle)
         }
         val rejections = protobufSourceFile {
             file = rejectionsFile
             header = rejectionsProtoHeader
-            type.put(rejectionTypeName.typeUrl, rejectionType)
+            type.put(rejectionTypeName.qualifiedName, rejectionType)
         }
         val compiledProtoFiles = ProtoFileList(
             listOf(protoSourceMultiple, protoSourceSingle, rejectionsFile).map {

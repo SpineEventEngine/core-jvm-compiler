@@ -296,7 +296,7 @@ internal class SignatureCheck(
         return when {
             prohibited.isEmpty() -> null
             allowed == null -> prohibitedException(prohibited)
-            else -> prohibitedException(prohibited, allowed.java.name)
+            else -> prohibitedException(prohibited, allowed.java.canonicalName)
         }
     }
 

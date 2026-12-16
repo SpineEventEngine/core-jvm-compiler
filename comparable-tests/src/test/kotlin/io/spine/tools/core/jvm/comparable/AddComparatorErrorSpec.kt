@@ -81,7 +81,7 @@ internal class AddComparatorErrorSpec {
         val error = assertCompilationFails<EmptyCompareByOption>(projectDir)
         error.message.let {
             // The start of the option declaration.
-            it shouldContain "/invalid.proto:45:5"
+            it shouldContain "/invalid.proto:44:5"
             it shouldContain "The `(compare_by)` option"
             it shouldContain EmptyCompareByOption.getDescriptor().name
             it shouldContain "should have at least one field specified."

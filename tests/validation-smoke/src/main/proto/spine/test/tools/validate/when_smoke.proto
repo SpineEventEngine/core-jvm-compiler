@@ -28,12 +28,10 @@ syntax = "proto3";
 
 package spine.test.tools.validate;
 
-import "spine/options.proto";
 import "spine/time_options.proto";
 import "google/protobuf/timestamp.proto";
 import "spine/time/time.proto";
 
-option (type_url_prefix) = "type.spine.io";
 option java_package = "io.spine.test.tools.validate";
 option java_outer_classname = "WhenSmokeProto";
 option java_multiple_files = true;

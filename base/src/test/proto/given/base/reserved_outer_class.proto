@@ -16,9 +16,6 @@ syntax = "proto3";
 
 package given.base.reserved.outer;
 
-import "spine/options.proto";
-
-option (type_url_prefix) = "type.spine.io";
 option java_package = "io.spine.tools.core.jvm.given.base.reserved.outer";
 // The outer class has the reserved name.
 option java_outer_classname = "Field";

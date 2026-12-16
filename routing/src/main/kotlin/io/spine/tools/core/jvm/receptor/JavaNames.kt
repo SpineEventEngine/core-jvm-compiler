@@ -16,7 +16,6 @@ package io.spine.tools.core.jvm.receptor
 
 import com.google.devtools.ksp.KspExperimental
 import com.google.devtools.ksp.processing.Resolver
-import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSType
 import com.google.devtools.ksp.symbol.Nullability
 
@@ -32,7 +31,7 @@ internal class JavaNames(
 ) {
 
     /**
-     * Obtains the name of the Java class of the given type, as [Class.getName] gives it.
+     * Obtains the name of the Java class of the given type, as [Class.getCanonicalName] gives it.
      *
      * KSP gives some Java classes, such as [Throwable], as Kotlin classes.
      * [Resolver.mapKotlinNameToJava] maps their names back. It is experimental, but it spares
@@ -42,7 +41,7 @@ internal class JavaNames(
     fun className(type: KSType): String {
         val mapped = type.declaration.qualifiedName?.let(resolver::mapKotlinNameToJava)
         return mapped?.asString()
-            ?: (type.declaration as? KSClassDeclaration)?.binaryName
+            ?: type.declaration.fullName
             ?: type.declaration.simpleName.asString()
     }
 
@@ -69,12 +68,12 @@ internal class JavaNames(
      * Obtains the reference to the method with the given signature, as the runtime gives it
      * in diagnostic messages.
      *
-     * The reference gives the binary name of the class, the name of the method without
+     * The reference gives the qualified name of the class, the name of the method without
      * the suffix of an `internal` function, and the simple names of the parameter types.
      * For example: `com.acme.TaskView.on(TaskAdded)`.
      */
     fun reference(signature: JvmSignature): String {
-        val owner = signature.owner.binaryName ?: signature.owner.simpleName.asString()
+        val owner = signature.owner.fullName ?: signature.owner.simpleName.asString()
         val parameters = signature.parameters.joinToString { simpleName(it) }
         return "$owner.${unmangled(signature)}($parameters)"
     }
@@ -83,7 +82,7 @@ internal class JavaNames(
      * Obtains the simple name of the given erased type, as [Class.getSimpleName] gives it.
      */
     private fun simpleName(type: KSType): String =
-        typeName(type).substringAfterLast('.').substringAfterLast('$')
+        typeName(type).substringAfterLast('.')
 
     /**
      * Obtains the name of the method of the given signature without the suffix that

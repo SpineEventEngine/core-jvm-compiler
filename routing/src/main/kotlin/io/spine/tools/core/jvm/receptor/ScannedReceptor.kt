@@ -96,10 +96,10 @@ internal class ScannedReceptor(
     val cannotFilter: Boolean = takesCommand || (rules == ReceptorRules.SUBSCRIBE && takesState)
 
     /**
-     * The binary name of the class with the receptor.
+     * The qualified name of the class with the receptor.
      */
     val ownerName: String
-        get() = signature.owner.binaryName ?: signature.owner.simpleName.asString()
+        get() = signature.owner.fullName ?: signature.owner.simpleName.asString()
 
     /**
      * The reference to the receptor within its class, such as `on(TaskDone)`,
