@@ -125,13 +125,14 @@ internal class ReceptorDeclarationSpec {
             .compileSilently()
 
     /**
-     * Asserts that the compilation reports once each of the problems for which the runtime
-     * rejects the given handler class of the [source], and no other misplaced receptor.
+     * Asserts that the runtime rejects the given handler class of the [source] with
+     * [MisplacedReceptorAnnotationError]. The compilation must fail too, reporting once
+     * each of the problems listed in this error, and no other misplaced receptor.
      *
      * The runtime refers to nested classes by their binary names, and the compilation by
      * the names used in the sources. So, `$` in the texts of the runtime is replaced with a dot.
      */
-    private fun JvmCompilationResult.shouldReportAsRuntime(
+    private fun JvmCompilationResult.shouldMatchRuntimeError(
         source: SourceFile,
         handlerClass: String,
         vararg libraries: File
@@ -1414,7 +1415,7 @@ internal class ReceptorDeclarationSpec {
         fun `the accessors of a library superclass that the runtime rejects`() {
             val result = compileWith(accessorLibrary, accessorWatcher)
 
-            result.shouldReportAsRuntime(accessorWatcher, "StatusWatcher", accessorLibrary)
+            result.shouldMatchRuntimeError(accessorWatcher, "StatusWatcher", accessorLibrary)
             val library = AccessorReactor::class.java.name
             val accessors = listOf(
                 "The getter of the property `$library.last`",
@@ -1493,7 +1494,7 @@ internal class ReceptorDeclarationSpec {
                 """)
             val result = compileWith(library, source)
 
-            result.shouldReportAsRuntime(source, "StatusWatcher", library)
+            result.shouldMatchRuntimeError(source, "StatusWatcher", library)
             result.messages shouldContainOnlyOnce
                     "The function `${StaticReactor::class.java.name}.on(NoReaction)`" +
                     " is annotated with $REACT_REF, but it is static, and only instance" +
@@ -1538,7 +1539,7 @@ internal class ReceptorDeclarationSpec {
                 """)
             val result = compileWith(library, source)
 
-            result.shouldReportAsRuntime(source, "StatusWatcher", library)
+            result.shouldMatchRuntimeError(source, "StatusWatcher", library)
             result.messages shouldContainOnlyOnce
                     "The method `$PKG.LibraryReactor.onStatic(NoReaction)` is annotated" +
                     " with $REACT_REF, but it is static, and only instance methods can be" +
