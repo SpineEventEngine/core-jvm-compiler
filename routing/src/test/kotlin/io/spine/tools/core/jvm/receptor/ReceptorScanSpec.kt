@@ -863,7 +863,7 @@ internal class ReceptorScanSpec {
             result.exitCode shouldBe COMPILATION_ERROR
             result.messages shouldContainOnlyOnce text
             val error = shouldThrow<E> { buildModel("$handlerClass\$Nested") }
-            error.messageWithSourceNames shouldBe text
+            error.message shouldBe text
         }
 
         @Test

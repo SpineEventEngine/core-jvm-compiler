@@ -180,7 +180,7 @@ internal class ReceptorSignatureSpec {
             result.exitCode shouldBe COMPILATION_ERROR
         }
         val runtimeText = shouldThrow<SignatureMismatchException> { buildModel() }
-            .messageWithSourceNames
+            .message.shouldNotBeNull()
         runtimeText.lines().drop(1) shouldBe problems.toList()
         result.messages shouldContainOnlyOnce runtimeText
         return result.messages

@@ -137,7 +137,7 @@ internal class ReceptorDeclarationSpec {
         val error = shouldThrow<MisplacedReceptorAnnotationError> {
             source.buildModel("$PKG.$handlerClass", *libraries)
         }
-        val problems = error.messageWithSourceNames.lines()
+        val problems = error.message.orEmpty().lines()
             .filter { it.startsWith(PROBLEM_BULLET) }
             .map { it.removePrefix(PROBLEM_BULLET) }
         exitCode shouldBe COMPILATION_ERROR
