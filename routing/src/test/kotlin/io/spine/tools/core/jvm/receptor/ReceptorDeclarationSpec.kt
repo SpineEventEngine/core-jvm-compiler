@@ -127,6 +127,9 @@ internal class ReceptorDeclarationSpec {
     /**
      * Asserts that the compilation reports once each of the problems for which the runtime
      * rejects the given handler class of the [source], and no other misplaced receptor.
+     *
+     * The runtime refers to nested classes by their binary names, and the compilation by
+     * the names used in the sources. So, `$` in the texts of the runtime is replaced with a dot.
      */
     private fun JvmCompilationResult.shouldReportAsRuntime(
         source: SourceFile,
@@ -138,7 +141,7 @@ internal class ReceptorDeclarationSpec {
         }
         val problems = error.message.orEmpty().lines()
             .filter { it.startsWith(PROBLEM_BULLET) }
-            .map { it.removePrefix(PROBLEM_BULLET) }
+            .map { it.removePrefix(PROBLEM_BULLET).replace('$', '.') }
         exitCode shouldBe COMPILATION_ERROR
         problems.forEach { messages shouldContainOnlyOnce it }
         messages.split("is annotated with").size - 1 shouldBe problems.size
@@ -1411,10 +1414,7 @@ internal class ReceptorDeclarationSpec {
         fun `the accessors of a library superclass that the runtime rejects`() {
             val result = compileWith(accessorLibrary, accessorWatcher)
 
-            val error = shouldThrow<MisplacedReceptorAnnotationError> {
-                accessorWatcher.buildModel("$PKG.StatusWatcher", accessorLibrary)
-            }
-            val methods = error.message.orEmpty().lines().filter { it.startsWith(PROBLEM_BULLET) }
+            result.shouldReportAsRuntime(accessorWatcher, "StatusWatcher", accessorLibrary)
             val library = AccessorReactor::class.java.name
             val accessors = listOf(
                 "The getter of the property `$library.last`",
@@ -1424,8 +1424,6 @@ internal class ReceptorDeclarationSpec {
                 "The getter of the property `$library.delegated`",
                 "The getter of the property `$library.Companion.shared`"
             )
-            methods.size shouldBe accessors.size
-            result.exitCode shouldBe COMPILATION_ERROR
             accessors.forEach {
                 result.messages shouldContainOnlyOnce "$it is annotated with $REACT_REF"
             }
