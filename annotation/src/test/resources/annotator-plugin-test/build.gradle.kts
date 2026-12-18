@@ -26,6 +26,13 @@ buildscript {
 
     standardSpineSdkRepositories()
 
+    // Gradle pins `org.jetbrains:annotations` on a build script classpath to the version
+    // its embedded Kotlin uses (`strictly 13.0`), while `kotlinx-coroutines`, brought by
+    // the Compiler plugin, requests a later one. Forcing the pinned version satisfies both.
+    configurations.classpath {
+        resolutionStrategy.force("org.jetbrains:annotations:13.0")
+    }
+
     val coreJvmCompilerVersion: String by extra
     dependencies {
         io.spine.dependency.lib.Protobuf.libs.forEach { classpath(it) }
