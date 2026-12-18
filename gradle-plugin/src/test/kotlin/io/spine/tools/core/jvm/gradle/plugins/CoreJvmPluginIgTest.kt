@@ -78,6 +78,10 @@ internal class CoreJvmPluginIgTest {
             |        // stands in for a published artifact, and the pin keeps
             |        // the plugin classpath off the pre-refresh runtime.
             |        resolutionStrategy.force("$protobufJava")
+            |        // Gradle pins `org.jetbrains:annotations` on a build script
+            |        // classpath to the version of its embedded Kotlin, while
+            |        // `kotlinx-coroutines` requests a later one.
+            |        resolutionStrategy.force("org.jetbrains:annotations:13.0")
             |    }
             |    dependencies {
             |        classpath("${Meta.artifact.coordinates}")
@@ -95,6 +99,10 @@ internal class CoreJvmPluginIgTest {
             |        // stands in for a published artifact, and the pin keeps
             |        // the plugin classpath off the pre-refresh runtime.
             |        resolutionStrategy.force("$protobufJava")
+            |        // Gradle pins `org.jetbrains:annotations` on a build script
+            |        // classpath to the version of its embedded Kotlin, while
+            |        // `kotlinx-coroutines` requests a later one.
+            |        resolutionStrategy.force("org.jetbrains:annotations:13.0")
             |    }
             |    dependencies {
             |        classpath("${Compiler.pluginLib.artifact.coordinates}")
