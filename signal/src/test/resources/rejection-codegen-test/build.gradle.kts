@@ -25,7 +25,8 @@ buildscript {
 
     // Gradle pins `org.jetbrains:annotations` on a build script classpath to the version
     // its embedded Kotlin uses (`strictly 13.0`), while `kotlinx-coroutines`, brought by
-    // the Compiler plugin, requests a later one. Forcing the pinned version satisfies both.
+    // the Compiler plugin, requests a later one. Forcing the pinned version resolves
+    // the conflict.
     configurations.classpath {
         resolutionStrategy.force("org.jetbrains:annotations:13.0")
     }
