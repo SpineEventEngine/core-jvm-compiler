@@ -210,9 +210,7 @@ internal class CoreJvmPluginIgTest {
 
         /**
          * The build script code that selects the `CLIENT` module kind, and registers
-         * the task printing the resolved artifacts for compiling the tests.
-         *
-         * This classpath also has the artifacts of the `implementation` configuration.
+         * the task printing the resolved artifacts of the compilation classpaths.
          *
          * `CLIENT` is used because `SERVER` is the default.
          */
@@ -229,9 +227,11 @@ internal class CoreJvmPluginIgTest {
             |
             |tasks.register("$PRINT_DEPENDENCIES") {
             |    doLast {
-            |        configurations.testCompileClasspath.get()
-            |            .resolvedConfiguration.resolvedArtifacts
-            |            .forEach { println("resolved=" + it.moduleVersion.id) }
+            |        listOf("compileClasspath", "testCompileClasspath").forEach { name ->
+            |            configurations.getByName(name)
+            |                .resolvedConfiguration.resolvedArtifacts
+            |                .forEach { println(name + "=" + it.moduleVersion.id) }
+            |        }
             |    }
             |}
             |""".trimMargin()
@@ -480,9 +480,10 @@ internal class CoreJvmPluginIgTest {
 
         val result = project.executeTask(TaskName.of(PRINT_DEPENDENCIES))
 
-        result.output shouldContain "resolved=io.spine:spine-client:"
-        result.output shouldContain "resolved=io.spine.tools:client-testlib:"
-        result.output shouldNotContain "resolved=io.spine:spine-server:"
+        result.output shouldContain "\ncompileClasspath=io.spine:spine-client:"
+        result.output shouldContain "\ntestCompileClasspath=io.spine.tools:client-testlib:"
+        result.output shouldNotContain "\ncompileClasspath=io.spine.tools:client-testlib:"
+        result.output shouldNotContain "=io.spine:spine-server:"
     }
 
     /**
