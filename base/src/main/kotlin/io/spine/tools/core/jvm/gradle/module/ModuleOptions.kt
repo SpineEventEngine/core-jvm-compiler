@@ -29,7 +29,20 @@ public abstract class ModuleOptions @Inject constructor(private val project: Pro
      * The kind of the module, which selects the CoreJvm library to add to
      * the `implementation` configuration, and the test library for `testImplementation`.
      *
-     * There is no default value. If the kind is not set, no dependencies are added.
+     * There is no default value.
+     *
+     * ## When the kind is not set
+     *
+     * Neither a CoreJvm library nor its test library is added to the module. This suits
+     * a module that only declares Protobuf types, such as commands, events, and entity states.
+     *
+     * The code generated for these types still compiles because the CoreJvm Gradle Plugin
+     * applies the Validation and Time Gradle plugins. They add `spine-validation-jvm-runtime`
+     * and `spine-time` to the `implementation` configuration. Both libraries bring `spine-base`
+     * and the Protobuf runtime as transitive dependencies.
+     *
+     * Set the kind if the module uses the API of CoreJvm, or if its `.proto` files import
+     * the types that CoreJvm declares, such as `spine/core/user_id.proto`.
      */
     public val kind: Property<ModuleKind> = project.objects.property(ModuleKind::class.java)
 
