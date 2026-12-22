@@ -18,7 +18,6 @@ import io.spine.tools.core.jvm.gradle.CoreJvm
 import javax.inject.Inject
 import org.gradle.api.Project
 import org.gradle.api.provider.Property
-import org.gradle.kotlin.dsl.repositories
 
 /**
  * Options of a Spine-based project module.
@@ -47,17 +46,8 @@ public abstract class ModuleOptions @Inject constructor(private val project: Pro
     public val kind: Property<ModuleKind> = project.objects.property(ModuleKind::class.java)
 
     init {
-        addRepositories()
         project.afterEvaluate {
             applyDependencies()
-        }
-    }
-
-    private fun addRepositories() {
-        project.repositories {
-            ArtifactRegistry.releases()
-            ArtifactRegistry.snapshots()
-            mavenCentral()
         }
     }
 

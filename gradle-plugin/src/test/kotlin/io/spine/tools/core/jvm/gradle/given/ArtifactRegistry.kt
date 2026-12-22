@@ -24,56 +24,23 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-package io.spine.tools.core.jvm.gradle.module
-
-import io.spine.annotation.VisibleForTesting
-import org.gradle.api.artifacts.dsl.RepositoryHandler
-import org.gradle.api.artifacts.repositories.MavenArtifactRepository
-import org.gradle.kotlin.dsl.maven
+package io.spine.tools.core.jvm.gradle.given
 
 /**
- * Custom Maven repository that hosts Spine SDK artifacts.
+ * The Maven repositories that host Spine SDK artifacts.
  */
-@VisibleForTesting
 @Suppress("ConstPropertyName")
-public object ArtifactRegistry {
+internal object ArtifactRegistry {
 
     private const val baseUrl: String = "https://europe-maven.pkg.dev/spine-event-engine"
 
     /**
      * The URL of the repository with releases.
      */
-    @VisibleForTesting
-    public const val releases: String = "$baseUrl/releases"
+    const val releases: String = "$baseUrl/releases"
 
     /**
      * The URL of the repository with snapshots.
      */
-    @VisibleForTesting
-    public const val snapshots: String = "$baseUrl/snapshots"
-
-    /**
-     * Adds the releases repository that handles Spine-only artifacts.
-     */
-    context(handler: RepositoryHandler)
-    internal fun releases() {
-        handler.maven(releases).includeSpineOnly()
-    }
-
-    /**
-     * Adds the snapshots repository that handles Spine-only artifacts.
-     */
-    context(handler: RepositoryHandler)
-    internal fun snapshots() {
-        handler.maven(snapshots).includeSpineOnly()
-    }
-}
-
-/**
- * Narrows down the search for this repository to Spine-related artifact groups.
- */
-private fun MavenArtifactRepository.includeSpineOnly() {
-    content {
-        it.includeGroupByRegex("io\\.spine.*")
-    }
+    const val snapshots: String = "$baseUrl/snapshots"
 }

@@ -24,7 +24,6 @@ import io.spine.tools.core.jvm.gradle.CoreJvmOptions
 import io.spine.tools.core.jvm.gradle.given.createCoreJvmOptions
 import io.spine.tools.core.jvm.gradle.given.newProject
 import org.gradle.api.Project
-import org.gradle.api.artifacts.repositories.MavenArtifactRepository
 import org.gradle.api.internal.project.ProjectInternal
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
@@ -59,13 +58,11 @@ internal class ModuleOptionsSpec {
     }
 
     @Test
-    fun `add Spine artifact repositories`() {
-        options.module.shouldNotBeNull()
-        val urls = project.repositories
-            .filterIsInstance<MavenArtifactRepository>()
-            .map { it.url.toString() }
-        urls shouldContain ArtifactRegistry.releases
-        urls shouldContain ArtifactRegistry.snapshots
+    fun `add no repositories to the project`() {
+        val before = project.repositories.toList()
+        options.module.kind.set(ModuleKind.SERVER)
+        (project as ProjectInternal).evaluate()
+        project.repositories.toList() shouldContainExactly before
     }
 
     @Test

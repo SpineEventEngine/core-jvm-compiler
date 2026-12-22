@@ -20,7 +20,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import io.spine.tools.core.jvm.gradle.Compiler
-import io.spine.tools.core.jvm.gradle.module.ArtifactRegistry
+import io.spine.tools.core.jvm.gradle.given.ArtifactRegistry
 import io.spine.tools.core.jvm.gradle.plugins.CompilerConfigPlugin.Companion.WRITE_COMPILER_PLUGINS_SETTINGS
 import io.spine.tools.core.jvm.gradle.plugins.CoreJvmCompilerPlugins.API_ANNOTATIONS
 import io.spine.tools.core.jvm.gradle.plugins.CoreJvmCompilerPlugins.APP_QUERY
@@ -188,10 +188,11 @@ internal class CoreJvmPluginIgTest {
             |""".trimMargin()
 
         /**
-         * The build file of a project that applies the CoreJvm Gradle Plugin by its ID.
+         * The build file that applies the CoreJvm Gradle Plugin by its ID, and does not
+         * declare repositories of the project.
          */
         @Language("kotlin")
-        private val buildFileApplyingPluginById = buildscriptWithShortClasspath + """
+        private val buildFileWithoutRepositories = buildscriptWithShortClasspath + """
             |plugins {
             |    java
             |    kotlin("jvm").version("${KotlinGradlePlugin.version}")
@@ -202,6 +203,13 @@ internal class CoreJvmPluginIgTest {
             |
             |group = "io.spine.tools.tests"
             |version = "1.0.0-SNAPSHOT"
+            |""".trimMargin()
+
+        /**
+         * The build file of a project that applies the CoreJvm Gradle Plugin by its ID.
+         */
+        @Language("kotlin")
+        private val buildFileApplyingPluginById = buildFileWithoutRepositories + """
             |
             |$repos
             |""".trimMargin()
@@ -231,6 +239,19 @@ internal class CoreJvmPluginIgTest {
             |                .forEach { println(name + "=" + it.moduleVersion.id) }
             |        }
             |    }
+            |}
+            |""".trimMargin()
+
+        /**
+         * The settings script code that declares the repositories for all the projects of
+         * the build, and makes Gradle fail if a project adds a repository on its own.
+         */
+        @Language("kotlin")
+        private val prohibitingProjectRepositories = """
+            |
+            |dependencyResolutionManagement {
+            |    repositoriesMode = RepositoriesMode.FAIL_ON_PROJECT_REPOS
+            |    $repos
             |}
             |""".trimMargin()
 
@@ -482,6 +503,22 @@ internal class CoreJvmPluginIgTest {
         result.output shouldContain "\ntestCompileClasspath=io.spine.tools:client-testlib:"
         result.output shouldNotContain "\ncompileClasspath=io.spine.tools:client-testlib:"
         result.output shouldNotContain "=io.spine:spine-server:"
+    }
+
+    @Test
+    fun `add no repositories, if the build prohibits project repositories`(
+        @TempDir projectDir: File
+    ) {
+        val settings = settingsWithRepositories + prohibitingProjectRepositories
+        val project = GradleProject.setupAt(projectDir)
+            .withSharedTestKitDirectory()
+            .addFile("settings.gradle.kts", settings.lines())
+            .addFile("build.gradle.kts", (buildFileWithoutRepositories + selectingClient).lines())
+            .create()
+
+        val result = project.executeTask(TaskName.of(PRINT_DEPENDENCIES))
+
+        result.output shouldContain "\ncompileClasspath=io.spine:spine-client:"
     }
 
     /**

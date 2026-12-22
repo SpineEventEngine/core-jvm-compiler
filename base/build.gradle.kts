@@ -91,10 +91,6 @@ dependencies {
 
     testImplementation(TestLib.lib)
     testImplementation(gradleTestKit())
-    testImplementation(gradleKotlinDsl())?.because(
-        "Production code uses Gradle Kotlin DSL extensions (e.g. in `ModuleOptions`)," +
-                " which are `compileOnly` and thus needed on the test runtime classpath."
-    )
     testImplementation(ToolBase.pluginTestlib)
     testFixturesImplementation(Logging.testLib)?.because(
         "Because we need `tapConsole`."
