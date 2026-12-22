@@ -211,8 +211,6 @@ internal class CoreJvmPluginIgTest {
         /**
          * The build script code that selects the `CLIENT` module kind, and registers
          * the task printing the resolved artifacts of the compilation classpaths.
-         *
-         * `CLIENT` is used because `SERVER` is the default.
          */
         @Language("kotlin")
         private val selectingClient = """

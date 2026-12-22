@@ -25,10 +25,15 @@ import org.gradle.kotlin.dsl.repositories
  */
 public abstract class ModuleOptions @Inject constructor(private val project: Project) {
 
+    /**
+     * The kind of the module, which selects the CoreJvm library to add to
+     * the `implementation` configuration, and the test library for `testImplementation`.
+     *
+     * There is no default value. If the kind is not set, no dependencies are added.
+     */
     public val kind: Property<ModuleKind> = project.objects.property(ModuleKind::class.java)
 
     init {
-        kind.convention(ModuleKind.SERVER)
         addRepositories()
         project.afterEvaluate {
             applyDependencies()
@@ -44,7 +49,8 @@ public abstract class ModuleOptions @Inject constructor(private val project: Pro
     }
 
     private fun applyDependencies() {
-        val (library, testLibrary) = when (kind.get()) {
+        val kind = kind.orNull ?: return
+        val (library, testLibrary) = when (kind) {
             ModuleKind.SERVER -> CoreJvm.server to CoreJvm.serverTestLib
             ModuleKind.CLIENT -> CoreJvm.client to CoreJvm.clientTestLib
         }

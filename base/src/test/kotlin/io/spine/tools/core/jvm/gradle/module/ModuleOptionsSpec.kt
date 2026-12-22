@@ -14,6 +14,7 @@
 
 package io.spine.tools.core.jvm.gradle.module
 
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.nulls.shouldNotBeNull
@@ -45,8 +46,16 @@ internal class ModuleOptionsSpec {
     }
 
     @Test
-    fun `use the 'SERVER' module kind by default`() {
-        options.module.kind.get() shouldBe ModuleKind.SERVER
+    fun `have no module kind by default`() {
+        options.module.kind.isPresent shouldBe false
+    }
+
+    @Test
+    fun `add no dependencies if the module kind is not set`() {
+        options.module.shouldNotBeNull()
+        (project as ProjectInternal).evaluate()
+        dependenciesOf("implementation").shouldBeEmpty()
+        dependenciesOf("testImplementation").shouldBeEmpty()
     }
 
     @Test
@@ -75,7 +84,7 @@ internal class ModuleOptionsSpec {
 
     @Test
     fun `add the server and its test library for the 'SERVER' module kind`() {
-        options.module.shouldNotBeNull()
+        options.module.kind.set(ModuleKind.SERVER)
         (project as ProjectInternal).evaluate()
         dependenciesOf("implementation") shouldContain CoreJvm.server.artifact.coordinates
         dependenciesOf("testImplementation") shouldContainExactly
