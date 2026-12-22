@@ -20,7 +20,11 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import io.spine.tools.core.jvm.gradle.Compiler
-import io.spine.tools.core.jvm.gradle.module.ArtifactRegistry
+import io.spine.tools.core.jvm.gradle.given.PluginByIdBuild.buildFileApplyingPluginById
+import io.spine.tools.core.jvm.gradle.given.PluginByIdBuild.coreJvmVersion
+import io.spine.tools.core.jvm.gradle.given.PluginByIdBuild.protobufJava
+import io.spine.tools.core.jvm.gradle.given.PluginByIdBuild.repos
+import io.spine.tools.core.jvm.gradle.given.PluginByIdBuild.settingsWithRepositories
 import io.spine.tools.core.jvm.gradle.plugins.CompilerConfigPlugin.Companion.WRITE_COMPILER_PLUGINS_SETTINGS
 import io.spine.tools.core.jvm.gradle.plugins.CoreJvmCompilerPlugins.API_ANNOTATIONS
 import io.spine.tools.core.jvm.gradle.plugins.CoreJvmCompilerPlugins.APP_QUERY
@@ -46,29 +50,6 @@ internal class CoreJvmPluginIgTest {
 
     companion object {
 
-        private const val PROTOBUF_VERSION_PROPERTY = "protobuf.version"
-
-        /**
-         * The Protobuf runtime coordinate pinned by the fixtures.
-         *
-         * The version arrives through a system property set by the `test` task
-         * in `gradle-plugin/build.gradle.kts`. Reading it unchecked would put
-         * the literal `null` into the generated script, and the TestKit build
-         * would fail on a coordinate that says nothing about the cause.
-         */
-        private val protobufJava: String =
-            checkNotNull(System.getProperty(PROTOBUF_VERSION_PROPERTY)) {
-                "System property `$PROTOBUF_VERSION_PROPERTY` is not set."
-            }.let { "com.google.protobuf:protobuf-java:$it" }
-
-        val repos = """
-            |repositories {
-            |    mavenLocal()
-            |    maven { url = uri("${ArtifactRegistry.releases}") }
-            |    maven { url = uri("${ArtifactRegistry.snapshots}") }
-            |    mavenCentral()
-            |}""".trimMargin()
-
         @Language("kotlin")
         private val buildscriptWithFullClasspath = """
             |buildscript {
@@ -81,22 +62,6 @@ internal class CoreJvmPluginIgTest {
             |    }
             |    dependencies {
             |        classpath("${Meta.artifact.coordinates}")
-            |        classpath("${Compiler.pluginLib.artifact.coordinates}")
-            |    }
-            |}
-            |""".trimMargin()
-
-        @Language("kotlin")
-        private val buildscriptWithShortClasspath = """
-            |buildscript {
-            |    $repos
-            |    configurations.all {
-            |        // Pinned by the test, not by a consumer: this fixture
-            |        // stands in for a published artifact, and the pin keeps
-            |        // the plugin classpath off the pre-refresh runtime.
-            |        resolutionStrategy.force("$protobufJava")
-            |    }
-            |    dependencies {
             |        classpath("${Compiler.pluginLib.artifact.coordinates}")
             |    }
             |}
@@ -188,43 +153,17 @@ internal class CoreJvmPluginIgTest {
             |""".trimMargin()
 
         /**
-         * The build file of a project that applies the CoreJvm Gradle Plugin by its ID.
-         */
-        @Language("kotlin")
-        private val buildFileApplyingPluginById = buildscriptWithShortClasspath + """
-            |plugins {
-            |    java
-            |    kotlin("jvm").version("${KotlinGradlePlugin.version}")
-            |    id("${ProtobufGradlePlugin.id}") version "${ProtobufGradlePlugin.version}"
-            |    id("${KspGradlePlugin.id}") version "${KspGradlePlugin.version}"
-            |    id("io.spine.core-jvm") version "${Meta.artifact.version}"
-            |}
-            |
-            |group = "io.spine.tools.tests"
-            |version = "1.0.0-SNAPSHOT"
-            |
-            |$repos
-            |""".trimMargin()
-
-        private const val CORE_JVM_VERSION_PROPERTY = "core-jvm.version"
-
-        /**
          * The build script code that adds the dependency on the CoreJvm server.
          *
          * The dependency goes to the compiled code only. The server in the classpath of
          * KSP processors is the one that the published plugin adds.
          */
-        private val dependingOnServer: String by lazy {
-            val version = checkNotNull(System.getProperty(CORE_JVM_VERSION_PROPERTY)) {
-                "System property `$CORE_JVM_VERSION_PROPERTY` is not set."
-            }
-            """
+        private val dependingOnServer = """
             |
             |dependencies {
-            |    implementation("io.spine:spine-server:$version")
+            |    implementation("io.spine:spine-server:$coreJvmVersion")
             |}
             |""".trimMargin()
-        }
 
         /**
          * The build script code that forces an older server in the classpath of
@@ -284,27 +223,6 @@ internal class CoreJvmPluginIgTest {
         private val settingsFile = """
             |rootProject.name = "core-jvm-plugin-ig-test"
         """.trimMargin()
-
-        /**
-         * The settings file of a project that applies the CoreJvm Gradle Plugin by its ID.
-         *
-         * Maven Local goes first because the version under test is published only there.
-         * If another repository went first and failed to respond, Gradle would report
-         * the plugin as not found without looking into Maven Local.
-         */
-        @Language("kotlin")
-        val settingsWithRepositories = """
-            |rootProject.name = "core-jvm-plugin-ig-test"
-            |pluginManagement {
-            |    repositories {
-            |        mavenLocal()
-            |        gradlePluginPortal()
-            |        maven { url = uri("${ArtifactRegistry.releases}") }
-            |        maven { url = uri("${ArtifactRegistry.snapshots}") }
-            |        mavenCentral()
-            |    }
-            |}
-            |""".trimMargin()
     }
 
     @Test
