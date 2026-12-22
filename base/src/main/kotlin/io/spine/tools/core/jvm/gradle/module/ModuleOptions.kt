@@ -28,10 +28,11 @@ public abstract class ModuleOptions @Inject constructor(private val project: Pro
      * The kind of the module, which selects the CoreJvm library to add to
      * the `implementation` configuration, and the test library for `testImplementation`.
      *
-     * There is no default value.
+     * There is no default value. If the kind is set several times, the last one is used.
      *
-     * If the build does not use the repositories declared by projects, as with
-     * the `PREFER_SETTINGS` and `FAIL_ON_PROJECT_REPOS` modes of Gradle, declare
+     * The libraries are resolved from the Spine repositories, which the Spine root plugin
+     * adds to the project. If the build ignores or prohibits project repositories
+     * (the `PREFER_SETTINGS` and `FAIL_ON_PROJECT_REPOS` modes of Gradle), declare
      * the Spine repositories in the settings file.
      *
      * ## When the kind is not set
