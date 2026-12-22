@@ -49,7 +49,6 @@ artifactMeta {
 
 dependencies {
     compileOnlyApi(gradleApi())
-    compileOnlyApi(gradleKotlinDsl())
 
     val apiDeps = arrayOf(
         Compiler.api,
