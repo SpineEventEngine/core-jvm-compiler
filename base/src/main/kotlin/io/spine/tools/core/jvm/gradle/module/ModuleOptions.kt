@@ -30,6 +30,10 @@ public abstract class ModuleOptions @Inject constructor(private val project: Pro
      *
      * There is no default value.
      *
+     * If the build does not use the repositories declared by projects, as with
+     * the `PREFER_SETTINGS` and `FAIL_ON_PROJECT_REPOS` modes of Gradle, declare
+     * the Spine repositories in the settings file.
+     *
      * ## When the kind is not set
      *
      * Neither a CoreJvm library nor its test library is added to the module. This suits

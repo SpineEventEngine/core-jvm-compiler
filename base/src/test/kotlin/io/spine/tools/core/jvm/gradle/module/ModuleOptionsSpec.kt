@@ -80,6 +80,27 @@ internal class ModuleOptionsSpec {
     }
 
     @Test
+    fun `set the 'SERVER' module kind via the 'server' shortcut`() {
+        options.server()
+        options.module.kind.get() shouldBe ModuleKind.SERVER
+    }
+
+    @Test
+    fun `set the 'CLIENT' module kind via the 'client' shortcut`() {
+        options.client()
+        options.module.kind.get() shouldBe ModuleKind.CLIENT
+    }
+
+    @Test
+    fun `use the module kind set last`() {
+        options.server()
+        options.client()
+        (project as ProjectInternal).evaluate()
+        dependenciesOf("implementation") shouldContainExactly
+                listOf(CoreJvm.client.artifact.coordinates)
+    }
+
+    @Test
     fun `add the server and its test library for the 'SERVER' module kind`() {
         options.module.kind.set(ModuleKind.SERVER)
         (project as ProjectInternal).evaluate()

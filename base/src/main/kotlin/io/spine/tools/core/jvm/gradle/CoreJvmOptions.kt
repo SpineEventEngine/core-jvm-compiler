@@ -16,6 +16,7 @@ package io.spine.tools.core.jvm.gradle
 
 import io.spine.tools.compiler.jvm.style.JavaCodeStyle
 import io.spine.tools.compiler.jvm.style.javaCodeStyleDefaults
+import io.spine.tools.core.jvm.gradle.module.ModuleKind
 import io.spine.tools.core.jvm.gradle.module.ModuleOptions
 import io.spine.tools.core.jvm.gradle.settings.CoreJvmCompilerSettings
 import io.spine.tools.java.fs.DefaultJavaPaths
@@ -92,6 +93,26 @@ public abstract class CoreJvmOptions {
      */
     public fun module(action: Action<ModuleOptions>) {
         action.execute(module)
+    }
+
+    /**
+     * Makes this module a server.
+     *
+     * This is a shortcut for setting [module.kind][ModuleOptions.kind]
+     * to [ModuleKind.SERVER].
+     */
+    public fun server() {
+        module.kind.set(ModuleKind.SERVER)
+    }
+
+    /**
+     * Makes this module a client.
+     *
+     * This is a shortcut for setting [module.kind][ModuleOptions.kind]
+     * to [ModuleKind.CLIENT].
+     */
+    public fun client() {
+        module.kind.set(ModuleKind.CLIENT)
     }
 
     /**

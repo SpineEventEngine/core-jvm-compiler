@@ -188,8 +188,8 @@ internal class CoreJvmPluginIgTest {
             |""".trimMargin()
 
         /**
-         * The build file that applies the CoreJvm Gradle Plugin by its ID, and does not
-         * declare repositories of the project.
+         * The build file that applies the CoreJvm Gradle Plugin by its ID and declares
+         * no project repositories.
          */
         @Language("kotlin")
         private val buildFileWithoutRepositories = buildscriptWithShortClasspath + """
@@ -217,8 +217,7 @@ internal class CoreJvmPluginIgTest {
         private const val PRINT_DEPENDENCIES = "printDependencies"
 
         /**
-         * The build script code that selects the `CLIENT` module kind, and registers
-         * the task printing the resolved artifacts of the compilation classpaths.
+         * The build script code that selects the `CLIENT` module kind.
          */
         @Language("kotlin")
         private val selectingClient = """
@@ -230,6 +229,14 @@ internal class CoreJvmPluginIgTest {
             |        }
             |    }
             |}
+            |""".trimMargin()
+
+        /**
+         * The build script code that registers the task printing the resolved artifacts of
+         * the compilation classpaths.
+         */
+        @Language("kotlin")
+        private val printingDependencies = """
             |
             |tasks.register("$PRINT_DEPENDENCIES") {
             |    doLast {
@@ -243,8 +250,8 @@ internal class CoreJvmPluginIgTest {
             |""".trimMargin()
 
         /**
-         * The settings script code that declares the repositories for all the projects of
-         * the build, and makes Gradle fail if a project adds a repository on its own.
+         * The settings script code that declares the repositories for all projects of
+         * the build and makes Gradle fail if a project adds its own.
          */
         @Language("kotlin")
         private val prohibitingProjectRepositories = """
@@ -491,10 +498,11 @@ internal class CoreJvmPluginIgTest {
 
     @Test
     fun `configure the module kind in nested blocks`(@TempDir projectDir: File) {
+        val buildFile = buildFileApplyingPluginById + selectingClient + printingDependencies
         val project = GradleProject.setupAt(projectDir)
             .withSharedTestKitDirectory()
             .addFile("settings.gradle.kts", settingsWithRepositories.lines())
-            .addFile("build.gradle.kts", (buildFileApplyingPluginById + selectingClient).lines())
+            .addFile("build.gradle.kts", buildFile.lines())
             .create()
 
         val result = project.executeTask(TaskName.of(PRINT_DEPENDENCIES))
@@ -510,15 +518,17 @@ internal class CoreJvmPluginIgTest {
         @TempDir projectDir: File
     ) {
         val settings = settingsWithRepositories + prohibitingProjectRepositories
+        val buildFile = buildFileWithoutRepositories +
+                "\nspine.coreJvm.server()\n" + printingDependencies
         val project = GradleProject.setupAt(projectDir)
             .withSharedTestKitDirectory()
             .addFile("settings.gradle.kts", settings.lines())
-            .addFile("build.gradle.kts", (buildFileWithoutRepositories + selectingClient).lines())
+            .addFile("build.gradle.kts", buildFile.lines())
             .create()
 
         val result = project.executeTask(TaskName.of(PRINT_DEPENDENCIES))
 
-        result.output shouldContain "\ncompileClasspath=io.spine:spine-client:"
+        result.output shouldContain "\ncompileClasspath=io.spine:spine-server:"
     }
 
     /**
