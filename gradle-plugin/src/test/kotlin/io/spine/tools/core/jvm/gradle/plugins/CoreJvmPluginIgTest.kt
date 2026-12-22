@@ -206,6 +206,34 @@ internal class CoreJvmPluginIgTest {
             |$repos
             |""".trimMargin()
 
+        private const val PRINT_DEPENDENCIES = "printDependencies"
+
+        /**
+         * The build script code that selects the `CLIENT` module kind, and registers
+         * the task printing the dependencies declared by the project.
+         *
+         * `CLIENT` is used because `SERVER` is the default.
+         */
+        @Language("kotlin")
+        private val selectingClient = """
+            |
+            |spine {
+            |    coreJvm {
+            |        module {
+            |            kind = io.spine.tools.core.jvm.gradle.module.ModuleKind.CLIENT
+            |        }
+            |    }
+            |}
+            |
+            |tasks.register("$PRINT_DEPENDENCIES") {
+            |    doLast {
+            |        configurations.implementation.get().dependencies.forEach {
+            |            println("declared=" + it.group + ":" + it.name)
+            |        }
+            |    }
+            |}
+            |""".trimMargin()
+
         private const val CORE_JVM_VERSION_PROPERTY = "core-jvm.version"
 
         /**
@@ -438,6 +466,20 @@ internal class CoreJvmPluginIgTest {
         val generatedFiles = projectDir.resolve("build").walk().map { it.name }.toList()
         generatedFiles shouldContainAll
                 listOf("${SERVICE_NAME}Grpc.java", "${OUTER_CLASS_NAME}GrpcKt.kt")
+    }
+
+    @Test
+    fun `configure the module kind in nested blocks`(@TempDir projectDir: File) {
+        val project = GradleProject.setupAt(projectDir)
+            .withSharedTestKitDirectory()
+            .addFile("settings.gradle.kts", settingsWithRepositories.lines())
+            .addFile("build.gradle.kts", (buildFileApplyingPluginById + selectingClient).lines())
+            .create()
+
+        val result = project.executeTask(TaskName.of(PRINT_DEPENDENCIES))
+
+        result.output shouldContain "declared=io.spine:spine-client"
+        result.output shouldNotContain "declared=io.spine:spine-server"
     }
 
     /**
