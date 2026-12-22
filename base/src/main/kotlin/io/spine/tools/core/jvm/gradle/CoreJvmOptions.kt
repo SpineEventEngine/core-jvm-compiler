@@ -75,7 +75,9 @@ public abstract class CoreJvmOptions {
     }
 
     /**
-     * Injects the dependency to the given project.
+     * Sets the project to which the CoreJvm Gradle Plugin is applied.
+     *
+     * Must be called before [server], [client], or [compiler] is used.
      */
     public fun injectProject(project: Project) {
         this.project = project

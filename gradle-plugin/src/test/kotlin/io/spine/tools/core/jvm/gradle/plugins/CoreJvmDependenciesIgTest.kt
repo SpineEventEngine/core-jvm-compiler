@@ -64,7 +64,7 @@ internal class CoreJvmDependenciesIgTest {
         }
 
         /**
-         * The settings which forbid projects to declare repositories.
+         * The settings that forbid projects to declare repositories.
          */
         @Language("kotlin")
         private val settingsForbiddingProjectRepositories = settingsWithRepositories + """
@@ -112,7 +112,7 @@ internal class CoreJvmDependenciesIgTest {
         val output = projectDir.printClasspaths("")
 
         val artifacts = output.artifactsOf(COMPILE) + output.artifactsOf(TEST_COMPILE)
-        // Make sure that the output has the artifacts which the plugin always adds.
+        // Make sure that the output has the artifacts that the plugin always adds.
         artifacts.map { it.artifactName() } shouldContain "spine-time"
         artifacts.filter {
             it.artifactName() in setOf(server, client, serverTestLib, clientTestLib)

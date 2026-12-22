@@ -38,7 +38,7 @@ To use another version of the library, replace it for all its artifacts:
 
 ```kotlin
 val coreJvmArtifacts = setOf(
-    "spine-core", "spine-client", "spine-server",
+    "spine-core", "spine-client", "spine-server", "spine-server-otel",
     "core-testlib", "client-testlib", "server-testlib"
 )
 configurations.all {
@@ -49,6 +49,8 @@ configurations.all {
     }
 }
 ```
+
+An older version of the server may turn off the compile-time check of receptors.
 
 The plugin adds the Maven repositories with Spine artifacts to the project. If the settings file
 sets `repositoriesMode` to a value other than `PREFER_PROJECT`, declare the repositories in

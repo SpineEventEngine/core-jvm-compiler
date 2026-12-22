@@ -2,8 +2,9 @@
 slug: core-jvm-dependency-dsl
 branch: claude/server-client-dsl-c4b8c8
 owner: claude
-status: in-progress
+status: in-review
 started: 2026-12-22
+pr: https://github.com/SpineEventEngine/core-jvm-compiler/pull/158
 related-memories:
   - igtest-stale-plugins
   - igtest-maven-local-priority
@@ -139,10 +140,10 @@ script, because the DSL does not exist yet.
       the `eachDependency` example. KDoc of the new members covers the added artifacts and
       configurations.
 - [x] `docs/project.md`: mention the dependency DSL in the description of `base`.
-- [ ] Run `./gradlew build` and the `tests` build (done), then the `pre-pr` skill. Before trusting
+- [x] Run `./gradlew build` and the `tests` build, then the `pre-pr` skill. Before trusting
       the integration tests, confirm that they run the plugin built from this branch
       (see `igtest-stale-plugins`).
-- [ ] Describe the breaking change in the PR, with the replacement:
+- [x] Describe the breaking change in the PR, with the replacement:
       `module.kind.set(ModuleKind.SERVER)` becomes `server()`, and `CLIENT` becomes `client()`.
 
 ## Release order
@@ -168,4 +169,4 @@ Users get a new CoreJvm version through this DSL only after a plugin release. Fo
   Updated the README and test items accordingly. Still awaiting approval.
 - 2026-12-22 — approved by the user, executing.
 - 2026-12-22 — implemented; `./gradlew build dokkaGenerate`, including the `tests` build, passes.
-  Remaining: commits, `pre-pr`, and the PR.
+- 2026-12-22 — `pre-pr` passed, PR opened, reviewer suggestions on the docs applied.
