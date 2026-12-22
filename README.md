@@ -34,7 +34,8 @@ dependencies {
 }
 ```
 
-To use another version of the library, replace it for all its artifacts:
+To use another version of the library, replace it for every artifact of the library that the project
+uses. Extend the list below if you add other artifacts:
 
 ```kotlin
 val coreJvmArtifacts = setOf(
