@@ -15,6 +15,7 @@
 package io.spine.tools.core.jvm.gradle.module
 
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.spine.tools.core.jvm.gradle.CoreJvm
@@ -37,8 +38,8 @@ internal class ModuleOptionsSpec {
     @BeforeEach
     fun createOptions() {
         project = newProject()
-        // The `implementation` configuration must exist when `ModuleOptions`
-        // adds the dependency on project evaluation.
+        // The configurations for the dependencies must exist when `ModuleOptions`
+        // adds the dependencies on project evaluation.
         project.pluginManager.apply("java")
         options = project.createCoreJvmOptions()
     }
@@ -73,26 +74,30 @@ internal class ModuleOptionsSpec {
     }
 
     @Test
-    fun `add the 'spine-server' dependency for the 'SERVER' module kind`() {
+    fun `add the server and its test library for the 'SERVER' module kind`() {
         options.module.shouldNotBeNull()
         (project as ProjectInternal).evaluate()
-        implementationDependencies() shouldContain CoreJvm.server.artifact.coordinates
+        dependenciesOf("implementation") shouldContain CoreJvm.server.artifact.coordinates
+        dependenciesOf("testImplementation") shouldContainExactly
+                listOf(CoreJvm.serverTestLib.artifact.coordinates)
     }
 
     @Test
-    fun `add the 'spine-client' dependency for the 'CLIENT' module kind`() {
+    fun `add the client and its test library for the 'CLIENT' module kind`() {
         options.module.kind.set(ModuleKind.CLIENT)
         (project as ProjectInternal).evaluate()
-        implementationDependencies() shouldContain CoreJvm.client.artifact.coordinates
+        dependenciesOf("implementation") shouldContain CoreJvm.client.artifact.coordinates
+        dependenciesOf("testImplementation") shouldContainExactly
+                listOf(CoreJvm.clientTestLib.artifact.coordinates)
     }
 
     /**
      * Obtains Maven coordinates of the dependencies added to
-     * the `implementation` configuration of the [project].
+     * the given [configuration] of the [project].
      */
-    private fun implementationDependencies(): List<String> =
+    private fun dependenciesOf(configuration: String): List<String> =
         project.configurations
-            .getByName("implementation")
+            .getByName(configuration)
             .dependencies
             .map { "${it.group}:${it.name}:${it.version}" }
 }

@@ -210,7 +210,9 @@ internal class CoreJvmPluginIgTest {
 
         /**
          * The build script code that selects the `CLIENT` module kind, and registers
-         * the task printing the dependencies declared by the project.
+         * the task printing the resolved artifacts for compiling the tests.
+         *
+         * This classpath also has the artifacts of the `implementation` configuration.
          *
          * `CLIENT` is used because `SERVER` is the default.
          */
@@ -227,9 +229,9 @@ internal class CoreJvmPluginIgTest {
             |
             |tasks.register("$PRINT_DEPENDENCIES") {
             |    doLast {
-            |        configurations.implementation.get().dependencies.forEach {
-            |            println("declared=" + it.group + ":" + it.name)
-            |        }
+            |        configurations.testCompileClasspath.get()
+            |            .resolvedConfiguration.resolvedArtifacts
+            |            .forEach { println("resolved=" + it.moduleVersion.id) }
             |    }
             |}
             |""".trimMargin()
@@ -478,8 +480,9 @@ internal class CoreJvmPluginIgTest {
 
         val result = project.executeTask(TaskName.of(PRINT_DEPENDENCIES))
 
-        result.output shouldContain "declared=io.spine:spine-client"
-        result.output shouldNotContain "declared=io.spine:spine-server"
+        result.output shouldContain "resolved=io.spine:spine-client:"
+        result.output shouldContain "resolved=io.spine.tools:client-testlib:"
+        result.output shouldNotContain "resolved=io.spine:spine-server:"
     }
 
     /**
