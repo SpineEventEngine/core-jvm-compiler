@@ -1,25 +1,33 @@
 /*
- * Copyright 2026 CodeMatters, Lda.
+ * Copyright 2026, TeamDev. All rights reserved.
  *
- * Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file
- * except in compliance with the License. You may obtain a copy of the License at
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
  *
  * https://www.apache.org/licenses/LICENSE-2.0
  *
- * Unless required by applicable law or agreed to in writing, software distributed under
- * the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
- * either express or implied. See the License for the specific language governing permissions
- * and limitations under the License.
+ * Redistribution and use in source and/or binary forms, with or without
+ * modification, must retain the above copyright notice and the following
+ * disclaimer.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+ * "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+ * LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+ * A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+ * OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+ * SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+ * LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+ * DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+ * THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+ * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+ * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
 package io.spine.tools.core.jvm.gradle
 
-import io.kotest.matchers.collections.shouldBeEmpty
-import io.kotest.matchers.collections.shouldContainExactly
-import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
-import io.kotest.matchers.string.shouldNotBeEmpty
 import io.spine.annotation.Beta
 import io.spine.annotation.Experimental
 import io.spine.annotation.Internal
@@ -27,7 +35,6 @@ import io.spine.annotation.SPI
 import io.spine.tools.compiler.jvm.style.javaCodeStyleDefaults
 import io.spine.tools.core.jvm.gradle.given.createCoreJvmOptions
 import io.spine.tools.core.jvm.gradle.given.newProject
-import org.gradle.api.Project
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
@@ -108,94 +115,4 @@ internal class CoreJvmOptionsSpec {
             options.annotation.types.internal.get() shouldBe "custom.Internal"
         }
     }
-
-    @Nested inner class
-    `add dependencies on the CoreJvm library` {
-
-        private lateinit var project: Project
-
-        @BeforeEach
-        fun createJavaProject() {
-            project = newProject()
-            project.pluginManager.apply("java")
-            options = project.createCoreJvmOptions()
-            options.injectProject(project)
-        }
-
-        @Test
-        fun `for a server, with its test library`() {
-            options.server()
-
-            project.implementation() shouldContainExactly listOf(serverLib)
-            project.testImplementation() shouldContainExactly listOf(serverTestLib)
-        }
-
-        @Test
-        fun `for a client, with its test library`() {
-            options.client()
-
-            project.implementation() shouldContainExactly listOf(clientLib)
-            project.testImplementation() shouldContainExactly listOf(clientTestLib)
-        }
-
-        @Test
-        fun `for both a server and a client`() {
-            options.server()
-            options.client()
-
-            project.implementation() shouldContainExactlyInAnyOrder listOf(serverLib, clientLib)
-            project.testImplementation() shouldContainExactlyInAnyOrder
-                    listOf(serverTestLib, clientTestLib)
-        }
-
-        @Test
-        fun `once, if requested repeatedly`() {
-            options.server()
-            options.server()
-
-            project.implementation() shouldContainExactly listOf(serverLib)
-            project.testImplementation() shouldContainExactly listOf(serverTestLib)
-        }
-
-        @Test
-        fun `only when requested`() {
-            options.libraryVersion.shouldNotBeEmpty()
-
-            project.implementation().shouldBeEmpty()
-            project.testImplementation().shouldBeEmpty()
-        }
-
-        @Test
-        fun `without adding repositories`() {
-            // `RootPlugin` applied to the project may have added its own.
-            val before = project.repositories.toList()
-
-            options.server()
-            options.client()
-
-            project.repositories.toList() shouldContainExactly before
-        }
-
-        private val serverLib = "io.spine:spine-server:${CoreJvm.version}"
-        private val clientLib = "io.spine:spine-client:${CoreJvm.version}"
-        private val serverTestLib = "io.spine.tools:server-testlib:${CoreJvm.version}"
-        private val clientTestLib = "io.spine.tools:client-testlib:${CoreJvm.version}"
-    }
-
-    @Test
-    fun `expose the version of the CoreJvm library`() {
-        options.libraryVersion shouldBe CoreJvm.client.artifact.version
-    }
 }
-
-private fun Project.implementation(): List<String> = dependenciesOf("implementation")
-
-private fun Project.testImplementation(): List<String> = dependenciesOf("testImplementation")
-
-/**
- * Obtains Maven coordinates of the dependencies declared in the given [configuration].
- */
-private fun Project.dependenciesOf(configuration: String): List<String> =
-    configurations.getByName(configuration)
-        .dependencies
-        .map { "${it.group}:${it.name}:${it.version}" }

@@ -26,9 +26,8 @@ The repo is a multi-module Gradle build
   plugins from the feature modules; `CompilerConfigPlugin` adds it to
   the Compiler classpath. The POM of `gradle-plugin` depends on it.
 - `base` — shared infrastructure: compiler settings DSL
-  (`CoreJvmCompilerSettings`), Gradle extensions, the DSL for adding
-  CoreJvm dependencies (`CoreJvmOptions`), and `testFixtures` used by
-  feature-module tests.
+  (`CoreJvmCompilerSettings`), Gradle extensions, and `testFixtures`
+  used by feature-module tests.
 - `annotation` — generates Spine API-level annotations
   (`@Internal`, `@SPI`, `@Beta`, `@Experimental`).
 - `entity` — entity state code generation (columns, queries).
