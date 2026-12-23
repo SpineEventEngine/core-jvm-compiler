@@ -14,13 +14,14 @@
 
 package io.spine.tools.core.jvm.gradle.plugins
 
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import io.spine.tools.core.jvm.gradle.Compiler
-import io.spine.tools.core.jvm.gradle.module.ArtifactRegistry
+import io.spine.tools.core.jvm.gradle.given.ArtifactRegistry
 import io.spine.tools.core.jvm.gradle.plugins.CompilerConfigPlugin.Companion.WRITE_COMPILER_PLUGINS_SETTINGS
 import io.spine.tools.core.jvm.gradle.plugins.CoreJvmCompilerPlugins.API_ANNOTATIONS
 import io.spine.tools.core.jvm.gradle.plugins.CoreJvmCompilerPlugins.APP_QUERY
@@ -144,12 +145,22 @@ internal class CoreJvmPluginIgTest {
         @Language("kotlin")
         private val enablingGrpc = """
             |
-            |val spine = extensions.getByName("spine") as ExtensionAware
-            |val coreJvm = spine.extensions
-            |    .getByType<io.spine.tools.core.jvm.gradle.CoreJvmOptions>()
-            |(coreJvm as ExtensionAware).extensions
-            |    .getByType<io.spine.tools.core.jvm.grpc.gradle.GrpcSettings>()
-            |    .enabled.set(true)
+            |spine {
+            |    coreJvm {
+            |        grpc {
+            |            enabled = true
+            |        }
+            |    }
+            |}
+            |""".trimMargin()
+
+        /**
+         * The build script code that makes the CoreJvm Gradle Plugin add no CoreJvm libraries.
+         */
+        @Language("kotlin")
+        private val discardingModuleKind = """
+            |
+            |spine.coreJvm.module.kind.unsetConvention()
             |""".trimMargin()
 
         /**
@@ -188,10 +199,11 @@ internal class CoreJvmPluginIgTest {
             |""".trimMargin()
 
         /**
-         * The build file of a project that applies the CoreJvm Gradle Plugin by its ID.
+         * The build file that applies the CoreJvm Gradle Plugin by its ID and declares
+         * no project repositories.
          */
         @Language("kotlin")
-        private val buildFileApplyingPluginById = buildscriptWithShortClasspath + """
+        private val buildFileWithoutRepositories = buildscriptWithShortClasspath + """
             |plugins {
             |    java
             |    kotlin("jvm").version("${KotlinGradlePlugin.version}")
@@ -202,11 +214,82 @@ internal class CoreJvmPluginIgTest {
             |
             |group = "io.spine.tools.tests"
             |version = "1.0.0-SNAPSHOT"
+            |""".trimMargin()
+
+        /**
+         * The build file of a project that applies the CoreJvm Gradle Plugin by its ID.
+         */
+        @Language("kotlin")
+        private val buildFileApplyingPluginById = buildFileWithoutRepositories + """
             |
             |$repos
             |""".trimMargin()
 
+        private const val PRINT_DEPENDENCIES = "printDependencies"
+
+        /**
+         * The build script code that selects the `CLIENT` module kind.
+         */
+        @Language("kotlin")
+        private val selectingClient = """
+            |
+            |spine {
+            |    coreJvm {
+            |        module {
+            |            kind = io.spine.tools.core.jvm.gradle.module.ModuleKind.CLIENT
+            |        }
+            |    }
+            |}
+            |""".trimMargin()
+
+        /**
+         * The build script code that registers the task printing the resolved artifacts of
+         * the compilation classpaths, and the dependencies declared directly in
+         * the `implementation` configuration.
+         *
+         * The declared dependencies tell what the CoreJvm Gradle Plugin adds. The classpath of
+         * a server module has the CoreJvm client too, because the server depends on it.
+         */
+        @Language("kotlin")
+        private val printingDependencies = """
+            |
+            |tasks.register("$PRINT_DEPENDENCIES") {
+            |    doLast {
+            |        listOf("compileClasspath", "testCompileClasspath").forEach { name ->
+            |            configurations.getByName(name)
+            |                .resolvedConfiguration.resolvedArtifacts
+            |                .forEach { println(name + "=" + it.moduleVersion.id) }
+            |        }
+            |        configurations.getByName("implementation").dependencies
+            |            .forEach { println("implementation=" + it.group + ":" + it.name) }
+            |    }
+            |}
+            |""".trimMargin()
+
+        /**
+         * The settings script code that declares the repositories for all projects of
+         * the build and makes Gradle fail if a project adds its own.
+         */
+        @Language("kotlin")
+        private val prohibitingProjectRepositories = """
+            |
+            |dependencyResolutionManagement {
+            |    repositoriesMode = RepositoriesMode.FAIL_ON_PROJECT_REPOS
+            |    $repos
+            |}
+            |""".trimMargin()
+
         private const val CORE_JVM_VERSION_PROPERTY = "core-jvm.version"
+
+        /**
+         * The version of CoreJvm which the CoreJvm Gradle Plugin is built with, and adds to
+         * the projects.
+         */
+        private val coreJvmVersion: String by lazy {
+            checkNotNull(System.getProperty(CORE_JVM_VERSION_PROPERTY)) {
+                "System property `$CORE_JVM_VERSION_PROPERTY` is not set."
+            }
+        }
 
         /**
          * The build script code that adds the dependency on the CoreJvm server.
@@ -215,13 +298,10 @@ internal class CoreJvmPluginIgTest {
          * KSP processors is the one that the published plugin adds.
          */
         private val dependingOnServer: String by lazy {
-            val version = checkNotNull(System.getProperty(CORE_JVM_VERSION_PROPERTY)) {
-                "System property `$CORE_JVM_VERSION_PROPERTY` is not set."
-            }
             """
             |
             |dependencies {
-            |    implementation("io.spine:spine-server:$version")
+            |    implementation("io.spine:spine-server:$coreJvmVersion")
             |}
             |""".trimMargin()
         }
@@ -424,20 +504,89 @@ internal class CoreJvmPluginIgTest {
         annotationSettings.readText() shouldContain INTERNAL_METHOD_NAME
     }
 
+    /**
+     * Discards the module kind because the CoreJvm server brings the gRPC libraries too,
+     * and would hide their absence from the dependencies that enabling gRPC adds.
+     */
     @Test
-    fun `generate gRPC code, if gRPC is enabled`(@TempDir projectDir: File) {
+    fun `generate and compile gRPC code, if gRPC is enabled`(@TempDir projectDir: File) {
+        val buildFile = buildFileApplyingPluginById +
+                discardingModuleKind + enablingGrpc + printingDependencies
         val project = GradleProject.setupAt(projectDir)
             .withSharedTestKitDirectory()
             .addFile("settings.gradle.kts", settingsWithRepositories.lines())
-            .addFile("build.gradle.kts", (buildFileApplyingPluginById + enablingGrpc).lines())
+            .addFile("build.gradle.kts", buildFile.lines())
             .addFile("src/main/proto/given/grpc/ping.proto", serviceProto.lines())
             .create()
-        val task = TaskName.of("generateProto")
+        val task = TaskName.of("classes")
         project.executeTask(task)[task] shouldBe TaskOutcome.SUCCESS
 
         val generatedFiles = projectDir.resolve("build").walk().map { it.name }.toList()
         generatedFiles shouldContainAll
                 listOf("${SERVICE_NAME}Grpc.java", "${OUTER_CLASS_NAME}GrpcKt.kt")
+
+        val dependencies = project.executeTask(TaskName.of(PRINT_DEPENDENCIES)).output
+        dependencies shouldContain "\ncompileClasspath=io.grpc:grpc-stub:"
+        dependencies shouldNotContain "=io.spine:spine-server:"
+        dependencies shouldNotContain "=io.spine.tools:server-testlib:"
+    }
+
+    @Test
+    fun `make the module a server, if the build script does not set its kind`(
+        @TempDir projectDir: File
+    ) {
+        val buildFile = buildFileApplyingPluginById + printingDependencies
+        val project = GradleProject.setupAt(projectDir)
+            .withSharedTestKitDirectory()
+            .addFile("settings.gradle.kts", settingsWithRepositories.lines())
+            .addFile("build.gradle.kts", buildFile.lines())
+            .create()
+
+        val result = project.executeTask(TaskName.of(PRINT_DEPENDENCIES))
+
+        val lines = result.output.lines()
+        lines shouldContain "compileClasspath=io.spine:spine-server:$coreJvmVersion"
+        lines shouldContain "testCompileClasspath=io.spine.tools:server-testlib:$coreJvmVersion"
+        result.output shouldNotContain "\ncompileClasspath=io.spine.tools:server-testlib:"
+    }
+
+    @Test
+    fun `configure the module kind in nested blocks`(@TempDir projectDir: File) {
+        val buildFile = buildFileApplyingPluginById + selectingClient + printingDependencies
+        val project = GradleProject.setupAt(projectDir)
+            .withSharedTestKitDirectory()
+            .addFile("settings.gradle.kts", settingsWithRepositories.lines())
+            .addFile("build.gradle.kts", buildFile.lines())
+            .create()
+
+        val result = project.executeTask(TaskName.of(PRINT_DEPENDENCIES))
+
+        val lines = result.output.lines()
+        lines shouldContain "compileClasspath=io.spine:spine-client:$coreJvmVersion"
+        lines shouldContain "testCompileClasspath=io.spine.tools:client-testlib:$coreJvmVersion"
+        result.output shouldNotContain "\ncompileClasspath=io.spine.tools:client-testlib:"
+        result.output shouldNotContain "=io.spine:spine-server:"
+    }
+
+    @Test
+    fun `switch to a server without adding repositories, if the build prohibits them`(
+        @TempDir projectDir: File
+    ) {
+        val settings = settingsWithRepositories + prohibitingProjectRepositories
+        // The default kind is `SERVER`, so start with another one.
+        val buildFile = buildFileWithoutRepositories + selectingClient +
+                "\nspine.coreJvm.server()\n" + printingDependencies
+        val project = GradleProject.setupAt(projectDir)
+            .withSharedTestKitDirectory()
+            .addFile("settings.gradle.kts", settings.lines())
+            .addFile("build.gradle.kts", buildFile.lines())
+            .create()
+
+        val result = project.executeTask(TaskName.of(PRINT_DEPENDENCIES))
+
+        result.output shouldContain "\ncompileClasspath=io.spine:spine-server:"
+        result.output shouldContain "\nimplementation=io.spine:spine-server"
+        result.output shouldNotContain "\nimplementation=io.spine:spine-client"
     }
 
     /**

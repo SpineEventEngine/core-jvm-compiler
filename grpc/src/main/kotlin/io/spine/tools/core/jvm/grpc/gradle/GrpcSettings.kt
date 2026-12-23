@@ -30,6 +30,13 @@ public abstract class GrpcSettings @Inject public constructor(
     /**
      * Tells if the project to which the [GrpcCoreJvmPlugin] is applied
      * is going to have generated gRPC code.
+     *
+     * If `true`, the project also gets the gRPC libraries that the generated code needs
+     * to compile, whether or not the kind of the module is set.
+     * A gRPC transport, such as `grpc-netty`, is not added.
+     * If a project needs one, please add it to the dependencies of the project.
+     *
+     * The default value is `false`.
      */
     public abstract val enabled: Property<Boolean>
 
@@ -62,7 +69,9 @@ public abstract class GrpcSettings @Inject public constructor(
             }
             // Add dependencies in the scope of `generateProtoTasks` so that we add it
             // only when the project is evaluated, and we know the value of the `enabled` property.
-            project.dependencies.add("implementation", GrpcKotlin.stubLibrary.artifact.coordinates)
+            GrpcKotlin.libraries.forEach {
+                project.dependencies.add("implementation", it.artifact.coordinates)
+            }
         }
     }
 
