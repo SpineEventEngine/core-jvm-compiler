@@ -1,6 +1,9 @@
 ---
 name: plugin-maven-is-the-portal-upload
-description: `plugin-publish` uploads the `pluginMaven` publication, found by name; keep it in `gradle-plugin` and tune it, and try any change to it with `publishPlugins --validate-only` forced on, since snapshots never run that task.
+description: >-
+  `plugin-publish` uploads the `pluginMaven` publication, found by name; keep it in
+  `gradle-plugin` and tune it, and try any change to it with
+  `publishPlugins --validate-only` forced on, since snapshots never run that task.
 metadata:
   type: project
   since: 2026-12-23
@@ -29,5 +32,5 @@ After touching the publications of `gradle-plugin`, run
 `./gradlew :gradle-plugin:publishPlugins --validate-only -x checkCredentials -x test`
 with an init script that sets `enabled = true` on `publishPlugins` in
 `gradle.projectsEvaluated`. It must stop only at `Missing publishing keys`: only CI has
-the keys. Then compare the POMs of the plugin and its marker in Maven Local with
-the previous version's.
+the keys. `PluginPomSpec` and `PluginMarkerPomSpec` check the generated POMs; also
+compare the published files in Maven Local with the previous version's.
