@@ -14,6 +14,7 @@
 
 package io.spine.tools.core.jvm.gradle.plugins
 
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
@@ -243,7 +244,11 @@ internal class CoreJvmPluginIgTest {
 
         /**
          * The build script code that registers the task printing the resolved artifacts of
-         * the compilation classpaths.
+         * the compilation classpaths, and the dependencies declared directly in
+         * the `implementation` configuration.
+         *
+         * The declared dependencies tell what the CoreJvm Gradle Plugin adds. The classpath of
+         * a server module has the CoreJvm client too, because the server depends on it.
          */
         @Language("kotlin")
         private val printingDependencies = """
@@ -255,6 +260,8 @@ internal class CoreJvmPluginIgTest {
             |                .resolvedConfiguration.resolvedArtifacts
             |                .forEach { println(name + "=" + it.moduleVersion.id) }
             |        }
+            |        configurations.getByName("implementation").dependencies
+            |            .forEach { println("implementation=" + it.group + ":" + it.name) }
             |    }
             |}
             |""".trimMargin()
@@ -275,19 +282,26 @@ internal class CoreJvmPluginIgTest {
         private const val CORE_JVM_VERSION_PROPERTY = "core-jvm.version"
 
         /**
+         * The version of CoreJvm which the CoreJvm Gradle Plugin is built with, and adds to
+         * the projects.
+         */
+        private val coreJvmVersion: String by lazy {
+            checkNotNull(System.getProperty(CORE_JVM_VERSION_PROPERTY)) {
+                "System property `$CORE_JVM_VERSION_PROPERTY` is not set."
+            }
+        }
+
+        /**
          * The build script code that adds the dependency on the CoreJvm server.
          *
          * The dependency goes to the compiled code only. The server in the classpath of
          * KSP processors is the one that the published plugin adds.
          */
         private val dependingOnServer: String by lazy {
-            val version = checkNotNull(System.getProperty(CORE_JVM_VERSION_PROPERTY)) {
-                "System property `$CORE_JVM_VERSION_PROPERTY` is not set."
-            }
             """
             |
             |dependencies {
-            |    implementation("io.spine:spine-server:$version")
+            |    implementation("io.spine:spine-server:$coreJvmVersion")
             |}
             |""".trimMargin()
         }
@@ -496,7 +510,8 @@ internal class CoreJvmPluginIgTest {
      */
     @Test
     fun `generate and compile gRPC code, if gRPC is enabled`(@TempDir projectDir: File) {
-        val buildFile = buildFileApplyingPluginById + discardingModuleKind + enablingGrpc
+        val buildFile = buildFileApplyingPluginById +
+                discardingModuleKind + enablingGrpc + printingDependencies
         val project = GradleProject.setupAt(projectDir)
             .withSharedTestKitDirectory()
             .addFile("settings.gradle.kts", settingsWithRepositories.lines())
@@ -509,6 +524,11 @@ internal class CoreJvmPluginIgTest {
         val generatedFiles = projectDir.resolve("build").walk().map { it.name }.toList()
         generatedFiles shouldContainAll
                 listOf("${SERVICE_NAME}Grpc.java", "${OUTER_CLASS_NAME}GrpcKt.kt")
+
+        val dependencies = project.executeTask(TaskName.of(PRINT_DEPENDENCIES)).output
+        dependencies shouldContain "\ncompileClasspath=io.grpc:grpc-stub:"
+        dependencies shouldNotContain "=io.spine:spine-server:"
+        dependencies shouldNotContain "=io.spine.tools:server-testlib:"
     }
 
     @Test
@@ -524,8 +544,9 @@ internal class CoreJvmPluginIgTest {
 
         val result = project.executeTask(TaskName.of(PRINT_DEPENDENCIES))
 
-        result.output shouldContain "\ncompileClasspath=io.spine:spine-server:"
-        result.output shouldContain "\ntestCompileClasspath=io.spine.tools:server-testlib:"
+        val lines = result.output.lines()
+        lines shouldContain "compileClasspath=io.spine:spine-server:$coreJvmVersion"
+        lines shouldContain "testCompileClasspath=io.spine.tools:server-testlib:$coreJvmVersion"
         result.output shouldNotContain "\ncompileClasspath=io.spine.tools:server-testlib:"
     }
 
@@ -540,18 +561,20 @@ internal class CoreJvmPluginIgTest {
 
         val result = project.executeTask(TaskName.of(PRINT_DEPENDENCIES))
 
-        result.output shouldContain "\ncompileClasspath=io.spine:spine-client:"
-        result.output shouldContain "\ntestCompileClasspath=io.spine.tools:client-testlib:"
+        val lines = result.output.lines()
+        lines shouldContain "compileClasspath=io.spine:spine-client:$coreJvmVersion"
+        lines shouldContain "testCompileClasspath=io.spine.tools:client-testlib:$coreJvmVersion"
         result.output shouldNotContain "\ncompileClasspath=io.spine.tools:client-testlib:"
         result.output shouldNotContain "=io.spine:spine-server:"
     }
 
     @Test
-    fun `add no repositories, if the build prohibits project repositories`(
+    fun `switch to a server without adding repositories, if the build prohibits them`(
         @TempDir projectDir: File
     ) {
         val settings = settingsWithRepositories + prohibitingProjectRepositories
-        val buildFile = buildFileWithoutRepositories +
+        // The default kind is `SERVER`, so start with another one.
+        val buildFile = buildFileWithoutRepositories + selectingClient +
                 "\nspine.coreJvm.server()\n" + printingDependencies
         val project = GradleProject.setupAt(projectDir)
             .withSharedTestKitDirectory()
@@ -562,6 +585,8 @@ internal class CoreJvmPluginIgTest {
         val result = project.executeTask(TaskName.of(PRINT_DEPENDENCIES))
 
         result.output shouldContain "\ncompileClasspath=io.spine:spine-server:"
+        result.output shouldContain "\nimplementation=io.spine:spine-server"
+        result.output shouldNotContain "\nimplementation=io.spine:spine-client"
     }
 
     /**

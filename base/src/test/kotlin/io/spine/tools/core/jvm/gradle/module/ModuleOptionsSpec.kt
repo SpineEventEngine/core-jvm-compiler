@@ -90,6 +90,8 @@ internal class ModuleOptionsSpec {
 
     @Test
     fun `set the 'SERVER' module kind via the 'server' shortcut`() {
+        // The default kind is `SERVER`, so start with another one.
+        options.module.kind.set(ModuleKind.CLIENT)
         options.server()
         options.module.kind.get() shouldBe ModuleKind.SERVER
     }
@@ -101,12 +103,25 @@ internal class ModuleOptionsSpec {
     }
 
     @Test
-    fun `use the module kind set last`() {
+    fun `add only the client libraries if 'client' is called after 'server'`() {
         options.server()
         options.client()
         (project as ProjectInternal).evaluate()
         dependenciesOf("implementation") shouldContainExactly
                 listOf(CoreJvm.client.artifact.coordinates)
+        dependenciesOf("testImplementation") shouldContainExactly
+                listOf(CoreJvm.clientTestLib.artifact.coordinates)
+    }
+
+    @Test
+    fun `add only the server libraries if 'server' is called after 'client'`() {
+        options.client()
+        options.server()
+        (project as ProjectInternal).evaluate()
+        dependenciesOf("implementation") shouldContainExactly
+                listOf(CoreJvm.server.artifact.coordinates)
+        dependenciesOf("testImplementation") shouldContainExactly
+                listOf(CoreJvm.serverTestLib.artifact.coordinates)
     }
 
     @Test
