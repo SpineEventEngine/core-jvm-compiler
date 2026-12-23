@@ -255,7 +255,6 @@ fun Configuration.requestRuntimeJars() {
  *
  * JetBrains Annotations are always excluded, so that the POM does not bring to the build
  * classpath of a consumer project a version conflicting with the one pinned by Gradle.
- * The `verifyPomExclusions` task below guards this invariant.
  *
  * @see excludeJetBrainsAnnotations
  */
@@ -273,7 +272,7 @@ fun pomDependency(
  * the `runtime` scope and their exclusions.
  *
  * A dependency on `group:name:version` excluding the `org.jetbrains.kotlin` group
- * appears in `pom.xml` as:
+ * and JetBrains Annotations appears in `pom.xml` as:
  * ```
  * <dependency>
  *     <groupId>group</groupId>
@@ -284,6 +283,10 @@ fun pomDependency(
  *          <exclusion>
  *              <groupId>org.jetbrains.kotlin</groupId>
  *              <artifactId>*</artifactId>
+ *          </exclusion>
+ *          <exclusion>
+ *              <groupId>org.jetbrains</groupId>
+ *              <artifactId>annotations</artifactId>
  *          </exclusion>
  *     </exclusions>
  * </dependency>
@@ -849,7 +852,7 @@ fun Element.coordinates(): String =
 /**
  * Verifies that every dependency in the POM of the fat JAR excludes JetBrains Annotations.
  *
- * A single dependency without the exclusion brings the module back to the build classpath
+ * A single dependency without the exclusion can bring the module back to the build classpath
  * of a consumer project, where it may conflict with the version pinned by Gradle.
  * Whether Gradle resolves the conflict depends on the rest of the dependency graph,
  * so a successful build of a consumer project does not prove that the POM is correct.
@@ -871,8 +874,10 @@ val verifyPomExclusions = tasks.register("verifyPomExclusions") {
             .parse(pomFile.get())
             .documentElement
             .descendants("dependency")
-        check(declared.isNotEmpty()) {
-            "The POM of the fat JAR declares no dependencies: `${pomFile.get()}`."
+        if (declared.isEmpty()) {
+            throw GradleException(
+                "The POM of the fat JAR declares no dependencies: `${pomFile.get()}`."
+            )
         }
         val offenders = declared
             .filter { dependency ->
@@ -881,8 +886,8 @@ val verifyPomExclusions = tasks.register("verifyPomExclusions") {
             .map { it.coordinates() }
         if (offenders.isNotEmpty()) {
             throw GradleException(
-                "The POM of the fat JAR declares ${offenders.size} dependencies" +
-                        " which do not exclude `$annotations`:" +
+                "Dependencies in the POM of the fat JAR that do not exclude" +
+                        " `$annotations` (${offenders.size}):" +
                         System.lineSeparator() + offenders.joinToString(System.lineSeparator())
             )
         }
@@ -893,9 +898,9 @@ val verifyPomExclusions = tasks.register("verifyPomExclusions") {
     }
 }
 
-// Covers publishing to Maven Local, which does not run `check`.
-tasks.withType<GenerateMavenPom>().configureEach {
-    finalizedBy(verifyPomExclusions)
+// Publishing does not run `check`, so it depends on the verification directly.
+tasks.withType<AbstractPublishToMaven>().configureEach {
+    dependsOn(verifyPomExclusions)
 }
 
 tasks.check {
