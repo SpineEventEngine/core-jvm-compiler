@@ -426,6 +426,10 @@ gradlePlugin {
     plugins {
         val pluginTags = listOf(
             "ddd",
+            "event-sourcing",
+            "cqrs",
+            "protobuf",
+            "grpc",
             "codegen",
             "java",
             "kotlin",
