@@ -32,6 +32,10 @@ artifactMeta {
         // Add gRPC `protoc` plugin artifacts as we pass it to Protobuf Gradle Plugin.
         Grpc.ProtocPlugin.artifact,
         GrpcKotlin.ProtocPlugin.artifact,
+        // Add the libraries that the generated code needs. They are listed with versions
+        // because `Grpc` declares its modules without them, relying on the BOM.
+        "${Grpc.protobuf}:${Grpc.version}",
+        "${Grpc.stub}:${Grpc.version}",
         GrpcKotlin.stub
     )
     excludeConfigurations {

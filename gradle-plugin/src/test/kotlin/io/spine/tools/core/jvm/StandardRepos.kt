@@ -16,6 +16,7 @@
 
 package io.spine.tools.core.jvm
 
+import io.spine.tools.core.jvm.gradle.given.ArtifactRegistry
 import java.net.URI
 import org.gradle.api.artifacts.dsl.RepositoryHandler
 
@@ -47,11 +48,10 @@ fun RepositoryHandler.applyStandard() {
     }
     mavenLocal()
     mavenCentral()
-    val registryBaseUrl = "https://europe-maven.pkg.dev/spine-event-engine"
     maven {
-        it.url = URI("$registryBaseUrl/releases")
+        it.url = URI(ArtifactRegistry.releases)
     }
     maven {
-        it.url = URI("$registryBaseUrl/snapshots")
+        it.url = URI(ArtifactRegistry.snapshots)
     }
 }

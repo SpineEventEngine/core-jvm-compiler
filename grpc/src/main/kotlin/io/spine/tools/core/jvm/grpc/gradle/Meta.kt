@@ -27,7 +27,7 @@ import io.spine.tools.meta.Module
 internal object Meta : LazyMeta(Module(SPINE_TOOLS_GROUP, "core-jvm-grpc"))
 
 /**
- * Dependencies of gRPC Kotlin that [GrpcCoreJvmPlugin] passes to the project
+ * Dependencies of gRPC that [GrpcCoreJvmPlugin] passes to the project
  * it is applied to.
  */
 internal object GrpcKotlin {
@@ -50,7 +50,14 @@ internal object GrpcKotlin {
     internal val kotlinProtocPlugin = dependency("protoc-gen-grpc-kotlin")
 
     /**
-     * The artifact of the gRPC Stub library.
+     * The libraries that the generated gRPC code needs to compile.
+     *
+     * `grpc-stub` is listed though `grpc-kotlin-stub` depends on it, because the latter
+     * brings an older version, which lacks the methods called by the generated Java code.
      */
-    internal val stubLibrary = dependency("grpc-kotlin-stub")
+    internal val libraries = listOf(
+        "grpc-protobuf",
+        "grpc-stub",
+        "grpc-kotlin-stub"
+    ).map { dependency(it) }
 }

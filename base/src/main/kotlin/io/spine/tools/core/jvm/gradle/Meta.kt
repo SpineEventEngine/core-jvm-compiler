@@ -32,11 +32,12 @@ internal object Meta : LazyMeta(Module(SPINE_TOOLS_GROUP, "core-jvm-base"))
 internal object CoreJvm {
 
     /**
-     * The group of the CoreJvm Library artifacts.
+     * The group of the CoreJvm Library artifacts other than the test libraries.
      */
-    private const val group = "io.spine"
+    private const val libraryGroup = "io.spine"
 
-    private fun dependency(artifact: String) = LazyDependency(Meta, Module(group, artifact))
+    private fun dependency(artifact: String, group: String = libraryGroup) =
+        LazyDependency(Meta, Module(group, artifact))
 
     /**
      * The CoreJvm Server artifact.
@@ -47,6 +48,16 @@ internal object CoreJvm {
      * The CoreJvm Client artifact.
      */
     internal val client = dependency("spine-client")
+
+    /**
+     * The test library for the users of the [server].
+     */
+    internal val serverTestLib = dependency("server-testlib", SPINE_TOOLS_GROUP)
+
+    /**
+     * The test library for the users of the [client].
+     */
+    internal val clientTestLib = dependency("client-testlib", SPINE_TOOLS_GROUP)
 }
 
 /**
