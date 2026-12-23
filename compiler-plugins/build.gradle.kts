@@ -31,6 +31,8 @@ import io.spine.gradle.publish.setup
 import io.spine.gradle.report.license.LicenseReporter
 import java.util.concurrent.ConcurrentHashMap
 import java.util.jar.JarFile
+import javax.xml.parsers.DocumentBuilderFactory
+import org.w3c.dom.Element
 
 plugins {
     module
@@ -250,6 +252,12 @@ fun Configuration.requestRuntimeJars() {
 /**
  * Creates the dependency on the module of the given [notation],
  * excluding the given groups from its own dependencies.
+ *
+ * JetBrains Annotations are always excluded, so that the POM does not bring to the build
+ * classpath of a consumer project a version conflicting with the one pinned by Gradle.
+ * The `verifyPomExclusions` task below guards this invariant.
+ *
+ * @see excludeJetBrainsAnnotations
  */
 fun pomDependency(
     notation: String,
@@ -257,6 +265,7 @@ fun pomDependency(
 ): ExternalModuleDependency =
     (dependencies.create(notation) as ExternalModuleDependency).apply {
         excluding.forEach { exclude(group = it) }
+        excludeJetBrainsAnnotations()
     }
 
 /**
@@ -818,4 +827,77 @@ tasks.shadowJar {
 
 tasks.check {
     dependsOn(verifyBundledPackages)
+}
+
+/**
+ * Obtains the descendants of this element with the given tag name.
+ */
+fun Element.descendants(tag: String): List<Element> =
+    getElementsByTagName(tag).let { nodes ->
+        (0 until nodes.length).map { nodes.item(it) as Element }
+    }
+
+/**
+ * Obtains the `groupId:artifactId` coordinates of this `dependency` or `exclusion` element.
+ *
+ * The coordinates of a `dependency` precede its exclusions, so the first
+ * descendants with these names belong to the element itself.
+ */
+fun Element.coordinates(): String =
+    listOf("groupId", "artifactId").joinToString(":") { descendants(it).first().textContent }
+
+/**
+ * Verifies that every dependency in the POM of the fat JAR excludes JetBrains Annotations.
+ *
+ * A single dependency without the exclusion brings the module back to the build classpath
+ * of a consumer project, where it may conflict with the version pinned by Gradle.
+ * Whether Gradle resolves the conflict depends on the rest of the dependency graph,
+ * so a successful build of a consumer project does not prove that the POM is correct.
+ *
+ * @see excludeJetBrainsAnnotations
+ */
+val verifyPomExclusions = tasks.register("verifyPomExclusions") {
+    description = "Verifies that the POM of the fat JAR excludes JetBrains Annotations"
+    group = SpineTaskGroup.name
+    val pomFile = tasks.named<GenerateMavenPom>("generatePomFileForFatJarPublication")
+        .map { it.destination }
+    inputs.file(pomFile).withPathSensitivity(PathSensitivity.NONE)
+    val marker = layout.buildDirectory.file("verifyPomExclusions/verified.txt")
+    outputs.file(marker)
+    doLast {
+        val annotations = "${JetBrainsAnnotations.groupId}:${JetBrainsAnnotations.artifactId}"
+        val declared = DocumentBuilderFactory.newInstance()
+            .newDocumentBuilder()
+            .parse(pomFile.get())
+            .documentElement
+            .descendants("dependency")
+        check(declared.isNotEmpty()) {
+            "The POM of the fat JAR declares no dependencies: `${pomFile.get()}`."
+        }
+        val offenders = declared
+            .filter { dependency ->
+                dependency.descendants("exclusion").none { it.coordinates() == annotations }
+            }
+            .map { it.coordinates() }
+        if (offenders.isNotEmpty()) {
+            throw GradleException(
+                "The POM of the fat JAR declares ${offenders.size} dependencies" +
+                        " which do not exclude `$annotations`:" +
+                        System.lineSeparator() + offenders.joinToString(System.lineSeparator())
+            )
+        }
+        marker.get().asFile.run {
+            parentFile.mkdirs()
+            writeText("ok")
+        }
+    }
+}
+
+// Covers publishing to Maven Local, which does not run `check`.
+tasks.withType<GenerateMavenPom>().configureEach {
+    finalizedBy(verifyPomExclusions)
+}
+
+tasks.check {
+    dependsOn(verifyPomExclusions)
 }
