@@ -481,14 +481,14 @@ internal class CoreJvmPluginIgTest {
     }
 
     @Test
-    fun `generate gRPC code, if gRPC is enabled`(@TempDir projectDir: File) {
+    fun `generate and compile gRPC code, if gRPC is enabled`(@TempDir projectDir: File) {
         val project = GradleProject.setupAt(projectDir)
             .withSharedTestKitDirectory()
             .addFile("settings.gradle.kts", settingsWithRepositories.lines())
             .addFile("build.gradle.kts", (buildFileApplyingPluginById + enablingGrpc).lines())
             .addFile("src/main/proto/given/grpc/ping.proto", serviceProto.lines())
             .create()
-        val task = TaskName.of("generateProto")
+        val task = TaskName.of("classes")
         project.executeTask(task)[task] shouldBe TaskOutcome.SUCCESS
 
         val generatedFiles = projectDir.resolve("build").walk().map { it.name }.toList()
