@@ -52,20 +52,30 @@ import org.gradle.api.tasks.UntrackedTask
  *    published next to the artifacts names the [commit] — `published`: an earlier run of
  *    the same commit uploaded the version, e.g. a duplicate run of one push, and this
  *    run has nothing to do;
- *  - any other state fails the task, before a single upload. A gap anywhere — a file
+ *  - any other state fails the task. A gap anywhere — a file
  *    or a whole publication missing from a destination — is left over from a failed
  *    run, or from GitHub Packages pruning the version. A version published from another
  *    commit, in any destination, is a collision. A version with an SBOM copy naming no
  *    commit, or with no commit to compare, cannot be confirmed as this run's. No run can
  *    publish any of these.
  *
- * The state is written to the [stateFile] as `unpublished` or `published`.
+ * The state is written to the [stateFile] as `unpublished` or `published`. If no run can
+ * publish the version, the [reportFile] tells what is wrong with it, such as the files
+ * missing from each destination.
+ *
+ * The workflow also runs this task after a failed publication, to report what the failed
+ * run has left in the repositories.
  *
  * A publication is complete in a destination when the destination lists its version in
  * `maven-metadata.xml`, and has each of its [files]. The Gradle module metadata
  * (`.module`) is not among them, as no public API tells at configuration time whether
  * a publication has it. It is required only to be in all destinations of a publication,
  * or in none.
+ *
+ * A destination is not expected to have a publication if the module disables the task
+ * uploading it there with `enabled = false`. A publication with all its uploads disabled,
+ * such as one meant for Maven Local only, is not looked up. A task switched off with `onlyIf`
+ * counts as enabled, since the condition is not known until the task is about to run.
  *
  * Repositories not served over HTTP(S), such as a directory on disk, are not searched:
  * a CI build starts with them empty, so they never hold a version published before.
@@ -129,14 +139,26 @@ abstract class PublicationState : DefaultTask() {
     @get:OutputFile
     abstract val stateFile: RegularFileProperty
 
+    /**
+     * The file to write the explanation to, if no run can publish the version.
+     *
+     * The task deletes the file when it starts, so the file is there only if this run
+     * of the task has read the repositories and found such a version. It is absent if
+     * a repository could not be read.
+     */
+    @get:OutputFile
+    abstract val reportFile: RegularFileProperty
+
     @TaskAction
     fun lookUp() {
         val file = stateFile.get().asFile
+        val report = reportFile.get().asFile
         file.delete()
+        report.delete()
         val versions = publications.get()
         if (versions.isEmpty()) {
             logger.warn(
-                "No project publishes to a remote repository," +
+                "No project uploads to a remote repository," +
                         " so there is no publication to look up."
             )
         }
@@ -150,9 +172,14 @@ abstract class PublicationState : DefaultTask() {
         findings.forEach { logger.lifecycle(it.describe()) }
         val currentCommit = commit.orNull
         val decision = Verdict.of(findings = findings, commit = currentCommit)
-        val state = decision.state ?: throw GradleException(
-            explain(decision = decision, findings = findings, commit = currentCommit)
-        )
+        val state = decision.state
+        if (state == null) {
+            val explanation =
+                explain(decision = decision, findings = findings, commit = currentCommit)
+            report.parentFile.mkdirs()
+            report.writeText("$explanation\n")
+            throw GradleException(explanation)
+        }
         file.parentFile.mkdirs()
         file.writeText("$state\n")
         logger.lifecycle("The publication state is `$state`.")
@@ -383,6 +410,8 @@ abstract class PublicationState : DefaultTask() {
 
         private const val stateFilePath = "publication/state.txt"
 
+        private const val reportFilePath = "publication/report.txt"
+
         /**
          * Matches the revision in the source information that the SPDX Gradle Plugin
          * writes for a module of this build: `git+<uri>@<revision>#<name>[<path>]`.
@@ -469,6 +498,7 @@ abstract class PublicationState : DefaultTask() {
                     root.providers.environmentVariable("GITHUB_SHA").filter { it.isNotBlank() }
                 )
                 stateFile.convention(root.layout.buildDirectory.file(stateFilePath))
+                reportFile.convention(root.layout.buildDirectory.file(reportFilePath))
             }
             root.gradle.projectsEvaluated {
                 task.configure {
@@ -480,6 +510,9 @@ abstract class PublicationState : DefaultTask() {
         /**
          * Adds the publications of the given [project] to the inputs of this task, if
          * the project publishes to a remote repository.
+         *
+         * Leaves out the repositories to which the project [disables][disabledUploads]
+         * uploading a publication. A publication with no repository left is not added.
          */
         private fun PublicationState.collect(project: Project) {
             val repositories = project.remoteRepositories()
@@ -487,16 +520,20 @@ abstract class PublicationState : DefaultTask() {
                 return
             }
             project.mavenPublications().forEach { publication ->
-                val path = publication.repositoryPath
-                publications.put(path, publication.version)
-                files.put(path, publication.fileNames())
-                destinations.put(path, repositories.map { it.location() })
+                val disabled = project.disabledUploads(publication).map { it.repository }
+                val expected = repositories - disabled.toSet()
+                if (expected.isNotEmpty()) {
+                    val path = publication.repositoryPath
+                    publications.put(path, publication.version)
+                    files.put(path, publication.fileNames())
+                    destinations.put(path, expected.map { it.location() })
+                    gitHubPackages.addAll(
+                        expected
+                            .filter { GitHubPackages.isRepository(it) && it.carriesTokenSafely() }
+                            .map { it.location() }
+                    )
+                }
             }
-            gitHubPackages.addAll(
-                repositories
-                    .filter { GitHubPackages.isRepository(it) && it.carriesTokenSafely() }
-                    .map { it.location() }
-            )
         }
     }
 }

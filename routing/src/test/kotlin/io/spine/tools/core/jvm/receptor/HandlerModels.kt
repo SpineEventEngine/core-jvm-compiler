@@ -19,6 +19,7 @@ import com.tschuchort.compiletesting.KotlinCompilation.ExitCode.OK
 import com.tschuchort.compiletesting.SourceFile
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
+import io.spine.logging.testing.tapConsole
 import io.spine.server.command.AbstractAssignee
 import io.spine.server.command.AbstractCommander
 import io.spine.server.command.model.AssigneeClass.asCommandAssigneeClass
@@ -39,8 +40,13 @@ import org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi
  * The class must derive from [AbstractAssignee], [AbstractCommander],
  * [AbstractEventReactor], or [AbstractSubscriber].
  *
+ * The runtime logs a warning for a receptor declared with an issue it tolerates,
+ * such as an access modifier it does not recommend. The console output of building
+ * the model is discarded, so that such expected warnings do not clutter the test output.
+ *
  * @param handlerClass The binary name of the handler class.
  * @param libraries The classpath elements that the source file needs besides the default ones.
+ * @see tapConsole
  */
 @OptIn(ExperimentalCompilerApi::class) // For `KotlinCompilation` and its results.
 internal fun SourceFile.buildModel(handlerClass: String, vararg libraries: File) {
@@ -52,15 +58,17 @@ internal fun SourceFile.buildModel(handlerClass: String, vararg libraries: File)
         .compileSilently()
     result.shouldCompile()
     val cls = result.classLoader.loadClass(handlerClass)
-    when {
-        AbstractAssignee::class.java.isAssignableFrom(cls) ->
-            asCommandAssigneeClass(cls.asSubclass(AbstractAssignee::class.java))
-        AbstractCommander::class.java.isAssignableFrom(cls) ->
-            asCommanderClass(cls.asSubclass(AbstractCommander::class.java))
-        AbstractEventReactor::class.java.isAssignableFrom(cls) ->
-            asReactorClass(cls.asSubclass(AbstractEventReactor::class.java))
-        else ->
-            asEventSubscriberClass(cls.asSubclass(AbstractSubscriber::class.java))
+    tapConsole {
+        when {
+            AbstractAssignee::class.java.isAssignableFrom(cls) ->
+                asCommandAssigneeClass(cls.asSubclass(AbstractAssignee::class.java))
+            AbstractCommander::class.java.isAssignableFrom(cls) ->
+                asCommanderClass(cls.asSubclass(AbstractCommander::class.java))
+            AbstractEventReactor::class.java.isAssignableFrom(cls) ->
+                asReactorClass(cls.asSubclass(AbstractEventReactor::class.java))
+            else ->
+                asEventSubscriberClass(cls.asSubclass(AbstractSubscriber::class.java))
+        }
     }
 }
 

@@ -55,6 +55,10 @@ import org.gradle.api.tasks.TaskProvider
  * using the fixed names `pom-default.xml` and `module.json`. Only the publication
  * knows how these map onto published names.
  *
+ * A publication [with all its uploads disabled][isLocalOnly] is left out of the manifest:
+ * attesting its files would make a claim about artifacts nobody can obtain. They are still
+ * built before any upload starts, as a part of the build that must succeed.
+ *
  * ## Why a task per project
  *
  * A task of the root project may not reach into the state of another project.
@@ -65,6 +69,14 @@ import org.gradle.api.tasks.TaskProvider
  *
  * Neither task declares inputs or outputs, on purpose: both always run, so the
  * manifest cannot describe a previous state of the build.
+ *
+ * ## Why uploads wait for the manifest
+ *
+ * A published version is immutable, so a version uploaded in part can only be
+ * abandoned for the next one. The [aggregator][registerAggregatorIn] runs once
+ * every published file of its modules is built. So, [no upload starts][requireBeforeUploads]
+ * until all the aggregators of the build have run. A module that fails to build then
+ * leaves the version unpublished, and the same version can be published later.
  */
 internal object PublicationChecksums {
 
@@ -93,7 +105,8 @@ internal object PublicationChecksums {
     /**
      * Registers the [collector][registerCollectorIn] tasks in the given
      * [published] projects, and the [aggregator][registerAggregatorIn] task in
-     * [host].
+     * [host]. Also makes the uploads of the [published] projects
+     * [wait][requireBeforeUploads] for the aggregators of the whole build.
      *
      * [host] is the project in which `spinePublishing { }` was opened. That is
      * the root project of a multi-module build, which is where `publish.yml`
@@ -109,7 +122,8 @@ internal object PublicationChecksums {
      */
     fun registerTasks(host: Project, published: Set<Project>) {
         val collectors = published.map { registerCollectorIn(it) }
-        registerAggregatorIn(host, published, collectors)
+        registerAggregatorIn(host = host, published = published, collectors = collectors)
+        published.forEach { it.requireBeforeUploads(aggregatorTaskName) }
     }
 
     /**
@@ -124,12 +138,8 @@ internal object PublicationChecksums {
      * could delete a freshly written manifest.
      *
      * A version Maven would deploy under a timestamped name is rejected while
-     * the project is still being configured, rather than when this task runs.
-     * The distributed workflow asks for `publish` and `publicationChecksums` in
-     * one invocation, and Gradle may upload before it reaches the collector, so
-     * a check inside the task would fail only after the artifacts were already
-     * published — leaving exactly the published-but-unattested state the check
-     * exists to prevent.
+     * the project is still being configured, rather than when this task runs,
+     * so that the build fails before it spends time on the artifacts.
      */
     private fun registerCollectorIn(project: Project): TaskProvider<Task> {
         project.afterEvaluate {
@@ -139,6 +149,9 @@ internal object PublicationChecksums {
             group = SpineTaskGroup.name
             description = "Computes the digests of the artifacts published by " +
                     "the `${project.name}` project"
+            notCompatibleWithConfigurationCache(
+                "Reading the publications of a project requires the `Project`."
+            )
             mustRunAfter(project.tasks.cleanTask())
             dependsOn(project.provider {
                 project.mavenPublications().flatMap { publication ->
@@ -294,6 +307,8 @@ private fun Project.attestationSources(): MutableList<Provider<RegularFile>> {
  * Returns the digest of every file this project publishes, keyed by the name
  * under which the file is published.
  *
+ * The [local-only][isLocalOnly] publications are left out.
+ *
  * Two artifacts of one project resolving to the same published name fail the
  * build: keeping either one silently drops the other from the attestation.
  */
@@ -307,7 +322,7 @@ private fun Project.publishedArtifacts(): Map<String, String> {
         }
     }
 
-    mavenPublications().forEach { publication ->
+    mavenPublications().filterNot { isLocalOnly(it) }.forEach { publication ->
         publication.rejectMavenSnapshot()
         publication.artifacts.forEach { artifact ->
             val name = publication.publishedName(

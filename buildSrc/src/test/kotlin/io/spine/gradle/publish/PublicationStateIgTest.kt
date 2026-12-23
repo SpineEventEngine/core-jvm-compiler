@@ -15,14 +15,11 @@
 package io.spine.gradle.publish
 
 import com.sun.net.httpserver.HttpExchange
-import com.sun.net.httpserver.HttpServer
+import io.kotest.matchers.file.shouldNotExist
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import java.io.File
-import java.net.InetAddress
-import java.net.InetSocketAddress
-import java.net.URI
 import java.util.Base64
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -40,12 +37,14 @@ import org.junit.jupiter.api.io.TempDir
 /**
  * Runs `publicationState` in a build that really publishes to a loopback registry.
  *
- * `api` and `backend` are the modules of `spinePublishing`. The [registry] has two remote
- * repositories: one like Artifact Registry, which serves anyone, and one like GitHub
- * Packages, which serves nothing without the token and redirects the downloads of files
- * to storage of its own. `api` publishes to both and to a local repository, `backend`
- * to GitHub Packages only, and `docs` to a local repository only. No local repository
- * may be searched.
+ * `api`, `backend`, and `fixtures` are the modules of `spinePublishing`. The [registry] has
+ * two remote repositories: one like Artifact Registry, which serves anyone, and one like
+ * GitHub Packages, which serves nothing without the token and redirects the downloads of
+ * files to storage of its own. `api` publishes to both and to a local repository, and `docs`
+ * to a local repository only. No local repository may be searched.
+ *
+ * `backend` and `fixtures` declare both remote repositories too, but switch uploads off:
+ * `backend` those to Artifact Registry, and `fixtures` all of them.
  *
  * The build publishes once for the whole suite, after the check of the unpublished
  * version. Each test then looks at a copy of what the build published, so that it may
@@ -111,8 +110,11 @@ internal class PublicationStateIgTest {
 
     @Test
     fun `report the version published when its SBOMs name the commit being published`() {
+        reportFile.writeText("The report of an earlier run.")
+
         val output = runner().build().output
 
+        reportFile.shouldNotExist()
         stateFile.readText().trim() shouldBe "published"
         output shouldContain "`$backend:$version` is published from `$commit`."
         registry.leakedTokens.get() shouldBe 0
@@ -134,6 +136,45 @@ internal class PublicationStateIgTest {
     }
 
     @Nested inner class
+    `when a module switches uploads off` {
+
+        @Test
+        fun `not expect a publication with no enabled upload`() {
+            val output = runner().build().output
+
+            stateFile.readText().trim() shouldBe "published"
+            output shouldNotContain fixtures
+        }
+
+        @Test
+        fun `still expect a publication in the destinations with enabled uploads`() {
+            registry.root.resolve("github/sample/$backend").deleteRecursively()
+
+            val output = runner().buildAndFail().output
+
+            output shouldContain "`$backend:$version`: the whole publication"
+            output shouldNotContain "ar/snapshots/$backend"
+        }
+
+        /**
+         * No public API tells the outcome of an `onlyIf` predicate before the task is about
+         * to run, so the module must use `enabled = false` instead.
+         */
+        @Test
+        fun `expect a publication with uploads skipped by 'onlyIf'`() {
+            val runner = runner()
+
+            val output = runner
+                .withArguments(runner.arguments + "-P$skipWithOnlyIf")
+                .buildAndFail()
+                .output
+
+            output shouldContain "The version is partially published"
+            output shouldContain "`$fixtures:$version`: the whole publication"
+        }
+    }
+
+    @Nested inner class
     `fail when missing from a repository` {
 
         @Test
@@ -145,6 +186,8 @@ internal class PublicationStateIgTest {
 
             output shouldContain "The version is partially published"
             output shouldContain "`$jar` in `${registry.url}/github/sample`"
+            stateFile.shouldNotExist()
+            reportFile.readText() shouldContain "`$jar` in `${registry.url}/github/sample`"
         }
 
         @Test
@@ -237,6 +280,7 @@ internal class PublicationStateIgTest {
         val output = runner(token = "wrong-token").buildAndFail().output
 
         output shouldContain "the server answered with `401"
+        reportFile.shouldNotExist()
         registry.leakedTokens.get() shouldBe 0
     }
 
@@ -278,6 +322,9 @@ internal class PublicationStateIgTest {
     private val stateFile: File
         get() = project.resolve("build/publication/state.txt")
 
+    private val reportFile: File
+        get() = project.resolve("build/publication/report.txt")
+
     /**
      * Creates a runner of the given [task], with the given [commit] as `GITHUB_SHA` and
      * the given [token] as `GITHUB_TOKEN`. A `null` value leaves the variable unset,
@@ -300,7 +347,7 @@ internal class PublicationStateIgTest {
     }
 
     private fun writeBuild() {
-        listOf("api", "backend", "docs").forEach { module ->
+        listOf("api", "backend", "fixtures", "docs").forEach { module ->
             project.resolve("$module/src/main/java/sample/$module/Stub.java").apply {
                 parentFile.mkdirs()
                 writeText("package sample.$module;\npublic class Stub {}\n")
@@ -309,7 +356,29 @@ internal class PublicationStateIgTest {
         project.resolve("settings.gradle.kts").writeText(
             """
             rootProject.name = "state-sample"
-            include("api", "backend", "docs")
+            include("api", "backend", "fixtures", "docs")
+            """.trimIndent()
+        )
+        project.resolve("backend/build.gradle.kts").writeText(
+            """
+            tasks.withType<PublishToMavenRepository>().configureEach {
+                // The `repository` of the task is not set yet when this action runs.
+                if ("CloudArtifactRegistry" in name) {
+                    enabled = false
+                }
+            }
+            """.trimIndent()
+        )
+        project.resolve("fixtures/build.gradle.kts").writeText(
+            """
+            val skipWithOnlyIf = providers.gradleProperty("$skipWithOnlyIf").isPresent
+            tasks.withType<PublishToMavenRepository>().configureEach {
+                if (skipWithOnlyIf) {
+                    onlyIf { false }
+                } else {
+                    enabled = false
+                }
+            }
             """.trimIndent()
         )
         project.resolve("build.gradle.kts").writeText(
@@ -336,7 +405,7 @@ internal class PublicationStateIgTest {
             }
 
             spinePublishing {
-                modules = setOf("api", "backend")
+                modules = setOf("api", "backend", "fixtures")
                 destinations = emptySet()
             }
 
@@ -365,8 +434,15 @@ internal class PublicationStateIgTest {
                 toLocal()
             }
 
-            // GitHub Packages only, so that the SBOM is read from there, through a redirect.
+            // Uploads to GitHub Packages only, so that the SBOM is read from there, through
+            // a redirect.
             project("backend").the<PublishingExtension>().apply {
+                toRegistry()
+                toGitHub()
+            }
+
+            project("fixtures").the<PublishingExtension>().apply {
+                toRegistry()
                 toGitHub()
             }
 
@@ -406,9 +482,16 @@ internal class PublicationStateIgTest {
         const val otherCommit = "2b98e1801a0b3c4d5e6f708192a3b4c5d6e7f809"
         const val token = "test-token"
 
-        /** The artifacts of `api` and `backend`, named with the default prefix. */
+        /** The artifacts of the modules of `spinePublishing`, named with the default prefix. */
         const val api = "io/spine/sample/spine-api"
         const val backend = "io/spine/sample/spine-backend"
+        const val fixtures = "io/spine/sample/spine-fixtures"
+
+        /**
+         * The Gradle property that makes `fixtures` skip its uploads with `onlyIf`
+         * instead of disabling them.
+         */
+        const val skipWithOnlyIf = "skipWithOnlyIf"
 
         /** The artifact of `docs`, named after the project by `maven-publish`. */
         const val docs = "io/spine/sample/docs"
@@ -516,16 +599,5 @@ private class Registry(@Volatile var root: File, private val token: String) : Au
         storage.stop(0)
     }
 }
-
-private fun loopbackServer(): HttpServer =
-    HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
-
-/**
- * Obtains the URL of this server.
- *
- * The loopback address may be an IPv6 one, which [URI] encloses in square brackets.
- */
-private fun HttpServer.url(): String =
-    URI("http", null, address.hostString, address.port, null, null, null).toString()
 
 private fun HttpExchange.authorization(): String? = requestHeaders.getFirst("Authorization")
