@@ -17,7 +17,6 @@ package io.spine.tools.core.jvm.gradle.module
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactly
-import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.spine.tools.core.jvm.gradle.CoreJvm
 import io.spine.tools.core.jvm.gradle.CoreJvmOptions
@@ -38,20 +37,30 @@ internal class ModuleOptionsSpec {
     @BeforeEach
     fun createOptions() {
         project = newProject()
-        // The configurations for the dependencies must exist when `ModuleOptions`
-        // adds the dependencies on project evaluation.
+        // The configurations must exist when the dependencies are added
+        // on project evaluation.
         project.pluginManager.apply("java")
         options = project.createCoreJvmOptions()
+        options.injectProject(project)
     }
 
     @Test
-    fun `have no module kind by default`() {
-        options.module.kind.isPresent shouldBe false
+    fun `use the 'SERVER' module kind by default`() {
+        options.module.kind.get() shouldBe ModuleKind.SERVER
     }
 
     @Test
-    fun `add no dependencies if the module kind is not set`() {
-        options.module.shouldNotBeNull()
+    fun `add the server and its test library if 'module' is not accessed`() {
+        (project as ProjectInternal).evaluate()
+        dependenciesOf("implementation") shouldContainExactly
+                listOf(CoreJvm.server.artifact.coordinates)
+        dependenciesOf("testImplementation") shouldContainExactly
+                listOf(CoreJvm.serverTestLib.artifact.coordinates)
+    }
+
+    @Test
+    fun `add no dependencies if the default module kind is discarded`() {
+        options.module.kind.unsetConvention()
         (project as ProjectInternal).evaluate()
         dependenciesOf("implementation").shouldBeEmpty()
         dependenciesOf("testImplementation").shouldBeEmpty()

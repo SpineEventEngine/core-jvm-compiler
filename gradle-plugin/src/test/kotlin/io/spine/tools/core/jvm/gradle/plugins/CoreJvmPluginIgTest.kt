@@ -144,12 +144,22 @@ internal class CoreJvmPluginIgTest {
         @Language("kotlin")
         private val enablingGrpc = """
             |
-            |val spine = extensions.getByName("spine") as ExtensionAware
-            |val coreJvm = spine.extensions
-            |    .getByType<io.spine.tools.core.jvm.gradle.CoreJvmOptions>()
-            |(coreJvm as ExtensionAware).extensions
-            |    .getByType<io.spine.tools.core.jvm.grpc.gradle.GrpcSettings>()
-            |    .enabled.set(true)
+            |spine {
+            |    coreJvm {
+            |        grpc {
+            |            enabled = true
+            |        }
+            |    }
+            |}
+            |""".trimMargin()
+
+        /**
+         * The build script code that makes the CoreJvm Gradle Plugin add no CoreJvm libraries.
+         */
+        @Language("kotlin")
+        private val discardingModuleKind = """
+            |
+            |spine.coreJvm.module.kind.unsetConvention()
             |""".trimMargin()
 
         /**
@@ -480,12 +490,17 @@ internal class CoreJvmPluginIgTest {
         annotationSettings.readText() shouldContain INTERNAL_METHOD_NAME
     }
 
+    /**
+     * Discards the module kind because the CoreJvm server brings the gRPC libraries too,
+     * and would hide their absence from the dependencies that enabling gRPC adds.
+     */
     @Test
     fun `generate and compile gRPC code, if gRPC is enabled`(@TempDir projectDir: File) {
+        val buildFile = buildFileApplyingPluginById + discardingModuleKind + enablingGrpc
         val project = GradleProject.setupAt(projectDir)
             .withSharedTestKitDirectory()
             .addFile("settings.gradle.kts", settingsWithRepositories.lines())
-            .addFile("build.gradle.kts", (buildFileApplyingPluginById + enablingGrpc).lines())
+            .addFile("build.gradle.kts", buildFile.lines())
             .addFile("src/main/proto/given/grpc/ping.proto", serviceProto.lines())
             .create()
         val task = TaskName.of("classes")
@@ -494,6 +509,24 @@ internal class CoreJvmPluginIgTest {
         val generatedFiles = projectDir.resolve("build").walk().map { it.name }.toList()
         generatedFiles shouldContainAll
                 listOf("${SERVICE_NAME}Grpc.java", "${OUTER_CLASS_NAME}GrpcKt.kt")
+    }
+
+    @Test
+    fun `make the module a server, if the build script does not set its kind`(
+        @TempDir projectDir: File
+    ) {
+        val buildFile = buildFileApplyingPluginById + printingDependencies
+        val project = GradleProject.setupAt(projectDir)
+            .withSharedTestKitDirectory()
+            .addFile("settings.gradle.kts", settingsWithRepositories.lines())
+            .addFile("build.gradle.kts", buildFile.lines())
+            .create()
+
+        val result = project.executeTask(TaskName.of(PRINT_DEPENDENCIES))
+
+        result.output shouldContain "\ncompileClasspath=io.spine:spine-server:"
+        result.output shouldContain "\ntestCompileClasspath=io.spine.tools:server-testlib:"
+        result.output shouldNotContain "\ncompileClasspath=io.spine.tools:server-testlib:"
     }
 
     @Test

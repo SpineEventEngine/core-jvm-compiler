@@ -69,9 +69,16 @@ public abstract class CoreJvmOptions {
 
     /**
      * Injects the dependency to the given project.
+     *
+     * Once the project is evaluated, it gets the libraries selected by
+     * the [kind][ModuleOptions.kind] of the module, even if the build script
+     * does not configure the [module].
      */
     public fun injectProject(project: Project) {
         this.compiler = CoreJvmCompilerSettings(project)
+        project.afterEvaluate {
+            module.addDependencies()
+        }
     }
 
     /**
@@ -96,7 +103,7 @@ public abstract class CoreJvmOptions {
     }
 
     /**
-     * Makes this module a server.
+     * Makes this module a server, which is the default.
      *
      * This is a shortcut for setting [module.kind][ModuleOptions.kind]
      * to [ModuleKind.SERVER].

@@ -28,7 +28,8 @@ public abstract class ModuleOptions @Inject constructor(private val project: Pro
      * The kind of the module, which selects the CoreJvm library to add to
      * the `implementation` configuration, and the test library for `testImplementation`.
      *
-     * There is no default value. If the kind is set several times, the last one is used.
+     * The default value is [ModuleKind.SERVER]. If the kind is set several times,
+     * the last one is used.
      *
      * The version of the libraries is the one that the CoreJvm Gradle Plugin was built with.
      * To move to a newer version of CoreJvm, use a newer version of the plugin.
@@ -38,28 +39,30 @@ public abstract class ModuleOptions @Inject constructor(private val project: Pro
      * (the `PREFER_SETTINGS` and `FAIL_ON_PROJECT_REPOS` modes of Gradle), declare
      * the Spine repositories in the settings file.
      *
-     * ## When the kind is not set
+     * ## Adding no CoreJvm libraries
      *
-     * Neither a CoreJvm library nor its test library is added to the module. This suits
-     * a module that only declares Protobuf types, such as commands, events, and entity states.
+     * A module that must not depend on CoreJvm, such as a library that CoreJvm itself uses,
+     * can discard the default value:
      *
-     * The code generated for these types still compiles because the CoreJvm Gradle Plugin
-     * applies the Validation and Time Gradle plugins. They add `spine-validation-jvm-runtime`
-     * and `spine-time` to the `implementation` configuration. Both libraries bring `spine-base`
-     * and the Protobuf runtime as transitive dependencies.
+     * ```kotlin
+     * spine.coreJvm.module.kind.unsetConvention()
+     * ```
      *
-     * Set the kind if the module uses the API of CoreJvm, or if its `.proto` files import
-     * the types that CoreJvm declares, such as `spine/core/user_id.proto`.
+     * The code generated for the Protobuf types of such a module still compiles because
+     * the CoreJvm Gradle Plugin applies the Validation and Time Gradle plugins.
+     * They add `spine-validation-jvm-runtime` and `spine-time` to the `implementation`
+     * configuration. Both libraries bring `spine-base` and the Protobuf runtime as
+     * transitive dependencies.
      */
-    public val kind: Property<ModuleKind> = project.objects.property(ModuleKind::class.java)
+    public val kind: Property<ModuleKind> =
+        project.objects.property(ModuleKind::class.java).convention(ModuleKind.SERVER)
 
-    init {
-        project.afterEvaluate {
-            applyDependencies()
-        }
-    }
-
-    private fun applyDependencies() {
+    /**
+     * Adds the libraries selected by the [kind] to the project.
+     *
+     * Call this function when the project is evaluated, and the [kind] is final.
+     */
+    internal fun addDependencies() {
         val kind = kind.orNull ?: return
         val (library, testLibrary) = when (kind) {
             ModuleKind.SERVER -> CoreJvm.server to CoreJvm.serverTestLib
