@@ -13,6 +13,7 @@ See [README.md](README.md) for the format and routing rules.
 
 - [windows-ci-needs-real-symlinks](project/windows-ci-needs-real-symlinks.md) — `tests/` build needs git symlinks checked out natively; never set `core.symlinks false` in Windows CI.
 - [buildspeed-kgp-version-skew](project/buildspeed-kgp-version-skew.md) — `checkPerformance` runs current Spine plugins under BuildSpeed's own pinned KGP; on `NoSuchMethodError` for a KGP API, bump `kotlinVersion` in BuildSpeed's `buildSrc`.
+- [plugin-maven-is-the-portal-upload](project/plugin-maven-is-the-portal-upload.md) — `plugin-publish` uploads `pluginMaven` by name; keep and tune it in `gradle-plugin`, and try changes with `publishPlugins --validate-only` forced on (snapshots skip it).
 - [prototap-build-cache](project/prototap-build-cache.md) — Build-cache hits on `*-tests` protoc tasks drop the ProtoTap capture; rerun with `--no-build-cache` when `prototap/CodeGeneratorRequest.binpb` is missing.
 - [igtest-stale-plugins](project/igtest-stale-plugins.md) — IgTests can silently run previously published (or a sibling branch's same-version) plugins; clear stale artifact meta (`writeArtifactMeta --rerun`), build cache, and warm daemons, and checksum the Maven Local jar before trusting results.
 - [igtest-maven-local-priority](project/igtest-maven-local-priority.md) — The filtered `mavenLocal()` must be declared first in `tests/build.gradle.kts`; a settings-level `beforeProject` hook lands last for every subproject.
