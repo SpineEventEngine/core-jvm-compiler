@@ -30,6 +30,9 @@ public abstract class ModuleOptions @Inject constructor(private val project: Pro
      *
      * There is no default value. If the kind is set several times, the last one is used.
      *
+     * The version of the libraries is the one that the CoreJvm Gradle Plugin was built with.
+     * To move to a newer version of CoreJvm, use a newer version of the plugin.
+     *
      * The libraries are resolved from the Spine repositories, which the Spine root plugin
      * adds to the project. If the build ignores or prohibits project repositories
      * (the `PREFER_SETTINGS` and `FAIL_ON_PROJECT_REPOS` modes of Gradle), declare
