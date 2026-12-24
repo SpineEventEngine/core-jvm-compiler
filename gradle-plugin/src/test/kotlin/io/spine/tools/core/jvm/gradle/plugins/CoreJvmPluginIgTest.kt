@@ -661,6 +661,8 @@ internal class CoreJvmPluginIgTest {
 
         val output = project.executeTask(TaskName.of(PRINT_DEPENDENCIES)).output
         output.lines() shouldContain "compileClasspath=io.spine:spine-core:$coreJvmVersion"
+        // The Kotlin plugin creates the `api` configuration, so the library goes there.
+        output shouldNotContain "\nimplementation=io.spine:spine-core"
         output shouldContain "\ntestCompileClasspath=io.spine.tools:base-testlib:"
         output shouldNotContain "\ncompileClasspath=io.spine.tools:base-testlib:"
         output shouldNotContain "=io.spine:spine-server:"

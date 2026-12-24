@@ -24,7 +24,7 @@ discarding the default module kind with `unsetConvention()`.
   that CoreJvm itself uses, and for the modules of CoreJvm. It is documented in KDoc only:
   a user module that needs CoreJvm types would not compile with it.
 - An absent kind still adds nothing, because `2.0.0-M1` documents `unsetConvention()`.
-  It is no longer documented.
+  `unsetConvention()` is no longer documented.
 
 ## Plan
 
@@ -35,6 +35,8 @@ discarding the default module kind with `unsetConvention()`.
 - [x] `./gradlew build dokkaGenerate`.
 - [x] Move to the latest local dependencies. The dogfooded plugin at `M1` makes modules servers
   by default, so the root build script discards the kind.
+- [ ] Once this project is built with a plugin that has `addLibraries`, use it in the root
+  build script instead of `unsetConvention()`.
 - [ ] After the publication, move `base-types`, `change`, `time`, `money`, and the modules of
   `core-jvm` to the new API, each in its own repository.
 

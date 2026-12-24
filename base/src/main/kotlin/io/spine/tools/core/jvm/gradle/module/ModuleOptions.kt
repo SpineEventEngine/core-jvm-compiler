@@ -89,7 +89,7 @@ public abstract class ModuleOptions @Inject constructor(private val project: Pro
      * runtime as transitive dependencies.
      *
      * If the module does use CoreJvm types, such as `spine.core.UserId`, its build script must
-     * add the dependency which provides them, for example, on another module of the same build.
+     * add the dependency that provides them, for example, on another module of the same build.
      */
     public val addLibraries: Property<Boolean> =
         project.objects.property(Boolean::class.javaObjectType).convention(true)
@@ -108,9 +108,21 @@ public abstract class ModuleOptions @Inject constructor(private val project: Pro
         // The kind is absent if a build script discards the default value.
         val kind = kind.orNull ?: return
         when (kind) {
-            ModuleKind.SERVER -> add(IMPLEMENTATION, CoreJvm.server, CoreJvm.serverTestLib)
-            ModuleKind.CLIENT -> add(IMPLEMENTATION, CoreJvm.client, CoreJvm.clientTestLib)
-            ModuleKind.PROTO_MODEL -> add(apiOrImplementation(), CoreJvm.core, TestLib.lib)
+            ModuleKind.SERVER -> add(
+                configuration = IMPLEMENTATION,
+                library = CoreJvm.server,
+                testLibrary = CoreJvm.serverTestLib
+            )
+            ModuleKind.CLIENT -> add(
+                configuration = IMPLEMENTATION,
+                library = CoreJvm.client,
+                testLibrary = CoreJvm.clientTestLib
+            )
+            ModuleKind.PROTO_MODEL -> add(
+                configuration = apiOrImplementation(),
+                library = CoreJvm.core,
+                testLibrary = TestLib.lib
+            )
         }
     }
 

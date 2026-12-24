@@ -123,9 +123,9 @@ spine.coreJvm.client()
 
 ### Proto Model module
 
-A module may only declare Protobuf types and utilities for them, and be used by servers and
-clients alike. For example, it may contain the commands, events, and identifiers of a Bounded
-Context, or value types shared by several contexts. Declare such a module as a Proto Model:
+Some modules only declare Protobuf types and utilities for them, and are used by servers and
+clients alike. For example, such a module may contain the commands, events, and identifiers of
+a Bounded Context, or value types shared by several contexts. Declare it as a Proto Model:
 
 ```kotlin
 spine.coreJvm.protoModel()
