@@ -168,9 +168,40 @@ internal class CoreJvmPluginIgTest {
          * The build script code that makes the CoreJvm Gradle Plugin add no CoreJvm libraries.
          */
         @Language("kotlin")
-        private val discardingModuleKind = """
+        private val addingNoLibraries = """
             |
-            |spine.coreJvm.module.kind.unsetConvention()
+            |spine.coreJvm {
+            |    protoModel()
+            |    module.addLibraries = false
+            |}
+            |""".trimMargin()
+
+        /**
+         * The build script code that makes the module a Proto Model.
+         */
+        @Language("kotlin")
+        private val selectingProtoModel = """
+            |
+            |spine.coreJvm.protoModel()
+            |""".trimMargin()
+
+        /**
+         * A proto file with a type that refers to a type of the CoreJvm core library.
+         */
+        private val protoUsingCoreType = """
+            |syntax = "proto3";
+            |
+            |package given.model;
+            |
+            |import "spine/core/user_id.proto";
+            |
+            |option java_package = "io.spine.tools.core.jvm.given.model";
+            |option java_outer_classname = "AuthorshipProto";
+            |option java_multiple_files = true;
+            |
+            |message Authorship {
+            |    spine.core.UserId author = 1;
+            |}
             |""".trimMargin()
 
         /**
@@ -515,13 +546,13 @@ internal class CoreJvmPluginIgTest {
     }
 
     /**
-     * Discards the module kind because the CoreJvm server brings the gRPC libraries too,
+     * Adds no CoreJvm libraries because the CoreJvm server brings the gRPC libraries too,
      * and would hide their absence from the dependencies that enabling gRPC adds.
      */
     @Test
     fun `generate and compile gRPC code, if gRPC is enabled`(@TempDir projectDir: File) {
         val buildFile = buildFileApplyingPluginById +
-                discardingModuleKind + enablingGrpc + printingDependencies
+                addingNoLibraries + enablingGrpc + printingDependencies
         val project = GradleProject.setupAt(projectDir)
             .withSharedTestKitDirectory()
             .addFile("settings.gradle.kts", settingsWithRepositories.lines())
@@ -576,6 +607,30 @@ internal class CoreJvmPluginIgTest {
         lines shouldContain "testCompileClasspath=io.spine.tools:client-testlib:$coreJvmVersion"
         result.output shouldNotContain "\ncompileClasspath=io.spine.tools:client-testlib:"
         result.output shouldNotContain "=io.spine:spine-server:"
+    }
+
+    @Test
+    fun `build a Proto Model module that uses types of the core library`(
+        @TempDir projectDir: File
+    ) {
+        val buildFile = buildFileApplyingPluginById + selectingProtoModel + printingDependencies
+        val project = GradleProject.setupAt(projectDir)
+            .withSharedTestKitDirectory()
+            .addFile("settings.gradle.kts", settingsWithRepositories.lines())
+            .addFile("build.gradle.kts", buildFile.lines())
+            .addFile("src/main/proto/given/model/authorship.proto", protoUsingCoreType.lines())
+            .create()
+        val task = TaskName.of("classes")
+        project.executeTask(task)[task] shouldBe TaskOutcome.SUCCESS
+
+        val output = project.executeTask(TaskName.of(PRINT_DEPENDENCIES)).output
+        output.lines() shouldContain "compileClasspath=io.spine:spine-core:$coreJvmVersion"
+        // The Kotlin plugin creates the `api` configuration, so the library goes there.
+        output shouldNotContain "\nimplementation=io.spine:spine-core"
+        output shouldContain "\ntestCompileClasspath=io.spine.tools:base-testlib:"
+        output shouldNotContain "\ncompileClasspath=io.spine.tools:base-testlib:"
+        output shouldNotContain "=io.spine:spine-server:"
+        output shouldNotContain "=io.spine:spine-client:"
     }
 
     @Test

@@ -37,10 +37,12 @@ artifactMeta {
     artifactId.set(moduleArtifactId)
     addDependencies(
         Compiler.pluginLib,
+        CoreJvm.core,
         CoreJvm.server,
         CoreJvm.client,
         CoreJvm.serverTestLib,
         CoreJvm.clientTestLib,
+        TestLib.lib,
     )
     excludeConfigurations {
         containing(*buildToolConfigurations)

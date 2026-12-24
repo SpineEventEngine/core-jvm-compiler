@@ -123,6 +123,16 @@ public abstract class CoreJvmOptions {
     }
 
     /**
+     * Makes this module a Proto Model, which declares Protobuf types and utilities for them.
+     *
+     * This is a shortcut for setting [module.kind][ModuleOptions.kind]
+     * to [ModuleKind.PROTO_MODEL].
+     */
+    public fun protoModel() {
+        module.kind.set(ModuleKind.PROTO_MODEL)
+    }
+
+    /**
      * Configures the `generateAnnotations` closure.
      */
     @Suppress("unused")

@@ -15,6 +15,8 @@
 package io.spine.tools.core.jvm.gradle.module
 
 import io.spine.tools.core.jvm.gradle.CoreJvm
+import io.spine.tools.core.jvm.gradle.TestLib
+import io.spine.tools.meta.LazyDependency
 import javax.inject.Inject
 import org.gradle.api.Project
 import org.gradle.api.provider.Property
@@ -25,8 +27,8 @@ import org.gradle.api.provider.Property
 public abstract class ModuleOptions @Inject constructor(private val project: Project) {
 
     /**
-     * The kind of the module, which selects the CoreJvm library to add to
-     * the `implementation` configuration, and the test library for `testImplementation`.
+     * The kind of the module, which selects the CoreJvm library and the test library
+     * to add to the project.
      *
      * The default value is [ModuleKind.SERVER]. If the kind is set several times,
      * the last one is used.
@@ -39,39 +41,91 @@ public abstract class ModuleOptions @Inject constructor(private val project: Pro
      * (the `PREFER_SETTINGS` and `FAIL_ON_PROJECT_REPOS` modes of Gradle), declare
      * the Spine repositories in the settings file.
      *
-     * ## Adding no CoreJvm libraries
-     *
-     * A module that must not depend on CoreJvm, such as a library that CoreJvm itself uses,
-     * can discard the default value:
-     *
-     * ```kotlin
-     * spine.coreJvm.module.kind.unsetConvention()
-     * ```
-     *
-     * The code generated for the Protobuf types of such a module still compiles because
-     * the CoreJvm Gradle Plugin applies the Validation and Time Gradle plugins.
-     * They add `spine-validation-jvm-runtime` and `spine-time` to the `implementation`
-     * configuration. Both libraries bring `spine-base` and the Protobuf runtime as
-     * transitive dependencies.
+     * @see addLibraries
      */
     public val kind: Property<ModuleKind> =
         project.objects.property(ModuleKind::class.java).convention(ModuleKind.SERVER)
 
     /**
-     * Adds the libraries selected by the [kind] to the project.
+     * Tells if the libraries selected by the [kind] are added to the project.
      *
-     * Call this function when the project is evaluated, and the [kind] is final.
+     * The default value is `true`.
+     *
+     * Turn this option off in a module that must not depend on the published CoreJvm,
+     * such as a library that CoreJvm itself uses:
+     *
+     * ```kotlin
+     * spine.coreJvm {
+     *     protoModel()
+     *     module.addLibraries = false
+     * }
+     * ```
+     *
+     * Neither the library nor the test library is added then.
+     *
+     * The code generated for the Protobuf types of such a module still compiles, unless
+     * the types refer to those of CoreJvm. The CoreJvm Gradle Plugin applies the Validation
+     * and Time Gradle plugins, which add `spine-validation-jvm-runtime` and `spine-time` to
+     * the `implementation` configuration. Both libraries bring `spine-base` and the Protobuf
+     * runtime as transitive dependencies.
+     *
+     * If the module does use CoreJvm types, such as `spine.core.UserId`, its build script must
+     * add the dependency that provides them, for example, on another module of the same build.
+     */
+    public val addLibraries: Property<Boolean> =
+        project.objects.property(Boolean::class.javaObjectType).convention(true)
+
+    /**
+     * Adds the libraries selected by the [kind] to the project,
+     * unless [addLibraries] is turned off.
+     *
+     * Call this function when the project is evaluated, and the options are final.
      */
     internal fun addDependencies() {
+        if (!addLibraries.get()) {
+            return
+        }
+        // The kind is absent if a build script discards the default value.
         val kind = kind.orNull ?: return
-        val (library, testLibrary) = when (kind) {
-            ModuleKind.SERVER -> CoreJvm.server to CoreJvm.serverTestLib
-            ModuleKind.CLIENT -> CoreJvm.client to CoreJvm.clientTestLib
+        when (kind) {
+            ModuleKind.SERVER -> add(
+                configuration = IMPLEMENTATION,
+                library = CoreJvm.server,
+                testLibrary = CoreJvm.serverTestLib
+            )
+            ModuleKind.CLIENT -> add(
+                configuration = IMPLEMENTATION,
+                library = CoreJvm.client,
+                testLibrary = CoreJvm.clientTestLib
+            )
+            ModuleKind.PROTO_MODEL -> add(
+                configuration = apiOrImplementation(),
+                library = CoreJvm.core,
+                testLibrary = TestLib.lib
+            )
         }
+    }
+
+    private fun add(configuration: String, library: LazyDependency, testLibrary: LazyDependency) {
         project.dependencies.run {
-            add("implementation", library.artifact.coordinates)
-            add("testImplementation", testLibrary.artifact.coordinates)
+            add(configuration, library.artifact.coordinates)
+            add(TEST_IMPLEMENTATION, testLibrary.artifact.coordinates)
         }
+    }
+
+    /**
+     * Obtains the name of the configuration for a library with the types exposed by the module.
+     *
+     * The `java` plugin alone does not create the `api` configuration.
+     * The `java-library` and Kotlin plugins do.
+     */
+    private fun apiOrImplementation(): String =
+        if (project.configurations.findByName(API) != null) API else IMPLEMENTATION
+
+    private companion object {
+        const val API = "api"
+        const val IMPLEMENTATION = "implementation"
+        const val TEST_IMPLEMENTATION = "testImplementation"
     }
 }
 
@@ -88,5 +142,24 @@ public enum class ModuleKind {
     /**
      * The module depends on `CoreJvm.client` API, and its tests on `client-testlib`.
      */
-    CLIENT
+    CLIENT,
+
+    /**
+     * The module declares Protobuf types and utilities for them,
+     * and is used by servers and clients alike.
+     *
+     * Such a module may contain:
+     *
+     *  - Generic types, such as those for time or money.
+     *  - Types shared by several Bounded Contexts, such as common identifiers and value objects.
+     *  - The API of one Bounded Context: its commands, events, rejections, identifiers,
+     *    and view states. Keeping them apart from the server code lets the clients of
+     *    the context use these types without depending on the server.
+     *
+     * The module depends on `CoreJvm.core` API, and its tests on `base-testlib`.
+     * `CoreJvm.core` is added to the `api` configuration because its types, such as `UserId`,
+     * may be a part of the API of the module. If the project does not have this configuration,
+     * `implementation` is used.
+     */
+    PROTO_MODEL
 }
