@@ -167,6 +167,7 @@ allprojects {
 subprojects {
     // The CoreJvm Gradle Plugin that builds this project makes a module a server by default,
     // and adds `spine-server` to it. The modules declare the CoreJvm libraries they need.
+    // Use `module.addLibraries = false` instead once that plugin has this option.
     pluginManager.withPlugin(CoreJvmCompiler.pluginId) {
         coreJvmOptions.module.kind.unsetConvention()
     }
