@@ -249,13 +249,41 @@ internal class ModuleOptionsSpec {
 
     @Test
     fun `prefer the version of the 'main' source set to those of others`() {
-        // The name goes before `main` in the alphabetical order.
+        // The name comes before `main` in alphabetical order.
         project.sourceSets.create("integrationTest")
         declare("integrationTestImplementation", CoreJvm.server.ownVersion("1.0.0"))
         declare("compileOnly", CoreJvm.server.ownVersion("2.0.0"))
         (project as ProjectInternal).evaluate()
         dependenciesOf("implementation") shouldContainExactly
                 listOf(CoreJvm.server.ownVersion("2.0.0"))
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["compileOnly", "runtimeOnly", "testImplementation"])
+    fun `not reuse a declaration without a version`(configuration: String) {
+        declare(configuration, CoreJvm.server.module())
+        (project as ProjectInternal).evaluate()
+        dependenciesOf("implementation") shouldContainExactly
+                listOf(CoreJvm.server.artifact.coordinates)
+    }
+
+    @Test
+    fun `find a declared version behind a declaration without one`() {
+        declare("compileOnly", CoreJvm.server.module())
+        declare("testImplementation", CoreJvm.server.ownVersion())
+        (project as ProjectInternal).evaluate()
+        dependenciesOf("implementation") shouldContainExactly
+                listOf(CoreJvm.server.ownVersion())
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["implementation", "testImplementation"])
+    fun `not take a variant for the library`(configuration: String) {
+        declare(configuration, CoreJvm.server.ownVersion() + ":test")
+        val fixtures = project.dependencies.testFixtures(CoreJvm.server.ownVersion())
+        project.dependencies.add(configuration, fixtures)
+        (project as ProjectInternal).evaluate()
+        dependenciesOf("implementation") shouldContain CoreJvm.server.artifact.coordinates
     }
 
     @Test

@@ -21,7 +21,7 @@ import io.spine.tools.meta.LazyDependency
 import io.spine.tools.meta.MavenArtifact
 import javax.inject.Inject
 import org.gradle.api.Project
-import org.gradle.api.artifacts.Dependency
+import org.gradle.api.artifacts.ModuleDependency
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.SourceSet.MAIN_SOURCE_SET_NAME
 
@@ -37,18 +37,21 @@ public abstract class ModuleOptions @Inject constructor(private val project: Pro
      * The default value is [ModuleKind.SERVER]. If the kind is set several times,
      * the last one is used.
      *
-     * If the project declares a dependency on one of these libraries, the version of
-     * the project is used:
+     * If the build script of the project declares a dependency on one of these libraries,
+     * the declared version is used:
      *
-     *  - A library already available to the module, or to its tests in the case of
-     *    the test library, is not added again. The declaration stays in its configuration,
+     *  - A library declared in `implementation` or `api`, or, for the test library, also in
+     *    `testImplementation`, is not added again. The declaration stays in its configuration,
      *    and may take the version from a BOM.
      *  - A library declared only in another configuration of a source set,
-     *    such as `compileOnly`, is added as declared there.
+     *    such as `compileOnly`, is added with the version declared there, if any.
      *
      * Otherwise, the version is the one that the CoreJvm Gradle Plugin was built with.
      * Each library is looked up on its own: declaring the version of the library
      * does not change the version of the test library.
+     *
+     * A dependency on a variant of the library, such as its test fixtures or an artifact with
+     * a classifier, is not a declaration of the library.
      *
      * The libraries are resolved from the Spine repositories, which the Spine root plugin
      * adds to the project. If the build ignores or prohibits project repositories
@@ -120,40 +123,51 @@ public abstract class ModuleOptions @Inject constructor(private val project: Pro
      * Adds the [artifact] to the [configuration], unless the configuration
      * named [availableIn] has or inherits a declaration of the same library.
      *
-     * If the project declares the library elsewhere, that declaration is reused.
+     * If the library is declared for another classpath of the project, the version
+     * declared there is used.
      */
     private fun addIfMissing(configuration: String, artifact: MavenArtifact, availableIn: String) {
-        if (findDeclared(artifact, availableIn) != null) {
+        if (declarationsOf(artifact, availableIn).isNotEmpty()) {
             return
         }
-        val dependency = findInSourceSets(artifact) ?: artifact.coordinates
-        project.dependencies.add(configuration, dependency)
+        val version = findVersionInSourceSets(artifact) ?: artifact.version
+        project.dependencies.add(configuration, "${artifact.group}:${artifact.name}:$version")
     }
 
     /**
-     * Finds a declaration of the library in the classpaths of the source sets,
+     * Finds the version of the library declared for the classpaths of the source sets,
      * starting with the `main` one.
      *
-     * Other configurations are not searched because they serve the tools rather than
-     * the code of the project. For example, `RoutingPlugin` adds the CoreJvm server
-     * to the KSP configurations.
+     * Declarations without a version are skipped, because the BOM that provides it
+     * may be unavailable in the configuration to which the library is added.
+     *
+     * Other configurations, such as those of KSP, are not searched because they serve
+     * the tools rather than the code of the project.
      */
-    private fun findInSourceSets(artifact: MavenArtifact): Dependency? =
+    private fun findVersionInSourceSets(artifact: MavenArtifact): String? =
         project.sourceSets
             .sortedByDescending { it.name == MAIN_SOURCE_SET_NAME }
             .flatMap {
                 listOf(it.compileClasspathConfigurationName, it.runtimeClasspathConfigurationName)
             }
-            .firstNotNullOfOrNull { findDeclared(artifact, it) }
+            .flatMap { declarationsOf(artifact, it) }
+            .firstNotNullOfOrNull { it.version?.ifEmpty { null } }
 
     /**
-     * Finds a dependency with the group and the name of the [artifact] among those declared in
-     * the given [configuration] and the configurations it extends.
+     * Obtains the dependencies on the library with the group and the name of the [artifact]
+     * declared in the given [configuration] and the configurations it extends.
+     *
+     * Dependencies on variants of the library, which have the same group and name, are skipped.
      */
-    private fun findDeclared(artifact: MavenArtifact, configuration: String): Dependency? =
+    private fun declarationsOf(
+        artifact: MavenArtifact,
+        configuration: String
+    ): List<ModuleDependency> =
         project.configurations.getByName(configuration)
             .allDependencies
-            .find { it.group == artifact.group && it.name == artifact.name }
+            .filterIsInstance<ModuleDependency>()
+            .filter { it.group == artifact.group && it.name == artifact.name }
+            .filter { it.artifacts.isEmpty() && it.requestedCapabilities.isEmpty() }
 
     /**
      * Obtains the name of the configuration for a library with the types exposed by the module.
@@ -201,7 +215,8 @@ public enum class ModuleKind {
      * The module depends on `CoreJvm.core` API, and its tests on `base-testlib`.
      * `CoreJvm.core` is added to the `api` configuration because its types, such as `UserId`,
      * may be a part of the API of the module. If the project does not have this configuration,
-     * `implementation` is used.
+     * `implementation` is used. If the project declares the library in `implementation`,
+     * the library stays there.
      */
     PROTO_MODEL
 }

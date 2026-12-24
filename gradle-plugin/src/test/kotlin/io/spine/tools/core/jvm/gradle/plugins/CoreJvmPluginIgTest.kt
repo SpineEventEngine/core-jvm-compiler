@@ -804,6 +804,20 @@ internal class CoreJvmPluginIgTest {
         )
         pom.coreJvmLibraries() shouldContainExactly listOf("io.spine:spine-server:null:runtime")
     }
+
+    @Test
+    fun `publish the recorded version, if only tests take the library from a BOM`(
+        @TempDir projectDir: File
+    ) {
+        val bom = "platform(\"org.example:bom:$DECLARED_VERSION\")"
+        val pom = projectDir.generatePom(
+            buildFileApplyingPluginById + publishing +
+                    declaring("testImplementation", bom) +
+                    declaring("testImplementation", "\"io.spine:spine-server\"")
+        )
+        pom.coreJvmLibraries() shouldContainExactly
+                listOf("io.spine:spine-server:$coreJvmVersion:runtime")
+    }
 }
 
 /**
