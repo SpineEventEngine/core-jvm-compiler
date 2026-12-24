@@ -16,10 +16,14 @@ package io.spine.tools.core.jvm.gradle.module
 
 import io.spine.tools.core.jvm.gradle.CoreJvm
 import io.spine.tools.core.jvm.gradle.TestLib
+import io.spine.tools.gradle.project.sourceSets
 import io.spine.tools.meta.LazyDependency
+import io.spine.tools.meta.MavenArtifact
 import javax.inject.Inject
 import org.gradle.api.Project
+import org.gradle.api.artifacts.Dependency
 import org.gradle.api.provider.Property
+import org.gradle.api.tasks.SourceSet.MAIN_SOURCE_SET_NAME
 
 /**
  * Options of a Spine-based project module.
@@ -33,8 +37,18 @@ public abstract class ModuleOptions @Inject constructor(private val project: Pro
      * The default value is [ModuleKind.SERVER]. If the kind is set several times,
      * the last one is used.
      *
-     * The version of the libraries is the one that the CoreJvm Gradle Plugin was built with.
-     * To move to a newer version of CoreJvm, use a newer version of the plugin.
+     * If the project declares a dependency on one of these libraries, the version of
+     * the project is used:
+     *
+     *  - A library already available to the module, or to its tests in the case of
+     *    the test library, is not added again. The declaration stays in its configuration,
+     *    and may take the version from a BOM.
+     *  - A library declared only in another configuration of a source set,
+     *    such as `compileOnly`, is added as declared there.
+     *
+     * Otherwise, the version is the one that the CoreJvm Gradle Plugin was built with.
+     * Each library is looked up on its own: declaring the version of the library
+     * does not change the version of the test library.
      *
      * The libraries are resolved from the Spine repositories, which the Spine root plugin
      * adds to the project. If the build ignores or prohibits project repositories
@@ -79,7 +93,8 @@ public abstract class ModuleOptions @Inject constructor(private val project: Pro
      * Adds the libraries selected by the [kind] to the project,
      * unless [addLibraries] is turned off.
      *
-     * Call this function when the project is evaluated, and the options are final.
+     * Call this function when the project is evaluated, so that the options are final,
+     * and the dependencies declared in the build script are known.
      */
     internal fun addDependencies() {
         if (!addLibraries.get()) {
@@ -95,11 +110,50 @@ public abstract class ModuleOptions @Inject constructor(private val project: Pro
     }
 
     private fun add(configuration: String, library: LazyDependency, testLibrary: LazyDependency) {
-        project.dependencies.run {
-            add(configuration, library.artifact.coordinates)
-            add(TEST_IMPLEMENTATION, testLibrary.artifact.coordinates)
-        }
+        // `implementation` extends `api`, so it tells what is available to the module
+        // whichever of the two is the target.
+        addIfMissing(configuration, library.artifact, availableIn = IMPLEMENTATION)
+        addIfMissing(TEST_IMPLEMENTATION, testLibrary.artifact, availableIn = TEST_IMPLEMENTATION)
     }
+
+    /**
+     * Adds the [artifact] to the [configuration], unless the configuration
+     * named [availableIn] has or inherits a declaration of the same library.
+     *
+     * If the project declares the library elsewhere, that declaration is reused.
+     */
+    private fun addIfMissing(configuration: String, artifact: MavenArtifact, availableIn: String) {
+        if (findDeclared(artifact, availableIn) != null) {
+            return
+        }
+        val dependency = findInSourceSets(artifact) ?: artifact.coordinates
+        project.dependencies.add(configuration, dependency)
+    }
+
+    /**
+     * Finds a declaration of the library in the classpaths of the source sets,
+     * starting with the `main` one.
+     *
+     * Other configurations are not searched because they serve the tools rather than
+     * the code of the project. For example, `RoutingPlugin` adds the CoreJvm server
+     * to the KSP configurations.
+     */
+    private fun findInSourceSets(artifact: MavenArtifact): Dependency? =
+        project.sourceSets
+            .sortedByDescending { it.name == MAIN_SOURCE_SET_NAME }
+            .flatMap {
+                listOf(it.compileClasspathConfigurationName, it.runtimeClasspathConfigurationName)
+            }
+            .firstNotNullOfOrNull { findDeclared(artifact, it) }
+
+    /**
+     * Finds a dependency with the group and the name of the [artifact] among those declared in
+     * the given [configuration] and the configurations it extends.
+     */
+    private fun findDeclared(artifact: MavenArtifact, configuration: String): Dependency? =
+        project.configurations.getByName(configuration)
+            .allDependencies
+            .find { it.group == artifact.group && it.name == artifact.name }
 
     /**
      * Obtains the name of the configuration for a library with the types exposed by the module.

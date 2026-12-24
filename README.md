@@ -100,6 +100,18 @@ The CoreJvm plugin applies the Protobuf Gradle Plugin, and adds the CoreJvm serv
 its test library to the dependencies. The version of CoreJvm is the one the plugin was built with,
 so there is no need to specify it.
 
+To use another version, declare the library in the `dependencies` block of the module.
+The plugin then uses your declaration instead of adding its own:
+
+```kotlin
+dependencies {
+    implementation("io.spine:spine-server:<version>")
+    testImplementation("io.spine.tools:server-testlib:<version>")
+}
+```
+
+The same applies to the libraries of the client and Proto Model modules described below.
+
 ### Client module
 
 To add the client library instead of the server one, declare the module as a client:

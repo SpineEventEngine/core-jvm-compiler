@@ -23,6 +23,8 @@ import io.spine.tools.core.jvm.gradle.CoreJvmOptions
 import io.spine.tools.core.jvm.gradle.TestLib
 import io.spine.tools.core.jvm.gradle.given.createCoreJvmOptions
 import io.spine.tools.core.jvm.gradle.given.newProject
+import io.spine.tools.gradle.project.sourceSets
+import io.spine.tools.meta.LazyDependency
 import org.gradle.api.Project
 import org.gradle.api.internal.project.ProjectInternal
 import org.junit.jupiter.api.BeforeEach
@@ -30,6 +32,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
+import org.junit.jupiter.params.provider.ValueSource
 
 @DisplayName("`ModuleOptions` should")
 internal class ModuleOptionsSpec {
@@ -185,6 +188,89 @@ internal class ModuleOptionsSpec {
         }
     }
 
+    @ParameterizedTest
+    @EnumSource(ModuleKind::class)
+    fun `use the libraries declared by the project`(kind: ModuleKind) {
+        project.pluginManager.apply("java-library")
+        val (library, testLibrary) = librariesOf(kind)
+        val configuration = if (kind == ModuleKind.PROTO_MODEL) "api" else "implementation"
+        options.module.kind.set(kind)
+        declare(configuration, library.ownVersion())
+        declare("testImplementation", testLibrary.ownVersion())
+        (project as ProjectInternal).evaluate()
+        dependenciesOf(configuration) shouldContainExactly listOf(library.ownVersion())
+        dependenciesOf("testImplementation") shouldContainExactly listOf(testLibrary.ownVersion())
+    }
+
+    @Test
+    fun `not repeat the library declared in 'api'`() {
+        project.pluginManager.apply("java-library")
+        declare("api", CoreJvm.server.ownVersion())
+        (project as ProjectInternal).evaluate()
+        dependenciesOf("api") shouldContainExactly listOf(CoreJvm.server.ownVersion())
+        dependenciesOf("implementation").shouldBeEmpty()
+    }
+
+    @Test
+    fun `not move the core library declared in 'implementation' to 'api'`() {
+        project.pluginManager.apply("java-library")
+        options.protoModel()
+        declare("implementation", CoreJvm.core.ownVersion())
+        (project as ProjectInternal).evaluate()
+        dependenciesOf("api").shouldBeEmpty()
+        dependenciesOf("implementation") shouldContainExactly listOf(CoreJvm.core.ownVersion())
+    }
+
+    @Test
+    fun `keep the declaration without a version`() {
+        declare("implementation", CoreJvm.server.module())
+        (project as ProjectInternal).evaluate()
+        dependenciesOf("implementation") shouldContainExactly
+                listOf("${CoreJvm.server.module()}:null")
+    }
+
+    @Test
+    fun `prefer the declaration in the target configuration`() {
+        declare("compileOnly", CoreJvm.server.ownVersion("1.0.0"))
+        declare("implementation", CoreJvm.server.ownVersion("2.0.0"))
+        (project as ProjectInternal).evaluate()
+        dependenciesOf("implementation") shouldContainExactly
+                listOf(CoreJvm.server.ownVersion("2.0.0"))
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["compileOnly", "runtimeOnly", "testImplementation"])
+    fun `reuse the version declared in another configuration`(configuration: String) {
+        declare(configuration, CoreJvm.server.ownVersion())
+        (project as ProjectInternal).evaluate()
+        dependenciesOf("implementation") shouldContainExactly
+                listOf(CoreJvm.server.ownVersion())
+    }
+
+    @Test
+    fun `prefer the version of the 'main' source set to those of others`() {
+        // The name goes before `main` in the alphabetical order.
+        project.sourceSets.create("integrationTest")
+        declare("integrationTestImplementation", CoreJvm.server.ownVersion("1.0.0"))
+        declare("compileOnly", CoreJvm.server.ownVersion("2.0.0"))
+        (project as ProjectInternal).evaluate()
+        dependenciesOf("implementation") shouldContainExactly
+                listOf(CoreJvm.server.ownVersion("2.0.0"))
+    }
+
+    @Test
+    fun `ignore the libraries in the configurations of tools`() {
+        project.configurations.create("ksp")
+        declare("ksp", CoreJvm.server.ownVersion())
+        (project as ProjectInternal).evaluate()
+        dependenciesOf("implementation") shouldContainExactly
+                listOf(CoreJvm.server.artifact.coordinates)
+    }
+
+    private fun declare(configuration: String, notation: String) {
+        project.dependencies.add(configuration, notation)
+    }
+
     /**
      * Obtains Maven coordinates of the dependencies added to
      * the given [configuration] of the [project].
@@ -195,3 +281,22 @@ internal class ModuleOptionsSpec {
             .dependencies
             .map { "${it.group}:${it.name}:${it.version}" }
 }
+
+/**
+ * Obtains the library and the test library which a module of the given [kind] gets.
+ */
+private fun librariesOf(kind: ModuleKind): Pair<LazyDependency, LazyDependency> = when (kind) {
+    ModuleKind.SERVER -> CoreJvm.server to CoreJvm.serverTestLib
+    ModuleKind.CLIENT -> CoreJvm.client to CoreJvm.clientTestLib
+    ModuleKind.PROTO_MODEL -> CoreJvm.core to TestLib.lib
+}
+
+/**
+ * Obtains the group and the name of this dependency.
+ */
+private fun LazyDependency.module(): String = "${artifact.group}:${artifact.name}"
+
+/**
+ * Obtains the coordinates of this dependency with a version that a project declares.
+ */
+private fun LazyDependency.ownVersion(version: String = "1.2.3"): String = "${module()}:$version"
