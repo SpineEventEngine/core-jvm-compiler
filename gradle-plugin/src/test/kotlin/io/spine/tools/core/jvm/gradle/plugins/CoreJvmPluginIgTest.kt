@@ -16,6 +16,7 @@ package io.spine.tools.core.jvm.gradle.plugins
 
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainAll
+import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
@@ -41,6 +42,9 @@ import org.intellij.lang.annotations.Language
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
+import org.w3c.dom.Element
 
 @DisplayName("`CoreJvmPlugin` published as a Maven artifact should")
 internal class CoreJvmPluginIgTest {
@@ -331,6 +335,38 @@ internal class CoreJvmPluginIgTest {
                 "System property `$CORE_JVM_VERSION_PROPERTY` is not set."
             }
         }
+
+        /**
+         * The version of a CoreJvm library declared by a project.
+         *
+         * The version does not exist. Generating a POM does not resolve dependencies.
+         */
+        private const val DECLARED_VERSION = "1.2.3"
+
+        /**
+         * The build script code that publishes the Java component of the project.
+         */
+        @Language("kotlin")
+        private val publishing = """
+            |
+            |apply(plugin = "maven-publish")
+            |
+            |configure<PublishingExtension> {
+            |    publications.create<MavenPublication>("maven") {
+            |        from(components["java"])
+            |    }
+            |}
+            |""".trimMargin()
+
+        /**
+         * The build script code that adds the given [notation] to the [configuration].
+         */
+        private fun declaring(configuration: String, notation: String) = """
+            |
+            |dependencies {
+            |    "$configuration"($notation)
+            |}
+            |""".trimMargin()
 
         /**
          * The build script code that adds the dependency on the CoreJvm server.
@@ -693,6 +729,122 @@ internal class CoreJvmPluginIgTest {
 
         result.output shouldContain "Misplaced receptors are not checked at compile time"
     }
+
+    @ParameterizedTest
+    @CsvSource(
+        "server, spine-server, runtime",
+        "client, spine-client, runtime",
+        "protoModel, spine-core, compile"
+    )
+    fun `publish the recorded version of the library, if the project declares none`(
+        kind: String,
+        library: String,
+        scope: String,
+        @TempDir projectDir: File
+    ) {
+        val pom = projectDir.generatePom(
+            buildFileApplyingPluginById + "\nspine.coreJvm.$kind()\n" + publishing
+        )
+        pom.coreJvmLibraries() shouldContainExactly
+                listOf("io.spine:$library:$coreJvmVersion:$scope")
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+        "server, spine-server, implementation, runtime",
+        "server, spine-server, api, compile",
+        "client, spine-client, implementation, runtime",
+        "protoModel, spine-core, api, compile",
+        "protoModel, spine-core, implementation, runtime"
+    )
+    fun `publish the version declared by the project after applying the plugin`(
+        kind: String,
+        library: String,
+        configuration: String,
+        scope: String,
+        @TempDir projectDir: File
+    ) {
+        val dependency = "io.spine:$library:$DECLARED_VERSION"
+        val pom = projectDir.generatePom(
+            buildFileApplyingPluginById + "\nspine.coreJvm.$kind()\n" + publishing +
+                    declaring(configuration, "\"$dependency\"")
+        )
+        pom.coreJvmLibraries() shouldContainExactly listOf("$dependency:$scope")
+    }
+
+    @Test
+    fun `publish the version declared by the project before applying the plugin`(
+        @TempDir projectDir: File
+    ) {
+        val dependency = "io.spine:spine-server:$DECLARED_VERSION"
+
+        @Language("kotlin")
+        val buildFile = buildscriptWithFullClasspath + """
+            |plugins {
+            |    java
+            |    kotlin("jvm").version("${KotlinGradlePlugin.version}")
+            |}
+            |
+            |group = "io.spine.tools.tests"
+            |version = "1.0.0-SNAPSHOT"
+            |""".trimMargin() +
+                declaring("implementation", "\"$dependency\"") +
+                "\napply(plugin = \"io.spine.core-jvm\")\n" + publishing
+        val pom = projectDir.generatePom(buildFile)
+        pom.coreJvmLibraries() shouldContainExactly listOf("$dependency:runtime")
+    }
+
+    @Test
+    fun `publish the library without a version, if the project takes it from a BOM`(
+        @TempDir projectDir: File
+    ) {
+        val bom = "platform(\"org.example:bom:$DECLARED_VERSION\")"
+        val pom = projectDir.generatePom(
+            buildFileApplyingPluginById + publishing +
+                    declaring("implementation", bom) +
+                    declaring("implementation", "\"io.spine:spine-server\"")
+        )
+        pom.coreJvmLibraries() shouldContainExactly listOf("io.spine:spine-server:null:runtime")
+    }
+
+    @Test
+    fun `publish the recorded version, if only tests take the library from a BOM`(
+        @TempDir projectDir: File
+    ) {
+        val bom = "platform(\"org.example:bom:$DECLARED_VERSION\")"
+        val pom = projectDir.generatePom(
+            buildFileApplyingPluginById + publishing +
+                    declaring("testImplementation", bom) +
+                    declaring("testImplementation", "\"io.spine:spine-server\"")
+        )
+        pom.coreJvmLibraries() shouldContainExactly
+                listOf("io.spine:spine-server:$coreJvmVersion:runtime")
+    }
+}
+
+/**
+ * Creates a project with the given [buildFile] in this directory,
+ * and generates the POM of its publication.
+ */
+private fun File.generatePom(buildFile: String): Element {
+    val project = GradleProject.setupAt(this)
+        .withSharedTestKitDirectory()
+        .addFile("settings.gradle.kts", CoreJvmPluginIgTest.settingsWithRepositories.lines())
+        .addFile("build.gradle.kts", buildFile.lines())
+        .create()
+    val task = TaskName.of("generatePomFileForMavenPublication")
+    project.executeTask(task)[task] shouldBe TaskOutcome.SUCCESS
+    return parsePom(resolve("build/publications/maven/pom-default.xml"))
+}
+
+/**
+ * Obtains the coordinates of the CoreJvm libraries that this POM depends on.
+ */
+private fun Element.coreJvmLibraries(): List<String> {
+    val libraries = setOf("spine-core", "spine-client", "spine-server")
+    return dependencies()
+        .filter { it.childText("artifactId") in libraries }
+        .map { it.coordinates() }
 }
 
 /**

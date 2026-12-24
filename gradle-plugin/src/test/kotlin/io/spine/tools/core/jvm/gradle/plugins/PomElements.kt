@@ -28,13 +28,19 @@ internal fun generatedPom(name: String): Element {
     val path = checkNotNull(System.getProperty(name)) {
         "System property `$name` is not set."
     }
-    return DocumentBuilderFactory.newInstance()
+    return parsePom(File(path))
+}
+
+/**
+ * Parses the given POM [file], and returns its root element.
+ */
+internal fun parsePom(file: File): Element =
+    DocumentBuilderFactory.newInstance()
         // Without namespace awareness, `localName` is `null`, and nothing matches.
         .apply { isNamespaceAware = true }
         .newDocumentBuilder()
-        .parse(File(path))
+        .parse(file)
         .documentElement
-}
 
 /**
  * Returns the `<dependency>` elements of this POM, under any `<dependencies>` element.
