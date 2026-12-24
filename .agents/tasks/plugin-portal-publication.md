@@ -1,8 +1,8 @@
 ---
 slug: plugin-portal-publication
-branch: claude/fix-plugin-portal-publication-6a9289
+branch: claude/republish-m1-6a9289
 owner: claude
-status: in-progress
+status: in-review
 started: 2026-12-23
 related-memories:
   - plugin-maven-is-the-portal-upload
@@ -36,10 +36,17 @@ artifact and its marker, and their POM dependencies, stay as the `M1` build prod
 - [x] Verify: `publishPlugins --validate-only` forced on stops only at the missing keys;
   `build` passes; POMs and artifacts match `M1` in Maven Local.
 - [x] Team memory on the Portal upload.
-- [ ] Dependency reports, `pre-pr`, draft PR.
+- [x] Dependency reports, `pre-pr`, draft PR (#160).
+- [x] Return to `2.0.0-M1`: `IncrementGuard.leavesSnapshotLine()` accepts a milestone over
+  any `SNAPSHOT.N` of its release, and `M1` is not in any Maven repository.
+- [ ] Re-publish `2.0.0-M1`: the `Publish` run of the merge validates the Portal upload
+  with the real keys, then uploads. Delete this file once it succeeds.
 
 ## Log
 
 - 2026-12-23 — root cause found; the user chose the next snapshot version for the fix.
 - 2026-12-23 — fix committed; `--validate-only` stops at the missing keys; `build` passes;
   the POMs, JAR, and SBOM match the local `M1` build, plus sources and Javadoc JARs.
+- 2026-12-24 — #160 merged, `.135` publishing. Back to `M1`: `publishPlugins` runs at `M1`
+  without forcing and stops only at the missing keys; `:pluginPortalUploads` lists it;
+  the three POMs are identical to the local `M1` ones.
