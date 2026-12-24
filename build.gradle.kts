@@ -18,6 +18,7 @@ import io.spine.dependency.build.Dokka
 import io.spine.dependency.isDokka
 import io.spine.dependency.local.Compiler
 import io.spine.dependency.local.CoreJvm
+import io.spine.dependency.local.CoreJvmCompiler
 import io.spine.dependency.local.Spine
 import io.spine.dependency.local.Validation
 import io.spine.gradle.RunBuild
@@ -30,6 +31,7 @@ import io.spine.gradle.repo.standardToSpineSdk
 import io.spine.gradle.report.coverage.KoverConfig
 import io.spine.gradle.report.license.LicenseReporter
 import io.spine.gradle.report.pom.PomGenerator
+import io.spine.tools.core.jvm.gradle.coreJvmOptions
 import java.time.Duration
 
 buildscript {
@@ -163,6 +165,12 @@ allprojects {
 }
 
 subprojects {
+    // The CoreJvm Gradle Plugin that builds this project makes a module a server by default,
+    // and adds `spine-server` to it. The modules declare the CoreJvm libraries they need.
+    pluginManager.withPlugin(CoreJvmCompiler.pluginId) {
+        coreJvmOptions.module.kind.unsetConvention()
+    }
+
     tasks.withType<com.google.protobuf.gradle.GenerateProtoTask>().configureEach {
         outputs.cacheIf(
             "Protoc plugins used in this repository — ProtoTap in `*-tests`" +
