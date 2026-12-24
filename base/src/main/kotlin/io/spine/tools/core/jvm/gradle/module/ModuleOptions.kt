@@ -21,7 +21,9 @@ import io.spine.tools.meta.LazyDependency
 import io.spine.tools.meta.MavenArtifact
 import javax.inject.Inject
 import org.gradle.api.Project
+import org.gradle.api.artifacts.ExternalDependency
 import org.gradle.api.artifacts.ModuleDependency
+import org.gradle.api.attributes.Category
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.SourceSet.MAIN_SOURCE_SET_NAME
 
@@ -140,6 +142,8 @@ public abstract class ModuleOptions @Inject constructor(private val project: Pro
      *
      * Declarations without a version are skipped, because the BOM that provides it
      * may be unavailable in the configuration to which the library is added.
+     * Dependencies on projects of the build are skipped too, because the version of a project
+     * does not tell which published version to use.
      *
      * Other configurations, such as those of KSP, are not searched because they serve
      * the tools rather than the code of the project.
@@ -151,13 +155,14 @@ public abstract class ModuleOptions @Inject constructor(private val project: Pro
                 listOf(it.compileClasspathConfigurationName, it.runtimeClasspathConfigurationName)
             }
             .flatMap { declarationsOf(artifact, it) }
+            .filterIsInstance<ExternalDependency>()
             .firstNotNullOfOrNull { it.version?.ifEmpty { null } }
 
     /**
      * Obtains the dependencies on the library with the group and the name of the [artifact]
      * declared in the given [configuration] and the configurations it extends.
      *
-     * Dependencies on variants of the library, which have the same group and name, are skipped.
+     * Dependencies with the same group and name that do not bring the library itself are skipped.
      */
     private fun declarationsOf(
         artifact: MavenArtifact,
@@ -167,7 +172,7 @@ public abstract class ModuleOptions @Inject constructor(private val project: Pro
             .allDependencies
             .filterIsInstance<ModuleDependency>()
             .filter { it.group == artifact.group && it.name == artifact.name }
-            .filter { it.artifacts.isEmpty() && it.requestedCapabilities.isEmpty() }
+            .filterNot { it.isPlatform() || it.isVariant() }
 
     /**
      * Obtains the name of the configuration for a library with the types exposed by the module.
@@ -184,6 +189,22 @@ public abstract class ModuleOptions @Inject constructor(private val project: Pro
         const val TEST_IMPLEMENTATION = "testImplementation"
     }
 }
+
+/**
+ * Tells if this dependency imports a platform, which has only versions of other modules.
+ */
+private fun ModuleDependency.isPlatform(): Boolean {
+    val category = attributes.getAttribute(Category.CATEGORY_ATTRIBUTE)?.name
+    return category == Category.REGULAR_PLATFORM || category == Category.ENFORCED_PLATFORM
+}
+
+/**
+ * Tells if this dependency is on a variant of the module, such as its test fixtures or
+ * an artifact with a classifier, rather than on the module itself.
+ */
+private fun ModuleDependency.isVariant(): Boolean =
+    artifacts.any { !it.classifier.isNullOrEmpty() } ||
+            requestedCapabilities.any { it.group != group || it.name != name }
 
 /**
  * A kind of module to which the CoreJvm Gradle Plugin is applied.

@@ -26,7 +26,9 @@ import io.spine.tools.core.jvm.gradle.given.newProject
 import io.spine.tools.gradle.project.sourceSets
 import io.spine.tools.meta.LazyDependency
 import org.gradle.api.Project
+import org.gradle.api.artifacts.ModuleDependency
 import org.gradle.api.internal.project.ProjectInternal
+import org.gradle.testfixtures.ProjectBuilder
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -284,6 +286,64 @@ internal class ModuleOptionsSpec {
         project.dependencies.add(configuration, fixtures)
         (project as ProjectInternal).evaluate()
         dependenciesOf("implementation") shouldContain CoreJvm.server.artifact.coordinates
+    }
+
+    @Test
+    fun `not take a platform for the library`() {
+        val dependencies = project.dependencies
+        val notation = CoreJvm.server.ownVersion()
+        dependencies.add("implementation", dependencies.platform(notation))
+        dependencies.add("implementation", dependencies.enforcedPlatform(notation))
+        (project as ProjectInternal).evaluate()
+        dependenciesOf("implementation") shouldContain CoreJvm.server.artifact.coordinates
+    }
+
+    @Test
+    fun `accept a declaration requesting the capability of the library itself`() {
+        val dependency = project.dependencies.create(CoreJvm.server.ownVersion())
+        (dependency as ModuleDependency).capabilities {
+            it.requireCapability(CoreJvm.server.module())
+        }
+        project.dependencies.add("implementation", dependency)
+        (project as ProjectInternal).evaluate()
+        dependenciesOf("implementation") shouldContainExactly
+                listOf(CoreJvm.server.ownVersion())
+    }
+
+    @Test
+    fun `accept a declaration with the extension of the artifact`() {
+        declare("implementation", CoreJvm.server.ownVersion() + "@jar")
+        (project as ProjectInternal).evaluate()
+        dependenciesOf("implementation") shouldContainExactly
+                listOf(CoreJvm.server.ownVersion())
+    }
+
+    @Test
+    fun `not use the version of a project of the same build`() {
+        project.dependencies.add("compileOnly", createServerProject())
+        (project as ProjectInternal).evaluate()
+        dependenciesOf("implementation") shouldContainExactly
+                listOf(CoreJvm.server.artifact.coordinates)
+    }
+
+    @Test
+    fun `accept a project of the same build as the library`() {
+        project.dependencies.add("implementation", createServerProject())
+        (project as ProjectInternal).evaluate()
+        dependenciesOf("implementation") shouldContainExactly
+                listOf("${CoreJvm.server.module()}:unspecified")
+    }
+
+    /**
+     * Creates a subproject with the group and the name of the CoreJvm server, and no version.
+     */
+    private fun createServerProject(): Project {
+        val server = CoreJvm.server.artifact
+        return ProjectBuilder.builder()
+            .withParent(project)
+            .withName(server.name)
+            .build()
+            .also { it.group = server.group }
     }
 
     @Test
