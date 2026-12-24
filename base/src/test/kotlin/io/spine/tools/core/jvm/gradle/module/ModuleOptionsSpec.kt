@@ -20,6 +20,7 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.spine.tools.core.jvm.gradle.CoreJvm
 import io.spine.tools.core.jvm.gradle.CoreJvmOptions
+import io.spine.tools.core.jvm.gradle.TestLib
 import io.spine.tools.core.jvm.gradle.given.createCoreJvmOptions
 import io.spine.tools.core.jvm.gradle.given.newProject
 import org.gradle.api.Project
@@ -27,6 +28,8 @@ import org.gradle.api.internal.project.ProjectInternal
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
 
 @DisplayName("`ModuleOptions` should")
 internal class ModuleOptionsSpec {
@@ -140,6 +143,46 @@ internal class ModuleOptionsSpec {
         dependenciesOf("implementation") shouldContain CoreJvm.client.artifact.coordinates
         dependenciesOf("testImplementation") shouldContainExactly
                 listOf(CoreJvm.clientTestLib.artifact.coordinates)
+    }
+
+    @Test
+    fun `set the 'PROTO_MODEL' module kind via the 'protoModel' shortcut`() {
+        options.protoModel()
+        options.module.kind.get() shouldBe ModuleKind.PROTO_MODEL
+    }
+
+    @Test
+    fun `add the core library to 'api' for the 'PROTO_MODEL' module kind`() {
+        project.pluginManager.apply("java-library")
+        options.protoModel()
+        (project as ProjectInternal).evaluate()
+        dependenciesOf("api") shouldContainExactly
+                listOf(CoreJvm.core.artifact.coordinates)
+        dependenciesOf("implementation").shouldBeEmpty()
+        dependenciesOf("testImplementation") shouldContainExactly
+                listOf(TestLib.lib.artifact.coordinates)
+    }
+
+    @Test
+    fun `add the core library to 'implementation' if there is no 'api' configuration`() {
+        options.protoModel()
+        (project as ProjectInternal).evaluate()
+        dependenciesOf("implementation") shouldContainExactly
+                listOf(CoreJvm.core.artifact.coordinates)
+        dependenciesOf("testImplementation") shouldContainExactly
+                listOf(TestLib.lib.artifact.coordinates)
+    }
+
+    @ParameterizedTest
+    @EnumSource(ModuleKind::class)
+    fun `add no dependencies if adding libraries is turned off`(kind: ModuleKind) {
+        project.pluginManager.apply("java-library")
+        options.module.kind.set(kind)
+        options.module.addLibraries.set(false)
+        (project as ProjectInternal).evaluate()
+        listOf("api", "implementation", "testImplementation").forEach {
+            dependenciesOf(it).shouldBeEmpty()
+        }
     }
 
     /**

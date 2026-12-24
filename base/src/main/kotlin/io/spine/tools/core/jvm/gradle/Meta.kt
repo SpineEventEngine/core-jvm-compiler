@@ -40,6 +40,11 @@ internal object CoreJvm {
         LazyDependency(Meta, Module(group, artifact))
 
     /**
+     * The artifact with the types shared by the [server] and the [client].
+     */
+    internal val core = dependency("spine-core")
+
+    /**
      * The CoreJvm Server artifact.
      */
     internal val server = dependency("spine-server")
@@ -58,6 +63,17 @@ internal object CoreJvm {
      * The test library for the users of the [client].
      */
     internal val clientTestLib = dependency("client-testlib", SPINE_TOOLS_GROUP)
+}
+
+/**
+ * The dependency on the base test library of Spine, which does not depend on CoreJvm.
+ */
+internal object TestLib {
+
+    /**
+     * The test library artifact.
+     */
+    internal val lib = LazyDependency(Meta, Module(SPINE_TOOLS_GROUP, "base-testlib"))
 }
 
 /**

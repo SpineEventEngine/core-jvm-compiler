@@ -108,6 +108,20 @@ To add the client library instead of the server one, declare the module as a cli
 spine.coreJvm.client()
 ```
 
+### Proto Model module
+
+A module may only declare Protobuf types and utilities for them, and be used by servers and
+clients alike. For example, it may contain the commands, events, and identifiers of a Bounded
+Context, or value types shared by several contexts. Declare such a module as a Proto Model:
+
+```kotlin
+spine.coreJvm.protoModel()
+```
+
+The plugin adds the CoreJvm core library, which has neither server nor client code, and
+the base test library of Spine. If the module applies the `java-library` or Kotlin plugin,
+the core library becomes a part of the module API.
+
 ### gRPC services
 
 To generate code for the gRPC services declared in your `.proto` files, enable gRPC:
